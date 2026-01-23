@@ -21,10 +21,10 @@ export const getQueue = async (
       .populate('activityId')
       .populate('unitId')
       .sort({ createdAt: 1 });
-    
+
     const reservationsWithoutActiveSessions = [];
     const assignedReservations = [];
-    
+
     for (const reservation of pendingReservations) {
       const activeSession = await SessionModel.findOne({
         reservationId: reservation._id,
@@ -34,7 +34,7 @@ export const getQueue = async (
         reservationId: reservation._id,
         status: 'assigned',
       });
-      
+
       if (activeSession || queueEntry) {
         assignedReservations.push({ reservation, session: activeSession });
       } else if (reservation.status === 'pending_approval' || !activeSession) {
@@ -52,15 +52,15 @@ export const getQueue = async (
     const reservationQueue = reservationsWithoutActiveSessions.map((reservation, index) => {
       const activity = reservation.activityId as any;
       const unit = reservation.unitId as any;
-      
+
       const serviceType = mapActivityTypeToServiceType(activity?.type || '');
-      
-      const queueStatus = reservation.status === 'pending_approval' 
-        ? ('pending' as const) 
+
+      const queueStatus = reservation.status === 'pending_approval'
+        ? ('pending' as const)
         : reservation.status === 'payment_confirmed'
-        ? ('waiting' as const)
-        : ('waiting' as const);
-      
+          ? ('waiting' as const)
+          : ('waiting' as const);
+
       return {
         id: reservation._id.toString(),
         name: reservation.customerName,
@@ -76,17 +76,17 @@ export const getQueue = async (
         expiresAt: reservation.expiresAt,
         reservationStatus: reservation.status,
         reservationId: reservation._id.toString(),
-        paymentStatus: reservation.status === 'pending_approval' ? 'offline' : 
-                      reservation.status === 'payment_confirmed' ? 'paid' : 'pending',
+        paymentStatus: reservation.status === 'pending_approval' ? 'offline' :
+          reservation.status === 'payment_confirmed' ? 'paid' : 'pending',
       };
     });
 
     const assignedQueue = assignedReservations.map(({ reservation, session }, index) => {
       const activity = reservation.activityId as any;
       const unit = reservation.unitId as any;
-      
+
       const serviceType = mapActivityTypeToServiceType(activity?.type || '');
-      
+
       return {
         id: reservation._id.toString(),
         name: reservation.customerName,
@@ -108,10 +108,10 @@ export const getQueue = async (
     });
 
     const orderQueue = pendingOrders.map((order, index) => {
-      const queueStatus = (order.status === 'preparing' || order.status === 'ready') 
-        ? ('next' as const) 
+      const queueStatus = (order.status === 'preparing' || order.status === 'ready')
+        ? ('next' as const)
         : ('waiting' as const);
-      
+
       return {
         id: order._id.toString(),
         name: order.customerName,
@@ -206,10 +206,10 @@ export const getStations = async (
           status: unit.status === 'occupied' ? 'occupied' : 'available',
           currentCustomer: session
             ? {
-                name: session.customerName,
-                phone: session.customerPhone,
-                startTime: session.actualStartTime || session.startTime,
-              }
+              name: session.customerName,
+              phone: session.customerPhone,
+              startTime: session.actualStartTime || session.startTime,
+            }
             : undefined,
           rate: activity?.baseRate || 0,
         };
@@ -319,7 +319,7 @@ export const assignQueueEntry = async (
       let activity: any;
       let activityId: any;
       let activityType: string;
-      
+
       const populatedActivity = reservation.activityId as any;
       if (populatedActivity && populatedActivity._id) {
         activityId = populatedActivity._id;
@@ -345,7 +345,7 @@ export const assignQueueEntry = async (
       if (!activityType) {
         throw new AppError('Activity type is required', 400);
       }
-      
+
       const unit = reservation.unitId as any;
       const unitId = unit._id || unit;
 
@@ -375,6 +375,13 @@ export const assignQueueEntry = async (
         paymentStatus: 'offline',
       });
 
+      // Initialize Redis state immediately for sync
+      await redisUtils.setSessionState(session._id.toString(), {
+        status: 'active',
+        started_at: session.actualStartTime!.getTime().toString(),
+        elapsed_seconds: '0',
+      });
+
       await ActivityUnitModel.findByIdAndUpdate(unitId, {
         status: 'occupied',
       });
@@ -401,7 +408,7 @@ export const assignQueueEntry = async (
 
       const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
       const io = getIO();
-      
+
       notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
         session_id: session._id.toString(),
         reservation_id: reservation._id.toString(),
@@ -417,7 +424,7 @@ export const assignQueueEntry = async (
         message: 'Your booking has been confirmed! Your session has started.',
         timestamp: new Date().toISOString(),
       });
-      
+
       notifyCustomerById(reservation._id.toString(), 'reservation', 'booking_status_update', {
         type: 'reservation',
         reservationId: reservation._id.toString(),
@@ -426,7 +433,7 @@ export const assignQueueEntry = async (
         message: 'Your booking has been confirmed! Your session has started.',
         timestamp: new Date().toISOString(),
       });
-      
+
       if (io) {
         io.of('/admin').emit('queue_updated', { action: 'assigned', entryId: targetId, type });
       }
@@ -465,13 +472,13 @@ export const assignQueueEntry = async (
 
       const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
       const io = getIO();
-      
-      const customerMessage = order.status === 'preparing' 
+
+      const customerMessage = order.status === 'preparing'
         ? 'Your order is now being prepared!'
         : order.status === 'ready'
-        ? 'Your order is ready for pickup!'
-        : 'Your order has been served!';
-      
+          ? 'Your order is ready for pickup!'
+          : 'Your order has been served!';
+
       notifyCustomerByPhone(order.customerPhone, 'order_status_update', {
         type: 'order',
         orderId: order._id.toString(),
@@ -479,7 +486,7 @@ export const assignQueueEntry = async (
         message: customerMessage,
         timestamp: new Date().toISOString(),
       });
-      
+
       notifyCustomerById(order._id.toString(), 'order', 'order_status_update', {
         type: 'order',
         orderId: order._id.toString(),
@@ -487,7 +494,7 @@ export const assignQueueEntry = async (
         message: customerMessage,
         timestamp: new Date().toISOString(),
       });
-      
+
       if (io) {
         io.of('/admin').emit('queue_updated', { action: 'assigned', entryId: targetId, type });
       }
@@ -534,7 +541,7 @@ export const assignQueueEntry = async (
 
       const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
       const io = getIO();
-      
+
       notifyCustomerByPhone(session.customerPhone, 'session_started', {
         session_id: session._id.toString(),
         reservation_id: session.reservationId?.toString(),
@@ -549,7 +556,7 @@ export const assignQueueEntry = async (
         message: 'Your session has started!',
         timestamp: new Date().toISOString(),
       });
-      
+
       notifyCustomerById(session._id.toString(), 'session', 'session_status_update', {
         type: 'session',
         sessionId: session._id.toString(),
@@ -557,7 +564,7 @@ export const assignQueueEntry = async (
         message: 'Your session has started!',
         timestamp: new Date().toISOString(),
       });
-      
+
       if (io) {
         io.of('/admin').emit('queue_updated', { action: 'assigned', entryId: targetId, type });
       }
@@ -615,7 +622,7 @@ export const removeQueueEntry = async (
 
       const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
       const io = getIO();
-      
+
       notifyCustomerByPhone(reservation.customerPhone, 'booking_status_update', {
         type: 'reservation',
         reservationId: reservation._id.toString(),
@@ -623,7 +630,7 @@ export const removeQueueEntry = async (
         message: 'Your reservation has been cancelled.',
         timestamp: new Date().toISOString(),
       });
-      
+
       notifyCustomerById(reservation._id.toString(), 'reservation', 'booking_status_update', {
         type: 'reservation',
         reservationId: reservation._id.toString(),
@@ -631,7 +638,7 @@ export const removeQueueEntry = async (
         message: 'Your reservation has been cancelled.',
         timestamp: new Date().toISOString(),
       });
-      
+
       if (io) {
         io.of('/admin').emit('queue_updated', { action: 'removed', entryId: targetId, type });
       }
@@ -655,7 +662,7 @@ export const removeQueueEntry = async (
 
       const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
       const io = getIO();
-      
+
       notifyCustomerByPhone(order.customerPhone, 'order_status_update', {
         type: 'order',
         orderId: order._id.toString(),
@@ -663,7 +670,7 @@ export const removeQueueEntry = async (
         message: 'Your order has been cancelled.',
         timestamp: new Date().toISOString(),
       });
-      
+
       notifyCustomerById(order._id.toString(), 'order', 'order_status_update', {
         type: 'order',
         orderId: order._id.toString(),
@@ -671,7 +678,7 @@ export const removeQueueEntry = async (
         message: 'Your order has been cancelled.',
         timestamp: new Date().toISOString(),
       });
-      
+
       if (io) {
         io.of('/admin').emit('queue_updated', { action: 'removed', entryId: targetId, type });
       }
@@ -705,7 +712,7 @@ export const removeQueueEntry = async (
 
       const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
       const io = getIO();
-      
+
       notifyCustomerByPhone(session.customerPhone, 'session_status_update', {
         type: 'session',
         sessionId: session._id.toString(),
@@ -713,7 +720,7 @@ export const removeQueueEntry = async (
         message: 'Your session has been ended.',
         timestamp: new Date().toISOString(),
       });
-      
+
       notifyCustomerById(session._id.toString(), 'session', 'session_status_update', {
         type: 'session',
         sessionId: session._id.toString(),
@@ -721,7 +728,7 @@ export const removeQueueEntry = async (
         message: 'Your session has been ended.',
         timestamp: new Date().toISOString(),
       });
-      
+
       if (io) {
         io.of('/admin').emit('queue_updated', { action: 'removed', entryId: targetId, type });
       }

@@ -50,9 +50,9 @@ export default function MyBookings() {
         loadBookings();
         toast({
           title: data.status === 'preparing' ? 'Order Being Prepared!' :
-                 data.status === 'ready' ? 'Order Ready!' :
-                 data.status === 'served' ? 'Order Served!' :
-                 data.status === 'cancelled' ? 'Order Cancelled' : 'Order Updated',
+            data.status === 'ready' ? 'Order Ready!' :
+              data.status === 'served' ? 'Order Served!' :
+                data.status === 'cancelled' ? 'Order Cancelled' : 'Order Updated',
           description: data.message || 'Your order status has been updated.',
           variant: data.status === 'cancelled' ? 'destructive' : 'default',
         });
@@ -60,16 +60,16 @@ export default function MyBookings() {
     });
 
     const cleanupBookingApproved = on('booking_approved', async (data: any) => {
-      const booking = history.find(h => 
-        h.id === data.reservationId || 
+      const booking = history.find(h =>
+        h.id === data.reservationId ||
         h.reservationId === data.reservationId
       );
       if (booking) {
-        updateBooking(booking.id, { 
+        updateBooking(booking.id, {
           status: 'payment_confirmed',
           ...(data.sessionId && { sessionId: data.sessionId })
         });
-        
+
         if (data.sessionId) {
           try {
             const { sessionsAPI } = await import('../lib/api');
@@ -79,7 +79,7 @@ export default function MyBookings() {
             console.error('Error loading session for localStorage:', error);
           }
         }
-        
+
         loadBookings();
         toast({
           title: 'Booking Approved!',
@@ -90,18 +90,18 @@ export default function MyBookings() {
     });
 
     const cleanupBooking = on('booking_status_update', async (data: any) => {
-      const booking = history.find(h => 
-        h.id === data.reservationId || 
+      const booking = history.find(h =>
+        h.id === data.reservationId ||
         h.sessionId === data.sessionId ||
         h.reservationId === data.reservationId ||
         (data.reservationId && h.id === data.reservationId)
       );
       if (booking) {
-        updateBooking(booking.id, { 
+        updateBooking(booking.id, {
           status: data.status === 'confirmed' ? 'payment_confirmed' : data.status,
           ...(data.sessionId && { sessionId: data.sessionId })
         });
-        
+
         if (data.sessionId && (data.status === 'confirmed' || data.status === 'payment_confirmed' || data.status === 'active')) {
           try {
             const { sessionsAPI } = await import('../lib/api');
@@ -111,7 +111,7 @@ export default function MyBookings() {
             console.error('Error loading session for localStorage:', error);
           }
         }
-        
+
         loadBookings();
         toast({
           title: data.status === 'confirmed' || data.status === 'payment_confirmed' ? 'Booking Confirmed!' : 'Booking Updated',
@@ -169,7 +169,7 @@ export default function MyBookings() {
           try {
             if (item.type === 'session' && item.sessionId) {
               const session = await sessionsAPI.getById(item.sessionId);
-              
+
               if (session.status === 'ended' || session.status === 'completed' || session.status === 'cancelled') {
                 updateBooking(item.id, { status: session.status });
                 if (sessionStorage.getItem('currentSession')) {
@@ -179,7 +179,7 @@ export default function MyBookings() {
                   }
                 }
               }
-              
+
               return { ...item, details: session, status: session.status };
             } else if (item.type === 'order' && item.orderId) {
               const order = await ordersAPI.getById(item.orderId);
@@ -205,14 +205,14 @@ export default function MyBookings() {
 
   const handleViewDetails = (booking: any) => {
     console.log('View Details clicked for booking:', booking);
-    
+
     try {
       const sessionId = booking.sessionId || booking.details?.id || booking.id;
       const orderId = booking.orderId || booking.details?.id || booking.id;
-      
+
       const isOrder = booking.type === 'order' || booking.details?.items;
       const isSession = booking.type === 'session' || booking.type === 'activity' || booking.details?.activityId;
-      
+
       if (isOrder && orderId) {
         const orderData = booking.details || booking;
         console.log('Navigating to order confirmation with:', orderData);
@@ -220,7 +220,7 @@ export default function MyBookings() {
       } else if (isSession && sessionId) {
         const sessionData = booking.details || booking;
         const isActive = sessionData.status === 'active' || booking.status === 'active';
-        
+
         if (isActive) {
           console.log('Navigating to session timer with:', sessionData);
           sessionStorage.setItem('currentSession', JSON.stringify(sessionData));
@@ -272,7 +272,7 @@ export default function MyBookings() {
         return booking.details.paymentStatus === 'offline' ? 'paid' : booking.details.paymentStatus;
       }
     }
-    
+
     // For reservations, check reservation status first
     if (booking.type === 'reservation') {
       if (booking.details?.status) {
@@ -282,7 +282,7 @@ export default function MyBookings() {
         return booking.status;
       }
     }
-    
+
     // For sessions/reservations, use status or paymentStatus
     if (booking.details?.status) {
       return booking.details.status;
@@ -294,7 +294,7 @@ export default function MyBookings() {
       }
       return booking.details.paymentStatus;
     }
-    
+
     // Fallback to booking status
     return booking.status || 'pending';
   };
@@ -420,7 +420,7 @@ export default function MyBookings() {
                             )}
                           </CardTitle>
                           <CardDescription>
-                            {booking.type === 'order' 
+                            {booking.type === 'order'
                               ? `${booking.details?.items?.length || 0} items`
                               : booking.activityName || booking.details?.activityId?.replace('-', ' ') || 'Activity'}
                           </CardDescription>
@@ -469,10 +469,11 @@ export default function MyBookings() {
                         </div>
                       </div>
                       <div className="flex gap-2 mt-4">
-                        {(getDisplayStatus(booking) === 'active' || getDisplayStatus(booking) === 'payment_confirmed' || getDisplayStatus(booking) === 'confirmed' || getDisplayStatus(booking) === 'approved') && (booking.sessionId || booking.details?.id) && (
+                        {(booking.type === 'session' || (booking.type === 'reservation' && (booking.sessionId || booking.details?.id))) && (
                           <Button
-                            variant="glow"
+                            variant={['ended', 'completed', 'cancelled', 'expired'].includes(getDisplayStatus(booking)) ? "outline" : "glow"}
                             className="flex-1"
+                            disabled={['ended', 'completed', 'cancelled', 'expired'].includes(getDisplayStatus(booking))}
                             onClick={(e) => {
                               e.stopPropagation();
                               const sessionData = booking.details || booking;
@@ -483,12 +484,12 @@ export default function MyBookings() {
                               }
                             }}
                           >
-                            Go to Session
+                            {['ended', 'completed', 'cancelled', 'expired'].includes(getDisplayStatus(booking)) ? "Session Ended" : "Go to Session"}
                           </Button>
                         )}
                         <Button
                           variant="outline"
-                          className={(getDisplayStatus(booking) === 'active' || getDisplayStatus(booking) === 'payment_confirmed' || getDisplayStatus(booking) === 'confirmed' || getDisplayStatus(booking) === 'approved') && (booking.sessionId || booking.details?.id) ? "flex-1" : "w-full"}
+                          className={(booking.type === 'session' || (booking.type === 'reservation' && (booking.sessionId || booking.details?.id))) ? "flex-1" : "w-full"}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleViewDetails(booking);

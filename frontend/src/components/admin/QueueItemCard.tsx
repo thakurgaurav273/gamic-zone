@@ -166,11 +166,15 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
             className="flex-1"
             onClick={onAssign}
             disabled={
-              (entry.type === 'order' && (entry as any).orderStatus === 'served') ||
-              (entry.type === 'reservation' && (entry as any).reservationStatus === 'cancelled') ||
-              (entry.type === 'reservation' && (entry as any).reservationStatus === 'pending_payment') ||
-              (entry.status === 'assigned') ||
-              (entry as any).sessionId
+              !!(entry.type === 'order' && entry.orderStatus === 'served') ||
+              !!(entry.type === 'reservation' && (
+                entry.reservationStatus === 'cancelled' ||
+                entry.reservationStatus === 'pending_payment' ||
+                entry.reservationStatus === 'ended' ||
+                entry.reservationStatus === 'completed' ||
+                entry.status === 'assigned' ||
+                !!entry.sessionId
+              ))
             }
           >
             <CheckCircle className="h-4 w-4" />

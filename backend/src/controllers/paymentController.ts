@@ -291,18 +291,22 @@ export const verifyPayment = async (
           throw new AppError('Activity not found', 404);
         }
 
+        const actualStartTime = new Date();
+        const endTime = new Date(actualStartTime.getTime() + reservation.durationMinutes * 60 * 1000);
+
         const session = await SessionModel.create({
           reservationId: reservation._id,
           activityId: activity._id,
           activityType: activity.type,
           unitId: reservation.unitId,
-          startTime: reservation.startTime,
-          endTime: reservation.endTime,
+          startTime: actualStartTime,
+          endTime: endTime,
           durationMinutes: reservation.durationMinutes,
           duration: reservation.durationMinutes,
           baseAmount: reservation.amount,
           amount: reservation.amount,
-          status: 'scheduled',
+          status: 'active',
+          actualStartTime: actualStartTime,
           customerName: reservation.customerName,
           customerPhone: reservation.customerPhone,
           qrContext: reservation.qrContext,
@@ -313,6 +317,13 @@ export const verifyPayment = async (
           status: 'occupied',
         });
 
+        // Initialize Redis state immediately for sync
+        await redisUtils.setSessionState(session._id.toString(), {
+          status: 'active',
+          started_at: actualStartTime.getTime().toString(),
+          elapsed_seconds: '0',
+        });
+
         const queueEntry = await WaitingQueueModel.findOne({
           reservationId: reservation._id,
           status: 'waiting',
@@ -320,19 +331,34 @@ export const verifyPayment = async (
 
         if (queueEntry) {
           queueEntry.status = 'assigned';
-          queueEntry.assignedAt = new Date();
+          queueEntry.assignedAt = actualStartTime;
           queueEntry.sessionId = session._id;
           await queueEntry.save();
         }
 
         const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
-        const io = getIO() as SocketIOServer | null;
+        const io = getIO() as any;
         if (io) {
           notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
             session_id: session._id.toString(),
             reservation_id: reservation._id.toString(),
             activity_id: activity._id.toString(),
             start_time: session.startTime.toISOString(),
+          });
+
+          // Instantly update admin panel
+          io.of('/admin').emit('queue_updated', {
+            action: 'assigned',
+            entryId: reservation._id.toString(),
+            type: 'reservation',
+            sessionId: session._id.toString()
+          });
+
+          io.of('/admin').emit('payment_completed', {
+            type: 'reservation',
+            reservationId: entityId,
+            status: 'active',
+            message: 'Payment verified. Session started.',
           });
         }
 

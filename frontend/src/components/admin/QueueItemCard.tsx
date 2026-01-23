@@ -61,17 +61,17 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
               ? (entry as any).orderStatus === 'preparing'
                 ? "bg-blue-500/15 text-blue-500"
                 : (entry as any).orderStatus === 'ready'
-                ? "bg-success/15 text-success"
-                : (entry as any).orderStatus === 'served'
-                ? "bg-muted/15 text-muted-foreground"
-                : "bg-warning/15 text-warning"
+                  ? "bg-success/15 text-success"
+                  : (entry as any).orderStatus === 'served'
+                    ? "bg-muted/15 text-muted-foreground"
+                    : "bg-warning/15 text-warning"
               : entry.type === 'reservation' && (entry as any).reservationStatus === 'cancelled'
-              ? "bg-destructive/15 text-destructive"
-              : entry.status === 'pending'
-              ? "bg-warning/15 text-warning"
-              : entry.status === 'next'
-              ? "bg-primary/15 text-primary"
-              : "bg-warning/15 text-warning"
+                ? "bg-destructive/15 text-destructive"
+                : entry.status === 'pending'
+                  ? "bg-warning/15 text-warning"
+                  : entry.status === 'next'
+                    ? "bg-primary/15 text-primary"
+                    : "bg-warning/15 text-warning"
           )}
         >
           {entry.type === 'order' && (entry as any).orderStatus ? (
@@ -81,8 +81,8 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
               {(entry as any).orderStatus === 'served' && <CheckCircle className="h-3 w-3" />}
               {(entry as any).orderStatus === 'pending' && <Clock className="h-3 w-3" />}
               {(entry as any).orderStatus === 'preparing' ? 'Preparing' :
-               (entry as any).orderStatus === 'ready' ? 'Ready' :
-               (entry as any).orderStatus === 'served' ? 'Served' : 'Pending'}
+                (entry as any).orderStatus === 'ready' ? 'Ready' :
+                  (entry as any).orderStatus === 'served' ? 'Served' : 'Pending'}
             </>
           ) : entry.type === 'reservation' && (entry as any).reservationStatus ? (
             (entry as any).reservationStatus === 'cancelled' ? (
@@ -168,21 +168,22 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
             disabled={
               (entry.type === 'order' && (entry as any).orderStatus === 'served') ||
               (entry.type === 'reservation' && (entry as any).reservationStatus === 'cancelled') ||
-              (entry.type === 'reservation' && (entry.status === 'assigned' || (entry as any).sessionId)) ||
-              (entry.type === 'reservation' && (entry as any).reservationStatus === 'payment_confirmed' && entry.status === 'assigned')
+              (entry.type === 'reservation' && (entry as any).reservationStatus === 'pending_payment') ||
+              (entry.status === 'assigned') ||
+              (entry as any).sessionId
             }
           >
             <CheckCircle className="h-4 w-4" />
             {entry.type === 'order' && (entry as any).orderStatus
               ? (entry as any).orderStatus === 'pending' ? 'Start Preparing' :
                 (entry as any).orderStatus === 'preparing' ? 'Mark Ready' :
-                (entry as any).orderStatus === 'ready' ? 'Mark Served' :
-                'Assign'
+                  (entry as any).orderStatus === 'ready' ? 'Mark Served' :
+                    'Assign'
               : entry.type === 'reservation' && (entry.status === 'assigned' || (entry as any).sessionId)
-              ? 'Assigned'
-              : entry.type === 'reservation' && (entry as any).reservationStatus === 'pending_approval'
-              ? 'Approve'
-              : 'Assign'}
+                ? 'Assigned'
+                : entry.type === 'reservation' && (entry as any).reservationStatus === 'pending_approval'
+                  ? 'Approve'
+                  : 'Assign'}
           </Button>
           <Button
             variant="outline-destructive"

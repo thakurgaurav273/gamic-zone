@@ -15,8 +15,12 @@ export interface QueueEntry {
   phone: string;
   service: ServiceType;
   joinedAt: Date;
-  status: 'waiting' | 'next' | 'serving';
+  status: 'waiting' | 'next' | 'serving' | 'assigned' | 'pending';
   position: number;
+  type?: 'reservation' | 'order' | 'session';
+  reservationStatus?: string;
+  orderStatus?: string;
+  sessionId?: string;
 }
 
 export interface Station {

@@ -1,6 +1,8 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { connectDB } from './config/database.js';
 import { connectRedis } from './config/redis.js';
@@ -21,16 +23,12 @@ import revenueRoutes from './routes/revenueRoutes.js';
 import './jobs/sessionManager.js';
 import { startKeepAlive } from './jobs/keepAlive.js';
 
-dotenv.config();
-
 const app = express();
 const server = createServer(app);
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 
 connectDB().catch(console.error);
-
 connectRedis().catch(console.error);
-
 initializeWebSocket(server);
 
 app.use(cors({
@@ -62,7 +60,7 @@ server.listen(PORT, () => {
   console.log(`📡 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`🌐 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:5173'}`);
   console.log(`⚡ WebSocket server initialized`);
-  
+
   startKeepAlive();
 });
 

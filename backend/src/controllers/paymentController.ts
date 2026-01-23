@@ -158,6 +158,8 @@ export const createPaymentOrder = async (
 ): Promise<void> => {
   try {
     const { amount, type, entityId, customerName, customerPhone } = req.body;
+    console.log('--- Create Payment Order Debug ---');
+    console.log('Body:', { amount, type, entityId, customerName, customerPhone });
 
     if (!amount || amount < 1) {
       throw new AppError('Invalid amount', 400);
@@ -195,10 +197,11 @@ export const createPaymentOrder = async (
 
     const razorpay = getRazorpay();
 
+    const receipt = `${type.substring(0, 3)}-${entityId.toString().substring(entityId.toString().length - 10)}-${Date.now() % 10000000}`;
     const options = {
-      amount: amount * 100,
+      amount: Math.round(amount * 100),
       currency: 'INR',
-      receipt: `${type}-${entityId}-${Date.now()}`,
+      receipt: receipt,
       notes: {
         type,
         entityId,
@@ -225,7 +228,15 @@ export const createPaymentOrder = async (
       currency: order.currency,
       keyId: process.env.RAZORPAY_KEY_ID,
     });
-  } catch (error) {
+  } catch (error: any) {
+    console.error('--- Razorpay Order Creation Failed ---');
+    console.error('Error Details:', {
+      message: error.message,
+      statusCode: error.statusCode,
+      error: error.error,
+      code: error.code,
+      body: req.body
+    });
     next(error);
   }
 };
@@ -382,7 +393,7 @@ export const verifyPayment = async (
       const updateId = mongoose.Types.ObjectId.isValid(entityId)
         ? entityId
         : new mongoose.Types.ObjectId(entityId);
-      
+
       const session = await SessionModel.findById(updateId);
       if (!session) {
         throw new AppError('Session not found', 404);
@@ -398,7 +409,7 @@ export const verifyPayment = async (
       const updateId = mongoose.Types.ObjectId.isValid(entityId)
         ? entityId
         : new mongoose.Types.ObjectId(entityId);
-      
+
       const order = await FoodOrderModel.findById(updateId);
       if (!order) {
         throw new AppError('Order not found', 404);
@@ -473,7 +484,7 @@ export const markOfflinePayment = async (
       const session = mongoose.Types.ObjectId.isValid(entityId)
         ? await SessionModel.findById(entityId)
         : await SessionModel.findOne({ _id: new mongoose.Types.ObjectId(entityId) });
-      
+
       if (!session) {
         throw new AppError('Session not found', 404);
       }
@@ -491,7 +502,7 @@ export const markOfflinePayment = async (
       const order = mongoose.Types.ObjectId.isValid(entityId)
         ? await FoodOrderModel.findById(entityId)
         : await FoodOrderModel.findOne({ _id: new mongoose.Types.ObjectId(entityId) });
-      
+
       if (!order) {
         throw new AppError('Order not found', 404);
       }

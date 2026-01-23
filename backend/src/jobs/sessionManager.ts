@@ -80,6 +80,12 @@ cron.schedule('*/30 * * * * *', async () => {
       session.actualEndTime = now;
       await session.save();
 
+      if (session.reservationId) {
+        await ReservationModel.findByIdAndUpdate(session.reservationId, {
+          status: 'completed',
+        });
+      }
+
       await redisUtils.delete(`session:${session._id}`);
 
       await ActivityUnitModel.findByIdAndUpdate(session.unitId, {
@@ -161,7 +167,7 @@ cron.schedule('* * * * *', async () => {
 
     if (expired.modifiedCount > 0) {
       console.log(`✅ Expired ${expired.modifiedCount} reservations`);
-      
+
       const expiredReservations = await ReservationModel.find({
         status: 'expired',
         expiresAt: { $lte: now },
@@ -169,7 +175,7 @@ cron.schedule('* * * * *', async () => {
 
       for (const reservation of expiredReservations) {
         await redisUtils.delete(`reservation:${reservation._id}`);
-        
+
         const { broadcastAvailabilityChange } = await import('../websocket/server.js');
         broadcastAvailabilityChange(reservation.activityId.toString(), 'available');
       }
@@ -203,7 +209,7 @@ cron.schedule('* * * * *', async () => {
 cron.schedule('*/5 * * * *', async () => {
   try {
     const now = new Date();
-    
+
     const expiredReservations = await ReservationModel.find({
       status: { $in: ['expired', 'cancelled', 'payment_confirmed'] },
       updatedAt: { $lt: new Date(now.getTime() - 60 * 60000) },

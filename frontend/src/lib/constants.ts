@@ -7,7 +7,7 @@ export const ACTIVITIES: Activity[] = [
     name: 'Snooker Table (Standard)',
     description: 'Professional snooker table',
     pricingType: 'per-minute',
-    baseRate: 5,
+    baseRate: 1,
     minimumDuration: 30,
     units: [
       { id: 'snooker-1', name: 'Table 1', activityId: 'snooker-standard', status: 'available' },
@@ -65,13 +65,13 @@ export const MENU_ITEMS: MenuItem[] = [
   // Sandwiches
   { id: 'veg-sandwich', name: 'Veg Sandwich', category: 'sandwiches', price: 80, available: true },
   { id: 'cheese-sandwich', name: 'Cheese Sandwich', category: 'sandwiches', price: 100, available: true },
-  
+
   // Chinese
   { id: 'veg-chowmein', name: 'Veg Chowmein', category: 'chinese', price: 120, available: true },
-  
+
   // Pasta
   { id: 'white-sauce-pasta', name: 'White Sauce Pasta', category: 'pasta', price: 150, available: true },
-  
+
   // Beverages
   { id: 'cold-coffee', name: 'Cold Coffee', category: 'beverages', price: 90, available: true },
 ];
@@ -98,7 +98,7 @@ export const calculateActivityPrice = (
   isPeakHour: boolean = false
 ): number => {
   let basePrice = 0;
-  
+
   if (activity.pricingType === 'per-minute') {
     basePrice = activity.baseRate * duration;
   } else if (activity.pricingType === 'per-hour') {
@@ -108,11 +108,11 @@ export const calculateActivityPrice = (
     const sessions = Math.ceil(duration / (activity.duration || 20));
     basePrice = activity.baseRate * sessions;
   }
-  
+
   if (isPeakHour && activity.peakMultiplier) {
     basePrice = basePrice * activity.peakMultiplier;
   }
-  
+
   return Math.round(basePrice);
 };
 
@@ -121,11 +121,11 @@ export const isPeakHour = (date: Date = new Date()): boolean => {
   const hour = date.getHours();
   const day = date.getDay();
   const isWeekend = day === 5 || day === 6 || day === 0; // Fri, Sat, Sun
-  
+
   if (isWeekend) {
     return hour >= 18 && hour < 22;
   }
-  
+
   return false;
 };
 

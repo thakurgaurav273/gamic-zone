@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, CreditCard, Smartphone, Wallet, CheckCircle, XCircle, Banknote } from 'lucide-react';
+import { ArrowLeft, CreditCard, CheckCircle, XCircle, Banknote } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -50,7 +50,6 @@ export default function Payment(props?: PaymentProps) {
 
   const [paymentMode, setPaymentMode] = useState<'online' | 'cash' | null>(null);
   const [selectedPaymentMode, setSelectedPaymentMode] = useState<'online' | 'cash' | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'card' | 'wallet' | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<'idle' | 'processing' | 'success' | 'failed'>('idle');
 
@@ -98,8 +97,8 @@ export default function Payment(props?: PaymentProps) {
     }
 
     const cleanupBooking = on('booking_status_update', (data: any) => {
-      if ((reservationId && data.reservationId === reservationId) || 
-          (sessionId && data.sessionId === sessionId)) {
+      if ((reservationId && data.reservationId === reservationId) ||
+        (sessionId && data.sessionId === sessionId)) {
         toast({
           title: data.status === 'confirmed' ? 'Booking Confirmed!' : 'Booking Updated',
           description: data.message || 'Your booking status has been updated.',
@@ -112,9 +111,9 @@ export default function Payment(props?: PaymentProps) {
       if (orderId && data.orderId === orderId) {
         toast({
           title: data.status === 'preparing' ? 'Order Being Prepared!' :
-                 data.status === 'ready' ? 'Order Ready!' :
-                 data.status === 'served' ? 'Order Served!' :
-                 data.status === 'cancelled' ? 'Order Cancelled' : 'Order Updated',
+            data.status === 'ready' ? 'Order Ready!' :
+              data.status === 'served' ? 'Order Served!' :
+                data.status === 'cancelled' ? 'Order Cancelled' : 'Order Updated',
           description: data.message || 'Your order status has been updated.',
           variant: data.status === 'cancelled' ? 'destructive' : 'default',
         });
@@ -139,14 +138,14 @@ export default function Payment(props?: PaymentProps) {
   }, [isConnected, customerPhone, reservationId, orderId, sessionId, emit, joinRoom, on, toast]);
 
   const finalAmount = amount || session?.finalAmount || session?.amount;
-  
+
   if ((!sessionId && !orderId && !reservationId) || (!finalAmount && !isChallengeSession)) {
     return null;
   }
 
   const paymentType = orderId ? 'order' : (reservationId ? 'reservation' : 'session');
   const entityId = orderId || reservationId || sessionId!;
-  const description = isChallengeSession 
+  const description = isChallengeSession
     ? `Challenge Session - ${challengeWinner || 'Winner'} pays for all`
     : (orderId ? 'Food Order' : (activity?.name || 'Activity Booking'));
 
@@ -165,7 +164,7 @@ export default function Payment(props?: PaymentProps) {
 
       if (orderId) {
         const order = await ordersAPI.getById(orderId);
-        
+
         addBooking({
           id: orderId,
           type: 'order',
@@ -208,7 +207,7 @@ export default function Payment(props?: PaymentProps) {
             activityId: activity?.type || activity?.id,
             durationMinutes: duration || 0,
           });
-          
+
           toast({
             title: 'Payment Recorded',
             description: 'Your cash payment has been recorded. Waiting for admin approval to assign system.',
@@ -220,7 +219,7 @@ export default function Payment(props?: PaymentProps) {
         }
         if (response.sessionId) {
           const session = await sessionsAPI.getById(response.sessionId);
-          
+
           updateBooking(reservationId, {
             sessionId: response.sessionId,
             status: 'active',
@@ -284,15 +283,11 @@ export default function Payment(props?: PaymentProps) {
     }
   };
 
-  const handleOnlinePayment = async (method: 'upi' | 'card' | 'wallet') => {
-    setPaymentMode('online');
-    setPaymentMethod(method);
-    setPaymentMethod(method);
+  const handleOnlinePayment = async () => {
     setIsProcessing(true);
     setPaymentStatus('processing');
 
     try {
-      // Create Razorpay order
       const paymentOrder = await paymentsAPI.createOrder({
         amount: finalAmount || amount || 0,
         type: paymentType,
@@ -301,7 +296,6 @@ export default function Payment(props?: PaymentProps) {
         customerPhone: customerPhone || '',
       });
 
-      // Initialize Razorpay
       if (!window.Razorpay) {
         throw new Error('Razorpay SDK not loaded');
       }
@@ -315,7 +309,6 @@ export default function Payment(props?: PaymentProps) {
         description,
         handler: async (response: any) => {
           try {
-            // Verify payment
             const verifyResult = await paymentsAPI.verify({
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
@@ -327,7 +320,6 @@ export default function Payment(props?: PaymentProps) {
             setPaymentStatus('success');
 
             if (orderId) {
-              // Get updated order
               const order = await ordersAPI.getById(orderId);
               toast({
                 title: 'Payment Successful',
@@ -339,22 +331,20 @@ export default function Payment(props?: PaymentProps) {
                 });
               }, 1500);
             } else if (reservationId) {
-              // Check if user was added to queue (from verifyResult)
               if (verifyResult.queued) {
-                // User was added to waiting queue
                 addBooking({
                   id: reservationId,
                   type: 'reservation',
                   customerName: customerName || 'Customer',
                   customerPhone: customerPhone || '',
                   amount: amount || 0,
-                  status: 'payment_confirmed', // Payment successful but waiting for system
+                  status: 'payment_confirmed',
                   createdAt: new Date().toISOString(),
                   reservationId: reservationId,
                   activityId: activity?.type || activity?.id,
                   durationMinutes: duration || 0,
                 });
-                
+
                 toast({
                   title: 'Payment Successful',
                   description: 'You have been added to the waiting queue. We will notify you when a system becomes available.',
@@ -364,9 +354,7 @@ export default function Payment(props?: PaymentProps) {
                 }, 1500);
                 return;
               }
-              
-              // Unit is available, session should be started
-              // Try to get session from verifyResult or confirm reservation
+
               let session;
               if (verifyResult.sessionId) {
                 session = await sessionsAPI.getById(verifyResult.sessionId);
@@ -375,8 +363,7 @@ export default function Payment(props?: PaymentProps) {
                 const result = await reservationsAPI.confirm(reservationId, response.razorpay_payment_id, unitId);
                 session = await sessionsAPI.getById(result.sessionId);
               }
-              
-              // Update booking in history
+
               addBooking({
                 id: reservationId,
                 type: 'reservation',
@@ -390,7 +377,7 @@ export default function Payment(props?: PaymentProps) {
                 activityId: activity?.type || activity?.id,
                 durationMinutes: duration || 0,
               });
-              
+
               toast({
                 title: 'Payment Successful',
                 description: 'Your session has started.',
@@ -402,17 +389,13 @@ export default function Payment(props?: PaymentProps) {
                 });
               }, 1500);
             } else if (sessionId) {
-              // Get updated session
               const sessionData = await sessionsAPI.getById(sessionId);
-              
               toast({
                 title: 'Payment Successful',
                 description: isChallengeSession && challengeWinner
                   ? `${challengeWinner} has paid for everyone's session.`
                   : 'Your session has started.',
               });
-              
-              // Store session and navigate
               sessionStorage.setItem('currentSession', JSON.stringify(sessionData));
               setTimeout(() => {
                 navigate('/session', {
@@ -441,6 +424,8 @@ export default function Payment(props?: PaymentProps) {
           ondismiss: () => {
             setIsProcessing(false);
             setPaymentStatus('idle');
+            setSelectedPaymentMode(null);
+            setPaymentMode(null);
           },
         },
       };
@@ -461,7 +446,6 @@ export default function Payment(props?: PaymentProps) {
   return (
     <div className="min-h-screen gradient-mesh">
       <div className="container max-w-lg mx-auto px-4 py-6">
-        {/* Header */}
         <div className="flex items-center gap-4 mb-6">
           <Button
             variant="ghost"
@@ -481,7 +465,6 @@ export default function Payment(props?: PaymentProps) {
           </div>
         </div>
 
-        {/* Payment Status */}
         {paymentStatus === 'success' && (
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
@@ -525,7 +508,7 @@ export default function Payment(props?: PaymentProps) {
                       Payment Failed
                     </h3>
                     <p className="text-sm text-muted-foreground">
-                      Please try again with a different method
+                      Please try again
                     </p>
                   </div>
                 </div>
@@ -534,7 +517,6 @@ export default function Payment(props?: PaymentProps) {
           </motion.div>
         )}
 
-        {/* Order Summary */}
         <Card className="glass mb-6">
           <CardHeader>
             <CardTitle className="text-lg">
@@ -590,15 +572,9 @@ export default function Payment(props?: PaymentProps) {
               <span>{isChallengeSession ? 'Total Amount (All Players)' : 'Total Amount'}</span>
               <span>{formatCurrency(finalAmount || amount || session?.finalAmount || session?.amount || 0)}</span>
             </div>
-            {isChallengeSession && challengeWinner && (
-              <p className="text-xs text-muted-foreground text-center mt-2">
-                {challengeWinner} is paying for everyone's session
-              </p>
-            )}
           </CardContent>
         </Card>
 
-        {/* Payment Mode Selection */}
         {paymentStatus === 'idle' && !selectedPaymentMode && (
           <div className="space-y-3">
             <h2 className="text-lg font-semibold text-foreground mb-4">
@@ -635,7 +611,7 @@ export default function Payment(props?: PaymentProps) {
               <div className="flex-1 text-left">
                 <div className="font-medium">Online Payment</div>
                 <div className="text-xs text-muted-foreground">
-                  Pay via UPI, Card, or Wallet
+                  Pay via UPI, Cards, or Netbanking
                 </div>
               </div>
               {paymentMode === 'online' && (
@@ -643,7 +619,6 @@ export default function Payment(props?: PaymentProps) {
               )}
             </Button>
 
-            {/* Continue Button - Only show when payment mode is selected */}
             {paymentMode && (
               <Button
                 size="lg"
@@ -652,18 +627,17 @@ export default function Payment(props?: PaymentProps) {
                   if (paymentMode === 'cash') {
                     setSelectedPaymentMode('cash');
                   } else {
-                    setSelectedPaymentMode('online');
+                    handleOnlinePayment();
                   }
                 }}
                 disabled={isProcessing}
               >
-                Continue
+                {paymentMode === 'online' ? 'Proceed to Pay' : 'Continue'}
               </Button>
             )}
           </div>
         )}
 
-        {/* Cash Payment Confirmation */}
         {paymentStatus === 'idle' && selectedPaymentMode === 'cash' && (
           <div className="space-y-3">
             <div className="flex items-center gap-2 mb-4">
@@ -698,7 +672,7 @@ export default function Payment(props?: PaymentProps) {
                   </div>
                   <div className="pt-4 border-t">
                     <p className="text-sm text-muted-foreground mb-2">
-                      After confirmation, your booking will be added to the admin queue with pending approval status. 
+                      After confirmation, your booking will be added to the admin queue with pending approval status.
                       The admin will assign a system and start your session timer once approved.
                     </p>
                   </div>
@@ -717,106 +691,15 @@ export default function Payment(props?: PaymentProps) {
           </div>
         )}
 
-        {/* Online Payment Methods */}
-        {paymentStatus === 'idle' && selectedPaymentMode === 'online' && !paymentMethod && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 mb-4">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSelectedPaymentMode(null);
-                  setPaymentMode(null);
-                }}
-              >
-                ← Back
-              </Button>
-              <h2 className="text-lg font-semibold text-foreground">
-                Select Payment Method
-              </h2>
-            </div>
-
-            <Button
-              variant={paymentMethod === 'upi' ? 'default' : 'outline'}
-              size="lg"
-              className="w-full justify-start h-auto py-4 glass"
-              onClick={() => setPaymentMethod('upi')}
-              disabled={isProcessing}
-            >
-              <Smartphone className="w-5 h-5 mr-3" />
-              <div className="flex-1 text-left">
-                <div className="font-medium">UPI</div>
-                <div className="text-xs text-muted-foreground">
-                  Pay via UPI apps (GPay, PhonePe, Paytm)
-                </div>
-              </div>
-              {paymentMethod === 'upi' && (
-                <CheckCircle className="w-5 h-5 ml-auto" />
-              )}
-            </Button>
-
-            <Button
-              variant={paymentMethod === 'card' ? 'default' : 'outline'}
-              size="lg"
-              className="w-full justify-start h-auto py-4 glass"
-              onClick={() => setPaymentMethod('card')}
-              disabled={isProcessing}
-            >
-              <CreditCard className="w-5 h-5 mr-3" />
-              <div className="flex-1 text-left">
-                <div className="font-medium">Credit/Debit Card</div>
-                <div className="text-xs text-muted-foreground">
-                  Visa, Mastercard, RuPay
-                </div>
-              </div>
-              {paymentMethod === 'card' && (
-                <CheckCircle className="w-5 h-5 ml-auto" />
-              )}
-            </Button>
-
-            <Button
-              variant={paymentMethod === 'wallet' ? 'default' : 'outline'}
-              size="lg"
-              className="w-full justify-start h-auto py-4 glass"
-              onClick={() => setPaymentMethod('wallet')}
-              disabled={isProcessing}
-            >
-              <Wallet className="w-5 h-5 mr-3" />
-              <div className="flex-1 text-left">
-                <div className="font-medium">Wallet</div>
-                <div className="text-xs text-muted-foreground">
-                  Paytm, Amazon Pay, etc.
-                </div>
-              </div>
-              {paymentMethod === 'wallet' && (
-                <CheckCircle className="w-5 h-5 ml-auto" />
-              )}
-            </Button>
-
-            {/* Proceed to Payment Button - Only show when payment method is selected */}
-            {paymentMethod && (
-              <Button
-                size="lg"
-                className="w-full mt-6"
-                onClick={() => handleOnlinePayment(paymentMethod)}
-                disabled={isProcessing}
-              >
-                Proceed to Payment
-              </Button>
-            )}
-          </div>
-        )}
-
         {isProcessing && paymentStatus === 'processing' && (
           <div className="text-center py-8">
             <div className="inline-block w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4" />
             <p className="text-sm text-muted-foreground">
-              Processing payment...
+              Processing...
             </p>
           </div>
         )}
 
-        {/* Security Note */}
         {paymentMode === 'online' && (
           <div className="mt-8 text-center">
             <p className="text-xs text-muted-foreground">
@@ -828,4 +711,3 @@ export default function Payment(props?: PaymentProps) {
     </div>
   );
 }
-

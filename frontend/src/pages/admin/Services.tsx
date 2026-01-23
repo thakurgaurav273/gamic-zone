@@ -58,22 +58,28 @@ export default function Services() {
     }
   };
 
-  const handleCreateService = async (serviceData: any) => {
+  const handleSaveService = async (serviceData: any) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/activities`, {
-        method: 'POST',
+      const url = editingService
+        ? `${API_BASE_URL}/activities/${editingService._id || editingService.id}`
+        : `${API_BASE_URL}/activities`;
+
+      const method = editingService ? 'PUT' : 'POST';
+
+      const response = await fetch(url, {
+        method: method,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
         },
         body: JSON.stringify(serviceData),
       });
-      
-      if (!response.ok) throw new Error('Failed to create service');
-      
+
+      if (!response.ok) throw new Error(`Failed to ${editingService ? 'update' : 'create'} service`);
+
       toast({
         title: "Success",
-        description: "Service created successfully.",
+        description: `Service ${editingService ? 'updated' : 'created'} successfully.`,
       });
       setIsServiceDialogOpen(false);
       setEditingService(null);
@@ -100,9 +106,9 @@ export default function Services() {
           body: JSON.stringify(instanceData),
         }
       );
-      
+
       if (!response.ok) throw new Error('Failed to create instance');
-      
+
       toast({
         title: "Success",
         description: "Service instance created successfully.",
@@ -156,9 +162,9 @@ export default function Services() {
               },
             }
           );
-          
+
           if (!response.ok) throw new Error('Failed to delete instance');
-          
+
           toast({
             title: "Success",
             description: "Service instance deleted successfully.",
@@ -198,7 +204,7 @@ export default function Services() {
               </DialogHeader>
               <ServiceForm
                 service={editingService}
-                onSubmit={handleCreateService}
+                onSubmit={handleSaveService}
                 onCancel={() => {
                   setIsServiceDialogOpen(false);
                   setEditingService(null);
@@ -242,11 +248,23 @@ export default function Services() {
                       <span className="text-muted-foreground">Instances:</span>
                       <span className="font-medium">{activity.units?.length || 0}</span>
                     </div>
-                    <div className="pt-2">
+                    <div className="flex gap-2 pt-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        className="w-full"
+                        className="flex-1"
+                        onClick={() => {
+                          setEditingService(activity);
+                          setIsServiceDialogOpen(true);
+                        }}
+                      >
+                        <Edit className="h-4 w-4 mr-2" />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
                         onClick={() => {
                           setSelectedService(activity._id || activity.id);
                           setIsInstanceDialogOpen(true);
@@ -293,8 +311,8 @@ export default function Services() {
                             unit.status === "available"
                               ? "default"
                               : unit.status === "occupied"
-                              ? "secondary"
-                              : "destructive"
+                                ? "secondary"
+                                : "destructive"
                           }
                         >
                           {unit.status}
@@ -344,7 +362,7 @@ export default function Services() {
               instance={editingInstance}
               serviceId={selectedService}
               equipmentAssignments={equipmentAssignments}
-              onSubmit={editingInstance ? 
+              onSubmit={editingInstance ?
                 (data: any) => handleUpdateInstance(editingInstance.id, data) :
                 handleCreateInstance
               }

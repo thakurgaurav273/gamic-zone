@@ -55,11 +55,18 @@ const logPaymentEvent = async (payload: any) => {
   }
 };
 
+const isKnownEntityType = (value: any): value is 'reservation' | 'session' | 'order' =>
+  value === 'reservation' || value === 'session' || value === 'order';
+
 const markPaymentFailed = async (
-  entityType: 'reservation' | 'session' | 'order',
+  entityType: string,
   entityId: string,
   paymentId?: string
 ) => {
+  if (!isKnownEntityType(entityType)) {
+    console.error('Unexpected payment entity type:', entityType);
+    return;
+  }
   if (!mongoose.Types.ObjectId.isValid(entityId)) {
     return;
   }
@@ -98,10 +105,14 @@ const markPaymentFailed = async (
 };
 
 const markPaymentCaptured = async (
-  entityType: 'reservation' | 'session' | 'order',
+  entityType: string,
   entityId: string,
   paymentId?: string
 ) => {
+  if (!isKnownEntityType(entityType)) {
+    console.error('Unexpected payment entity type:', entityType);
+    return;
+  }
   if (!mongoose.Types.ObjectId.isValid(entityId)) {
     return;
   }

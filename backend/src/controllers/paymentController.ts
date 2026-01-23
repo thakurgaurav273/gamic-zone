@@ -76,6 +76,10 @@ const markPaymentFailed = async (
 
   const updateId = new mongoose.Types.ObjectId(entityId);
   if (entityType === 'session') {
+    const session = await SessionModel.findById(updateId).select('paymentStatus');
+    if (!session || session.paymentStatus !== 'pending') {
+      return;
+    }
     await SessionModel.findByIdAndUpdate(updateId, {
       paymentStatus: 'failed',
       paymentId,
@@ -83,6 +87,10 @@ const markPaymentFailed = async (
     return;
   }
 
+  const order = await FoodOrderModel.findById(updateId).select('paymentStatus');
+  if (!order || order.paymentStatus !== 'pending') {
+    return;
+  }
   await FoodOrderModel.findByIdAndUpdate(updateId, {
     paymentStatus: 'failed',
     paymentId,
@@ -111,6 +119,10 @@ const markPaymentCaptured = async (
 
   const updateId = new mongoose.Types.ObjectId(entityId);
   if (entityType === 'session') {
+    const session = await SessionModel.findById(updateId).select('paymentStatus');
+    if (!session || session.paymentStatus !== 'pending') {
+      return;
+    }
     await SessionModel.findByIdAndUpdate(updateId, {
       paymentStatus: 'paid',
       paymentId,
@@ -118,6 +130,10 @@ const markPaymentCaptured = async (
     return;
   }
 
+  const order = await FoodOrderModel.findById(updateId).select('paymentStatus');
+  if (!order || order.paymentStatus !== 'pending') {
+    return;
+  }
   await FoodOrderModel.findByIdAndUpdate(updateId, {
     paymentStatus: 'paid',
     paymentId,

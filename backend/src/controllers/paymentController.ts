@@ -8,6 +8,7 @@ import { FoodOrderModel } from '../models/Order.js';
 import { ReservationModel } from '../models/Reservation.js';
 import { WaitingQueueModel } from '../models/WaitingQueue.js';
 import { ActivityUnitModel, ActivityModel } from '../models/Activity.js';
+import { PaymentEventModel } from '../models/PaymentEvent.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { broadcastSessionEvent, broadcastAvailabilityChange } from '../websocket/server.js';
@@ -24,6 +25,102 @@ const getRazorpay = (): Razorpay => {
   return new Razorpay({
     key_id: keyId,
     key_secret: keySecret,
+  });
+};
+
+const logPaymentEvent = async (payload: any) => {
+  try {
+    const event = payload?.event;
+    const payment = payload?.payload?.payment?.entity;
+    const order = payload?.payload?.order?.entity;
+    const notes = payment?.notes || order?.notes || {};
+    const paymentId = payment?.id;
+    const orderId = payment?.order_id || order?.id;
+
+    await PaymentEventModel.create({
+      provider: 'razorpay',
+      event,
+      entityType: notes?.type,
+      entityId: notes?.entityId,
+      orderId,
+      paymentId,
+      status: payment?.status,
+      amount: payment?.amount || order?.amount,
+      currency: payment?.currency || order?.currency,
+      notes,
+      rawPayload: payload,
+    });
+  } catch (error) {
+    console.error('Failed to log payment event:', error);
+  }
+};
+
+const markPaymentFailed = async (
+  entityType: 'reservation' | 'session' | 'order',
+  entityId: string,
+  paymentId?: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(entityId)) {
+    return;
+  }
+
+  if (entityType === 'reservation') {
+    const reservation = await ReservationModel.findById(entityId);
+    if (reservation && reservation.status === 'pending_payment') {
+      reservation.status = 'payment_failed';
+      reservation.paymentId = paymentId;
+      await reservation.save();
+    }
+    return;
+  }
+
+  const updateId = new mongoose.Types.ObjectId(entityId);
+  if (entityType === 'session') {
+    await SessionModel.findByIdAndUpdate(updateId, {
+      paymentStatus: 'failed',
+      paymentId,
+    });
+    return;
+  }
+
+  await FoodOrderModel.findByIdAndUpdate(updateId, {
+    paymentStatus: 'failed',
+    paymentId,
+  });
+};
+
+const markPaymentCaptured = async (
+  entityType: 'reservation' | 'session' | 'order',
+  entityId: string,
+  paymentId?: string
+) => {
+  if (!mongoose.Types.ObjectId.isValid(entityId)) {
+    return;
+  }
+
+  if (entityType === 'reservation') {
+    const reservation = await ReservationModel.findById(entityId);
+    if (reservation && reservation.status === 'pending_payment') {
+      reservation.status = 'payment_confirmed';
+      reservation.paymentId = paymentId;
+      reservation.confirmedAt = new Date();
+      await reservation.save();
+    }
+    return;
+  }
+
+  const updateId = new mongoose.Types.ObjectId(entityId);
+  if (entityType === 'session') {
+    await SessionModel.findByIdAndUpdate(updateId, {
+      paymentStatus: 'paid',
+      paymentId,
+    });
+    return;
+  }
+
+  await FoodOrderModel.findByIdAndUpdate(updateId, {
+    paymentStatus: 'paid',
+    paymentId,
   });
 };
 
@@ -413,9 +510,37 @@ export const handleWebhook = async (
     }
 
     const event = req.body.event;
-    const payment = req.body.payload.payment.entity;
+    const payment = req.body?.payload?.payment?.entity;
+    const order = req.body?.payload?.order?.entity;
+    const notes = payment?.notes || order?.notes || {};
+    const entityType = notes?.type as 'reservation' | 'session' | 'order' | undefined;
+    const entityId = notes?.entityId as string | undefined;
+    const paymentId = payment?.id as string | undefined;
 
-    if (event === 'payment.captured') {
+    await logPaymentEvent(req.body);
+
+    if (event === 'payment.failed' && entityType && entityId) {
+      console.error('Payment failed webhook received:', {
+        entityType,
+        entityId,
+        paymentId,
+      });
+      await markPaymentFailed(entityType, entityId, paymentId);
+
+      const { getIO } = await import('../websocket/server.js');
+      const io = getIO() as SocketIOServer | null;
+      if (io) {
+        (io as any).of('/admin').emit('payment_failed', {
+          type: entityType,
+          entityId,
+          paymentId,
+          message: 'Payment failed webhook received',
+        });
+      }
+    }
+
+    if (event === 'payment.captured' && entityType && entityId) {
+      await markPaymentCaptured(entityType, entityId, paymentId);
     }
 
     res.json({ received: true });

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
+import type { Server as SocketIOServer } from 'socket.io';
 import { SessionModel } from '../models/Session.js';
 import { FoodOrderModel } from '../models/Order.js';
 import { ReservationModel } from '../models/Reservation.js';
@@ -10,7 +11,7 @@ import { ActivityUnitModel, ActivityModel } from '../models/Activity.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { broadcastSessionEvent, broadcastAvailabilityChange } from '../websocket/server.js';
-import { findAvailableUnit, addToWaitingQueue, processWaitingQueue } from '../lib/queueManager.js';
+import { addToWaitingQueue } from '../lib/queueManager.js';
 
 const getRazorpay = (): Razorpay => {
   const keyId = process.env.RAZORPAY_KEY_ID;
@@ -32,7 +33,7 @@ export const createPaymentOrder = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { amount, type, entityId, customerName, customerPhone, customerEmail } = req.body;
+    const { amount, type, entityId, customerName, customerPhone } = req.body;
 
     if (!amount || amount < 1) {
       throw new AppError('Invalid amount', 400);
@@ -189,8 +190,8 @@ export const verifyPayment = async (
           await queueEntry.save();
         }
 
-        const { broadcastSessionEvent, broadcastAvailabilityChange, getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
-        const io = getIO();
+        const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+        const io = getIO() as SocketIOServer | null;
         if (io) {
           notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
             session_id: session._id.toString(),
@@ -215,7 +216,6 @@ export const verifyPayment = async (
         });
         return;
       } else {
-        const activity = reservation.activityId as any;
         await addToWaitingQueue(
           entityId,
           reservation.activityId.toString(),
@@ -236,9 +236,9 @@ export const verifyPayment = async (
         await redisUtils.delete(`reservation:${reservation._id}`);
 
         const { getIO } = await import('../websocket/server.js');
-        const io = getIO();
+        const io = getIO() as SocketIOServer | null;
         if (io) {
-          io.of('/admin').emit('payment_completed', {
+          (io as any).of('/admin').emit('payment_completed', {
             type: 'reservation',
             reservationId: entityId,
             status: 'queued',
@@ -323,9 +323,9 @@ export const markOfflinePayment = async (
       await redisUtils.delete(`reservation:${reservation._id}`);
 
       const { getIO } = await import('../websocket/server.js');
-      const io = getIO();
+      const io = getIO() as SocketIOServer | null;
       if (io) {
-        io.of('/admin').emit('pending_approval', {
+        (io as any).of('/admin').emit('pending_approval', {
           type: 'reservation',
           reservationId: reservation._id.toString(),
           customerName: reservation.customerName,

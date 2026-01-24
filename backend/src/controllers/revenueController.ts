@@ -11,7 +11,7 @@ export const exportRevenueData = async (
 ): Promise<void> => {
   try {
     const { startDate: startDateParam, endDate: endDateParam } = req.query;
-    
+
     const sessionQuery: any = {
       paymentStatus: { $in: ['paid', 'offline'] },
     };
@@ -22,11 +22,11 @@ export const exportRevenueData = async (
 
     let start = startDateParam ? new Date(startDateParam as string) : new Date(0);
     let end = endDateParam ? new Date(endDateParam as string) : new Date();
-    
+
     if (startDateParam && endDateParam) {
-      start.setHours(0, 0, 0, 0);
-      end.setHours(23, 59, 59, 999);
-      
+      const start = new Date(`${startDateParam}T00:00:00`);
+      const end = new Date(`${endDateParam}T23:59:59.999`);
+
       sessionQuery.createdAt = { $gte: start, $lte: end };
       orderQuery.createdAt = { $gte: start, $lte: end };
     }
@@ -37,7 +37,7 @@ export const exportRevenueData = async (
 
     const sessionCount = await SessionModel.countDocuments(sessionQuery);
     const orderCount = await FoodOrderModel.countDocuments(orderQuery);
-    
+
     const sessionPages = Math.ceil(sessionCount / pageSize);
     const orderPages = Math.ceil(orderCount / pageSize);
 
@@ -47,7 +47,7 @@ export const exportRevenueData = async (
         .sort({ createdAt: 1 })
         .skip(page * pageSize)
         .limit(pageSize);
-      
+
       allSessions = allSessions.concat(sessions);
     }
 
@@ -56,7 +56,7 @@ export const exportRevenueData = async (
         .sort({ createdAt: 1 })
         .skip(page * pageSize)
         .limit(pageSize);
-      
+
       allOrders = allOrders.concat(orders);
     }
 
@@ -84,10 +84,10 @@ export const exportRevenueData = async (
     });
 
     allOrders.forEach((order: any) => {
-      const itemsList = order.items?.map((item: any) => 
+      const itemsList = order.items?.map((item: any) =>
         `${item.menuItemId?.name || 'Unknown'} x${item.quantity || 1}`
       ).join(', ') || '';
-      
+
       csvData.push({
         date: new Date(order.createdAt).toISOString().split('T')[0],
         type: 'Food & Beverages',
@@ -129,100 +129,210 @@ export const getRevenueData = async (
 ): Promise<void> => {
   try {
     const { startDate, endDate, page = '1', limit = '50' } = req.query;
-    
-    const sessionQuery: any = {
-      paymentStatus: { $in: ['paid', 'offline'] },
-    };
-
-    const orderQuery: any = {
-      paymentStatus: { $in: ['paid', 'offline'] },
-    };
-
-    // Only apply date filters if both dates are provided
-    if (startDate && endDate) {
-      let start = new Date(startDate as string);
-      start.setHours(0, 0, 0, 0);
-      
-      let end = new Date(endDate as string);
-      end.setHours(23, 59, 59, 999);
-      
-      sessionQuery.createdAt = { $gte: start, $lte: end };
-      orderQuery.createdAt = { $gte: start, $lte: end };
-    }
 
     const pageNum = parseInt(page as string, 10);
     const limitNum = parseInt(limit as string, 10);
     const skip = (pageNum - 1) * limitNum;
 
-    const sessionTotal = await SessionModel.countDocuments(sessionQuery);
-    const orderTotal = await FoodOrderModel.countDocuments(orderQuery);
-    const totalRecords = sessionTotal + orderTotal;
+    // Build filters
+    const sessionMatch: any = { paymentStatus: { $in: ['paid', 'offline'] } };
+    const orderMatch: any = { paymentStatus: { $in: ['paid', 'offline'] } };
 
-    const sessions = await SessionModel.find(sessionQuery)
-      .populate('activityId', 'type name')
-      .sort({ createdAt: -1 })
-      .limit(limitNum)
-      .skip(skip);
+    if (startDate && endDate) {
+      const start = new Date(`${startDate}T00:00:00`);
+      const end = new Date(`${endDate}T23:59:59.999`);
+      sessionMatch.createdAt = { $gte: start, $lte: end };
+      orderMatch.createdAt = { $gte: start, $lte: end };
+    }
 
-    const orders = await FoodOrderModel.find(orderQuery)
-      .sort({ createdAt: -1 })
-      .limit(limitNum)
-      .skip(skip);
+    // Pipeline for paginated data
+    const pipeline: any[] = [
+      { $match: sessionMatch },
+      {
+        $project: {
+          id: { $toString: '$_id' },
+          date: '$createdAt',
+          type: { $literal: 'session' },
+          category: { $ifNull: ['$activityType', 'Unknown'] },
+          customerName: '$customerName',
+          customerPhone: '$customerPhone',
+          description: { $concat: [{ $toString: { $ifNull: ['$duration', 0] } }, ' minutes'] },
+          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] },
+          paymentStatus: '$paymentStatus',
+          paymentMethod: { $cond: [{ $eq: ['$paymentStatus', 'offline'] }, 'Offline', 'Online'] },
+          activityId: 1
+        }
+      },
+      {
+        $unionWith: {
+          coll: 'foodorders',
+          pipeline: [
+            { $match: orderMatch },
+            {
+              $project: {
+                id: { $toString: '$_id' },
+                date: '$createdAt',
+                type: { $literal: 'order' },
+                category: { $literal: 'Food & Beverages' },
+                customerName: '$customerName',
+                customerPhone: '$customerPhone',
+                description: { $concat: [{ $toString: { $size: { $ifNull: ['$items', []] } } }, ' items'] },
+                amount: { $ifNull: ['$totalAmount', 0] },
+                paymentStatus: '$paymentStatus',
+                paymentMethod: { $cond: [{ $eq: ['$paymentStatus', 'offline'] }, 'Offline', 'Online'] }
+              }
+            }
+          ]
+        }
+      },
+      { $sort: { date: -1 } }
+    ];
 
-    const allData = [
-      ...sessions.map((s: any) => ({
-        id: s._id.toString(),
-        date: s.createdAt,
-        type: 'session',
-        category: s.activityId?.type || s.activityType || 'Unknown',
-        customerName: s.customerName,
-        customerPhone: s.customerPhone,
-        description: `${s.duration || 0} minutes`,
-        amount: s.finalAmount || s.amount || 0,
-        paymentStatus: s.paymentStatus,
-        paymentMethod: s.paymentStatus === 'offline' ? 'Offline' : 'Online',
-      })),
-      ...orders.map((o: any) => ({
-        id: o._id.toString(),
-        date: o.createdAt,
-        type: 'order',
-        category: 'Food & Beverages',
-        customerName: o.customerName,
-        customerPhone: o.customerPhone,
-        description: `${o.items?.length || 0} items`,
-        amount: o.totalAmount || 0,
-        paymentStatus: o.paymentStatus,
-        paymentMethod: o.paymentStatus === 'offline' ? 'Offline' : 'Online',
-      })),
-    ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .slice(0, limitNum);
+    // Data execution
+    const dataPipeline = [...pipeline, { $skip: skip }, { $limit: limitNum }];
+    const allData = await SessionModel.aggregate(dataPipeline);
 
-    const sessionRevenue = await SessionModel.aggregate([
-      { $match: sessionQuery },
-      { $group: { 
-        _id: null, 
-        total: { 
-          $sum: { 
-            $ifNull: ['$finalAmount', { $ifNull: ['$amount', 0] }]
-          }
-        } 
-      } },
-    ]);
+    // Populate activity names for session types (aggregation doesn't populate automatically)
+    const activityIds = allData.filter(d => d.type === 'session' && d.activityId).map(d => d.activityId);
+    const activities = await ActivityModel.find({ _id: { $in: activityIds } });
+    const activityMap = new Map(activities.map(a => [a._id.toString(), a.type || a.name]));
 
-    const orderRevenue = await FoodOrderModel.aggregate([
-      { $match: orderQuery },
-      { $group: { 
-        _id: null, 
-        total: { 
-          $sum: { $ifNull: ['$totalAmount', 0] } 
-        } 
-      } },
-    ]);
+    const formattedData = allData.map(d => ({
+      ...d,
+      category: d.type === 'session' ? (activityMap.get(d.activityId?.toString()) || d.category) : d.category
+    }));
 
-    const totalRevenue = (sessionRevenue[0]?.total || 0) + (orderRevenue[0]?.total || 0);
+    // Summary/Stats execution
+    const summaryPipeline = [
+      { $match: sessionMatch },
+      {
+        $project: {
+          type: { $literal: 'session' },
+          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] }
+        }
+      },
+      {
+        $unionWith: {
+          coll: 'foodorders',
+          pipeline: [
+            { $match: orderMatch },
+            {
+              $project: {
+                type: { $literal: 'order' },
+                amount: { $ifNull: ['$totalAmount', 0] }
+              }
+            }
+          ]
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          totalRevenue: { $sum: '$amount' },
+          sessionRevenue: { $sum: { $cond: [{ $eq: ['$type', 'session'] }, '$amount', 0] } },
+          orderRevenue: { $sum: { $cond: [{ $eq: ['$type', 'order'] }, '$amount', 0] } },
+          sessionCount: { $sum: { $cond: [{ $eq: ['$type', 'session'] }, 1, 0] } },
+          orderCount: { $sum: { $cond: [{ $eq: ['$type', 'order'] }, 1, 0] } }
+        }
+      }
+    ];
+
+    const summaryResults = await SessionModel.aggregate(summaryPipeline);
+    const summary = summaryResults[0] || {
+      totalRevenue: 0, sessionRevenue: 0, orderRevenue: 0, sessionCount: 0, orderCount: 0
+    };
+    if (summary._id) delete summary._id;
+
+    // Breakdown aggregation
+    const breakdownPipeline = [
+      { $match: sessionMatch },
+      {
+        $project: {
+          category: { $ifNull: ['$activityType', 'Unknown'] },
+          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] },
+          activityId: 1
+        }
+      },
+      {
+        $unionWith: {
+          coll: 'foodorders',
+          pipeline: [
+            { $match: orderMatch },
+            {
+              $project: {
+                category: { $literal: 'Food & Beverages' },
+                amount: { $ifNull: ['$totalAmount', 0] }
+              }
+            }
+          ]
+        }
+      },
+      {
+        $group: {
+          _id: '$category',
+          amount: { $sum: '$amount' },
+          activityId: { $first: '$activityId' }
+        }
+      }
+    ];
+
+    const breakdownData = await SessionModel.aggregate(breakdownPipeline);
+
+    // Resolve activity names for breakdown
+    const breakdownActivityIds = breakdownData.filter(d => d.activityId).map(d => d.activityId);
+    const breakdownActivities = await ActivityModel.find({ _id: { $in: breakdownActivityIds } });
+    const breakdownActivityMap = new Map(breakdownActivities.map(a => [a._id.toString(), a.type || a.name]));
+
+    const formattedBreakdown = breakdownData.map(d => ({
+      label: d._id === 'Unknown' && d.activityId ? (breakdownActivityMap.get(d.activityId.toString()) || 'Unknown') : d._id,
+      amount: d.amount
+    })).sort((a, b) => b.amount - a.amount);
+
+    // Daily trend aggregation
+    const trendPipeline = [
+      { $match: sessionMatch },
+      {
+        $project: {
+          date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] }
+        }
+      },
+      {
+        $unionWith: {
+          coll: 'foodorders',
+          pipeline: [
+            { $match: orderMatch },
+            {
+              $project: {
+                date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+                amount: { $ifNull: ['$totalAmount', 0] }
+              }
+            }
+          ]
+        }
+      },
+      {
+        $group: {
+          _id: '$date',
+          revenue: { $sum: '$amount' }
+        }
+      },
+      { $sort: { _id: 1 } },
+      {
+        $project: {
+          date: '$_id',
+          revenue: 1,
+          _id: 0
+        }
+      }
+    ];
+
+    const trendData = await SessionModel.aggregate(trendPipeline);
+
+    const totalRecords = summary.sessionCount + summary.orderCount;
 
     res.json({
-      data: allData,
+      data: formattedData,
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -230,12 +340,10 @@ export const getRevenueData = async (
         pages: Math.ceil(totalRecords / limitNum),
       },
       summary: {
-        totalRevenue,
-        sessionRevenue: sessionRevenue[0]?.total || 0,
-        orderRevenue: orderRevenue[0]?.total || 0,
-        sessionCount: sessionTotal,
-        orderCount: orderTotal,
-      },
+        ...summary,
+        breakdown: formattedBreakdown,
+        trend: trendData
+      }
     });
   } catch (error) {
     next(error);

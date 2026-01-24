@@ -69,8 +69,8 @@ export default function Landing() {
 
     const cleanupBooking = on('booking_status_update', (data: any) => {
       toast({
-        title: data.status === 'confirmed' ? 'Booking Confirmed!' : 
-               data.status === 'cancelled' ? 'Booking Cancelled' : 'Booking Updated',
+        title: data.status === 'confirmed' ? 'Booking Confirmed!' :
+          data.status === 'cancelled' ? 'Booking Cancelled' : 'Booking Updated',
         description: data.message || 'Your booking status has been updated.',
         variant: data.status === 'cancelled' ? 'destructive' : 'default',
       });
@@ -79,9 +79,9 @@ export default function Landing() {
     const cleanupOrder = on('order_status_update', (data: any) => {
       toast({
         title: data.status === 'preparing' ? 'Order Being Prepared!' :
-               data.status === 'ready' ? 'Order Ready!' :
-               data.status === 'served' ? 'Order Served!' :
-               data.status === 'cancelled' ? 'Order Cancelled' : 'Order Updated',
+          data.status === 'ready' ? 'Order Ready!' :
+            data.status === 'served' ? 'Order Served!' :
+              data.status === 'cancelled' ? 'Order Cancelled' : 'Order Updated',
         description: data.message || 'Your order status has been updated.',
         variant: data.status === 'cancelled' ? 'destructive' : 'default',
       });
@@ -89,8 +89,8 @@ export default function Landing() {
 
     const cleanupSession = on('session_status_update', (data: any) => {
       toast({
-        title: data.status === 'active' ? 'Session Started!' : 
-               data.status === 'ended' ? 'Session Ended' : 'Session Updated',
+        title: data.status === 'active' ? 'Session Started!' :
+          data.status === 'ended' ? 'Session Ended' : 'Session Updated',
         description: data.message || 'Your session status has been updated.',
         variant: data.status === 'ended' ? 'destructive' : 'default',
       });
@@ -147,10 +147,10 @@ export default function Landing() {
   const handleChallengeSubmit = async (data: ChallengeFormData) => {
     try {
       setChallengeLoading(true);
-      
+
       // Get first player's phone from QR context or use a default
       const firstPlayerPhone = data.players[0]?.phone || '';
-      
+
       // Create challenge session
       const session = await sessionsAPI.createChallenge({
         players: data.players,
@@ -205,7 +205,7 @@ export default function Landing() {
               <Sparkles className="w-4 h-4 text-primary neon-flicker" />
               <span className="text-sm font-medium text-primary neon-text">Skip the wait, join online</span>
             </div>
-            
+
             {/* Quick Actions */}
             <div className="flex items-center justify-center gap-2 mt-4 flex-wrap">
               {/* <Button
@@ -272,7 +272,7 @@ export default function Landing() {
                 // Get icon component based on activity type
                 const getActivityIcon = (type: string) => {
                   const iconClass = "h-8 w-8 text-primary";
-                  const typeLower = type.toLowerCase();
+                  const typeLower = type?.toLowerCase() || '';
                   if (typeLower.includes('snooker')) {
                     return <CircleDot className={iconClass} />;
                   } else if (typeLower.includes('playstation')) {
@@ -299,7 +299,7 @@ export default function Landing() {
                         <div className="flex items-start justify-between">
                           <div className="flex items-center gap-3 flex-1">
                             <div className="flex items-center justify-center">
-                              {getActivityIcon(activity.id)}
+                              {getActivityIcon(activity.type)}
                             </div>
                             <div className="flex-1">
                               <CardTitle className="text-lg md:text-xl mb-1">

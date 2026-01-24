@@ -246,10 +246,22 @@ export const getQueueStats = async (
       createdAt: { $gte: today },
       paymentStatus: { $in: ['paid', 'offline'] },
     });
-    const todayRevenue = todaySessions.reduce(
-      (sum, session) => sum + (session.finalAmount || session.baseAmount || session.amount || 0),
+    const todayOrders = await FoodOrderModel.find({
+      createdAt: { $gte: today },
+      paymentStatus: { $in: ['paid', 'offline'] },
+    });
+
+    const sessionRevenue = todaySessions.reduce(
+      (sum, session) => sum + (session.finalAmount || session.amount || session.baseAmount || 0),
       0
     );
+
+    const orderRevenue = todayOrders.reduce(
+      (sum, order) => sum + (order.totalAmount || 0),
+      0
+    );
+
+    const todayRevenue = sessionRevenue + orderRevenue;
 
     const servedToday = await SessionModel.countDocuments({
       status: 'ended',

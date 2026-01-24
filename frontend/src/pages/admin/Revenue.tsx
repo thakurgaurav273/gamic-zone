@@ -10,6 +10,15 @@ import { useToast } from "@/hooks/use-toast";
 import { TrendingUp, Download, ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 
 export default function Revenue() {
   const { toast } = useToast();
@@ -25,7 +34,7 @@ export default function Revenue() {
 
   useEffect(() => {
     loadData();
-  }, [dateFilter, pagination.page]);
+  }, [dateFilter]);
 
   const getDateRange = (filter: 'today' | 'week' | 'month' | 'all') => {
     const now = new Date();
@@ -48,9 +57,16 @@ export default function Revenue() {
       start = new Date(0);
     }
 
+    const formatDate = (date: Date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
     return {
-      startDate: filter === 'all' ? undefined : start.toISOString().split('T')[0],
-      endDate: filter === 'all' ? undefined : end.toISOString().split('T')[0],
+      startDate: filter === 'all' ? undefined : formatDate(start),
+      endDate: filter === 'all' ? undefined : formatDate(end),
     };
   };
 
@@ -67,7 +83,7 @@ export default function Revenue() {
 
       setRevenueData(data.data || []);
       setSummary(data.summary || {});
-      setPagination(data.pagination || pagination);
+      setPagination(data.pagination || { ...pagination, page });
     } catch (error: any) {
       console.error('Failed to load revenue data:', error);
       toast({
@@ -111,37 +127,14 @@ export default function Revenue() {
     }
   };
 
-  const getRevenueBreakdown = () => {
-    const breakdown: { [key: string]: number } = {};
-    revenueData.forEach((item: any) => {
-      const category = item.category || 'Unknown';
-      breakdown[category] = (breakdown[category] || 0) + (item.amount || 0);
-    });
-    return Object.entries(breakdown)
-      .map(([label, amount]) => ({ label, amount }))
-      .sort((a, b) => b.amount - a.amount);
-  };
-
-  const getDailyData = () => {
-    const days: { [key: string]: { date: string; revenue: number } } = {};
-    
-    revenueData.forEach((item: any) => {
-      const date = new Date(item.date);
-      const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      
-      if (!days[dateStr]) {
-        days[dateStr] = { date: dateStr, revenue: 0 };
-      }
-      days[dateStr].revenue += item.amount || 0;
-    });
-    
-    return Object.values(days).sort((a, b) => 
-      new Date(a.date).getTime() - new Date(b.date).getTime()
-    );
-  };
-
-  const revenueBreakdown = getRevenueBreakdown();
-  const dailyData = getDailyData();
+  const revenueBreakdown = summary.breakdown || [];
+  const dailyData = (summary.trend || []).map((item: any) => {
+    const date = new Date(item.date);
+    return {
+      ...item,
+      date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    };
+  });
 
   if (loading && revenueData.length === 0) {
     return (
@@ -287,7 +280,7 @@ export default function Revenue() {
                 <CardContent>
                   <div className="space-y-4">
                     {revenueBreakdown.length > 0 ? (
-                      revenueBreakdown.map((item, index) => (
+                      revenueBreakdown.map((item: any, index: number) => (
                         <motion.div
                           key={item.label}
                           initial={{ opacity: 0, x: -20 }}
@@ -321,8 +314,8 @@ export default function Revenue() {
                 <CardContent>
                   {dailyData.length > 0 ? (
                     <div className="space-y-3">
-                      {dailyData.map((item, index) => {
-                        const maxRevenue = Math.max(...dailyData.map(d => d.revenue));
+                      {dailyData.map((item: any, index: number) => {
+                        const maxRevenue = Math.max(...dailyData.map((d: any) => d.revenue));
                         const percentage = maxRevenue > 0 ? (item.revenue / maxRevenue) * 100 : 0;
                         return (
                           <motion.div
@@ -354,6 +347,69 @@ export default function Revenue() {
                 </CardContent>
               </Card>
             </div>
+
+            <Card className="glass mb-6">
+              <CardHeader>
+                <CardTitle>Transactions</CardTitle>
+                <CardDescription>Daily activity log</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead>Amount</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {revenueData.length > 0 ? (
+                      revenueData.map((item) => (
+                        <TableRow key={item.id}>
+                          <TableCell className="font-medium whitespace-nowrap">
+                            {new Date(item.date).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className={item.type === 'session' ? "bg-primary/10 text-primary" : "bg-accent/10 text-accent"}>
+                              {item.type}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>{item.category}</TableCell>
+                          <TableCell>
+                            <div>
+                              <div className="font-medium">{item.customerName}</div>
+                              <div className="text-xs text-muted-foreground">{item.customerPhone}</div>
+                            </div>
+                          </TableCell>
+                          <TableCell>{item.description}</TableCell>
+                          <TableCell className="font-bold">₹{item.amount.toLocaleString()}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className={item.paymentMethod === 'Online' ? "text-success border-success" : "text-warning border-warning"}>
+                              {item.paymentMethod}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                          No transactions found
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
 
             {pagination.pages > 1 && (
               <div className="flex items-center justify-between pt-4 border-t border-border">

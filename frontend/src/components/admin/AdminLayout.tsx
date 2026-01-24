@@ -3,17 +3,17 @@ import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { StatsCard } from "@/components/admin/StatsCards";
-import { queueAPI } from "@/lib/api";
-import { 
-  LogOut, 
-  Menu, 
-  X, 
-  LayoutDashboard, 
-  Users, 
-  Clock, 
-  History, 
-  ShoppingCart, 
-  Gamepad2, 
+import { queueAPI, authAPI } from "@/lib/api";
+import {
+  LogOut,
+  Menu,
+  X,
+  LayoutDashboard,
+  Users,
+  Clock,
+  History,
+  ShoppingCart,
+  Gamepad2,
   Package,
   TrendingUp,
   UserPlus
@@ -59,6 +59,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   ];
 
   const handleLogout = () => {
+    authAPI.logout();
     window.location.href = "/admin/login";
   };
 

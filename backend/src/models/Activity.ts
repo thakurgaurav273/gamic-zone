@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
-export type ActivityType = 'snooker-standard' | 'snooker-premium' | 'playstation' | 'racing' | 'smoking-room';
+export type ActivityType = string;
 export type PricingType = 'per-minute' | 'per-hour' | 'fixed-duration';
 
 export interface IActivity extends Document {
@@ -33,8 +33,6 @@ const ActivitySchema = new Schema<IActivity>(
     type: {
       type: String,
       required: true,
-      unique: true,
-      enum: ['snooker-standard', 'snooker-premium', 'playstation', 'racing', 'smoking-room'],
     },
     name: {
       type: String,

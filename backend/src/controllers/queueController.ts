@@ -6,6 +6,7 @@ import { WaitingQueueModel } from '../models/WaitingQueue.js';
 import { ActivityModel, ActivityUnitModel } from '../models/Activity.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
+import { getStartOfBusinessDay } from '../lib/dateUtils.js';
 
 export const getQueue = async (
   req: Request,
@@ -227,8 +228,7 @@ export const getQueueStats = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const businessDayStart = getStartOfBusinessDay();
 
     const activeSessions = await SessionModel.countDocuments({
       status: 'active',
@@ -243,11 +243,11 @@ export const getQueueStats = async (
     });
 
     const todaySessions = await SessionModel.find({
-      createdAt: { $gte: today },
+      createdAt: { $gte: businessDayStart },
       paymentStatus: { $in: ['paid', 'offline'] },
     });
     const todayOrders = await FoodOrderModel.find({
-      createdAt: { $gte: today },
+      createdAt: { $gte: businessDayStart },
       paymentStatus: { $in: ['paid', 'offline'] },
     });
 
@@ -265,7 +265,7 @@ export const getQueueStats = async (
 
     const servedToday = await SessionModel.countDocuments({
       status: 'ended',
-      actualEndTime: { $gte: today },
+      actualEndTime: { $gte: businessDayStart },
     });
 
     const inQueue = pendingReservations + pendingOrders;

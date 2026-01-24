@@ -76,6 +76,7 @@ export const authAPI = {
 
   logout: () => {
     localStorage.removeItem('authToken');
+    sessionStorage.removeItem('currentSession');
   },
 };
 
@@ -291,7 +292,7 @@ export const revenueAPI = {
     if (params?.endDate) queryParams.append('endDate', params.endDate);
     if (params?.page) queryParams.append('page', params.page.toString());
     if (params?.limit) queryParams.append('limit', params.limit.toString());
-    
+
     const query = queryParams.toString();
     return apiRequest<any>(`/revenue${query ? `?${query}` : ''}`);
   },
@@ -300,7 +301,7 @@ export const revenueAPI = {
     const queryParams = new URLSearchParams();
     if (startDate) queryParams.append('startDate', startDate);
     if (endDate) queryParams.append('endDate', endDate);
-    
+
     const query = queryParams.toString();
     const response = await fetch(`${API_BASE_URL}/revenue/export${query ? `?${query}` : ''}`, {
       headers: {
@@ -312,8 +313,8 @@ export const revenueAPI = {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const dateRange = startDate && endDate 
-      ? `${startDate}-to-${endDate}` 
+    const dateRange = startDate && endDate
+      ? `${startDate}-to-${endDate}`
       : new Date().toISOString().split('T')[0];
     a.download = `revenue-export-${dateRange}.csv`;
     document.body.appendChild(a);
@@ -420,7 +421,7 @@ export const inventoryAPI = {
     if (params?.type) queryParams.append('type', params.type);
     if (params?.status) queryParams.append('status', params.status);
     if (params?.search) queryParams.append('search', params.search);
-    
+
     const query = queryParams.toString();
     return apiRequest<{
       totalItems: number;
@@ -446,7 +447,7 @@ export const inventoryAPI = {
     if (params?.search) queryParams.append('search', params.search);
     if (params?.page) queryParams.append('page', params.page.toString());
     if (params?.limit) queryParams.append('limit', params.limit.toString());
-    
+
     const query = queryParams.toString();
     return apiRequest<any>(`/inventory/items${query ? `?${query}` : ''}`);
   },
@@ -521,7 +522,7 @@ export const inventoryAPI = {
     if (params?.serviceInstanceId) queryParams.append('serviceInstanceId', params.serviceInstanceId);
     if (params?.inventoryItemId) queryParams.append('inventoryItemId', params.inventoryItemId);
     if (params?.active !== undefined) queryParams.append('active', params.active.toString());
-    
+
     const query = queryParams.toString();
     return apiRequest<any[]>(`/inventory/assignments${query ? `?${query}` : ''}`);
   },
@@ -552,7 +553,7 @@ export const inventoryAPI = {
     if (params?.type) queryParams.append('type', params.type);
     if (params?.page) queryParams.append('page', params.page.toString());
     if (params?.limit) queryParams.append('limit', params.limit.toString());
-    
+
     const query = queryParams.toString();
     return apiRequest<any>(`/inventory/maintenance${query ? `?${query}` : ''}`);
   },
@@ -586,7 +587,7 @@ export const inventoryAPI = {
     if (params?.endDate) queryParams.append('endDate', params.endDate);
     if (params?.page) queryParams.append('page', params.page.toString());
     if (params?.limit) queryParams.append('limit', params.limit.toString());
-    
+
     const query = queryParams.toString();
     return apiRequest<any>(`/inventory/transactions${query ? `?${query}` : ''}`);
   },

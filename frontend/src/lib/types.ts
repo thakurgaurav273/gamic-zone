@@ -56,7 +56,7 @@ export const getServiceById = (id: ServiceType): Service => {
 };
 
 // New activity-based types
-export type ActivityType = 'snooker-standard' | 'snooker-premium' | 'playstation' | 'racing';
+export type ActivityType = string;
 export type PricingType = 'per-minute' | 'per-hour' | 'fixed-duration';
 export type MenuCategory = 'chinese' | 'sandwiches' | 'pasta' | 'beverages';
 export type SessionStatus = 'pending' | 'active' | 'paused' | 'completed' | 'ended' | 'cancelled';

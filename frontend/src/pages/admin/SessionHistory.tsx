@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,11 +16,11 @@ import {
 import { sessionsAPI } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { 
-  Clock, 
-  User, 
-  Phone, 
-  RefreshCw, 
+import {
+  Clock,
+  User,
+  Phone,
+  RefreshCw,
   Calendar,
   CheckCircle,
   XCircle,
@@ -171,68 +170,65 @@ export default function SessionHistory() {
 
   if (loading && sessions.length === 0) {
     return (
-      <AdminLayout>
-        <div className="flex items-center justify-center h-64">
-          <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
-        </div>
-      </AdminLayout>
+      <div className="flex items-center justify-center h-64">
+        <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
+      </div>
     );
   }
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 -mx-4 md:-mx-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Session History</h1>
-            <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-              View all gaming sessions and their details
-            </p>
-          </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full sm:w-[180px]">
-                <Filter className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Sessions</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="paused">Paused</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-                <SelectItem value="ended">Ended</SelectItem>
-              </SelectContent>
-            </Select>
-            <Button
-              variant="outline"
-              onClick={loadSessions}
-              disabled={loading}
-            >
-              <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
-          </div>
+    <div className="space-y-6 -mx-4 md:-mx-6">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Session History</h1>
+          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
+            View all gaming sessions and their details
+          </p>
         </div>
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-full sm:w-[180px]">
+              <Filter className="w-4 h-4 mr-2" />
+              <SelectValue placeholder="Filter by status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Sessions</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="paused">Paused</SelectItem>
+              <SelectItem value="completed">Completed</SelectItem>
+              <SelectItem value="ended">Ended</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            variant="outline"
+            onClick={loadSessions}
+            disabled={loading}
+          >
+            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
+      </div>
 
-        {sessions.length === 0 ? (
-          <Card className="glass text-center py-12">
-            <CardContent>
-              <p className="text-muted-foreground">No session history found.</p>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            <div className="w-full">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
-                {sessions.map((session, index) => (
-                  <motion.div
-                    key={session.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.05 }}
-                    className="w-full"
-                  >
-                    <Card className="glass border-primary/20 hover:border-primary/30 transition-all w-full h-full flex flex-col">
+      {sessions.length === 0 ? (
+        <Card className="glass text-center py-12">
+          <CardContent>
+            <p className="text-muted-foreground">No session history found.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
+              {sessions.map((session, index) => (
+                <motion.div
+                  key={session.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.05 }}
+                  className="w-full"
+                >
+                  <Card className="glass border-primary/20 hover:border-primary/30 transition-all w-full h-full flex flex-col">
                     <CardHeader className="pb-3">
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
@@ -375,43 +371,42 @@ export default function SessionHistory() {
                   </Card>
                 </motion.div>
               ))}
+            </div>
+          </div>
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-4 md:px-6">
+              <p className="text-sm text-muted-foreground text-center sm:text-left">
+                Showing {offset + 1} to {Math.min(offset + limit, total)} of {total} sessions
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOffset(Math.max(0, offset - limit))}
+                  disabled={offset === 0 || loading}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  <span className="hidden sm:inline">Previous</span>
+                </Button>
+                <span className="text-sm text-muted-foreground px-2">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOffset(Math.min(total - limit, offset + limit))}
+                  disabled={offset + limit >= total || loading}
+                >
+                  <span className="hidden sm:inline">Next</span>
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
               </div>
             </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-4 md:px-6">
-                <p className="text-sm text-muted-foreground text-center sm:text-left">
-                  Showing {offset + 1} to {Math.min(offset + limit, total)} of {total} sessions
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setOffset(Math.max(0, offset - limit))}
-                    disabled={offset === 0 || loading}
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span className="hidden sm:inline">Previous</span>
-                  </Button>
-                  <span className="text-sm text-muted-foreground px-2">
-                    Page {currentPage} of {totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setOffset(Math.min(total - limit, offset + limit))}
-                    disabled={offset + limit >= total || loading}
-                  >
-                    <span className="hidden sm:inline">Next</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </AdminLayout>
+          )}
+        </>
+      )}
+    </div>
   );
 }

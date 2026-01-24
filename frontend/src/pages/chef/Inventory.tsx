@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { ChefLayout } from "@/components/chef/ChefLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,7 +35,7 @@ export default function ChefInventory() {
         page,
         limit,
       };
-      
+
       if (selectedCategory !== "all") queryParams.categoryId = selectedCategory;
       if (selectedType !== "all") queryParams.type = selectedType;
       if (lowStockOnly) queryParams.lowStock = true;
@@ -46,10 +45,10 @@ export default function ChefInventory() {
         inventoryAPI.getItems(queryParams),
         inventoryAPI.getCategories(),
       ]);
-      
+
       setItems(itemsData.items || itemsData || []);
       setCategories(categoriesData || []);
-      
+
       if (itemsData.pagination) {
         setPagination(itemsData.pagination);
       }
@@ -91,138 +90,137 @@ export default function ChefInventory() {
   );
 
   return (
-    <ChefLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">Inventory Management</h1>
-          <p className="text-muted-foreground">View and update stock quantities</p>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Inventory Management</h1>
+        <p className="text-muted-foreground">View and update stock quantities</p>
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Total Items</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{pagination.total}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Low Stock</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-orange-500">{lowStockItems.length}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Consumables</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {items.filter((i) => i.type === "consumable").length}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="w-full">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search items by name, SKU, description, brand, model, or location..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10 pr-10 h-11 text-base"
-            />
-            {searchTerm && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
-                onClick={() => setSearchTerm("")}
-              >
-                <XIcon className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-        </div>
-
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
-          <CardHeader>
-            <CardTitle>Filters</CardTitle>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Total Items</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label>Category</Label>
-                <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="All Categories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Categories</SelectItem>
-                    {categories.map((cat) => (
-                      <SelectItem key={cat._id || cat.id} value={cat._id || cat.id}>
-                        {cat.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Type</Label>
-                <Select value={selectedType} onValueChange={setSelectedType}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="All Types" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Types</SelectItem>
-                    <SelectItem value="equipment">Equipment</SelectItem>
-                    <SelectItem value="consumable">Consumable</SelectItem>
-                    <SelectItem value="furniture">Furniture</SelectItem>
-                    <SelectItem value="electronics">Electronics</SelectItem>
-                    <SelectItem value="other">Other</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Options</Label>
-                <div className="flex items-center space-x-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="lowStock"
-                    checked={lowStockOnly}
-                    onChange={(e) => setLowStockOnly(e.target.checked)}
-                    className="rounded"
-                  />
-                  <Label htmlFor="lowStock" className="cursor-pointer">
-                    Low Stock Only
-                  </Label>
-                </div>
-              </div>
+            <div className="text-2xl font-bold">{pagination.total}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Low Stock</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-orange-500">{lowStockItems.length}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Consumables</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {items.filter((i) => i.type === "consumable").length}
             </div>
           </CardContent>
         </Card>
+      </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Inventory Items</CardTitle>
-            <CardDescription>
-              {pagination.total} item(s) total • Page {pagination.page} of {pagination.pages}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="text-center py-8">Loading...</div>
-            ) : items.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                No items found
+      <div className="w-full">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search items by name, SKU, description, brand, model, or location..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-10 pr-10 h-11 text-base"
+          />
+          {searchTerm && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
+              onClick={() => setSearchTerm("")}
+            >
+              <XIcon className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Filters</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <Label>Category</Label>
+              <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Categories</SelectItem>
+                  {categories.map((cat) => (
+                    <SelectItem key={cat._id || cat.id} value={cat._id || cat.id}>
+                      {cat.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Type</Label>
+              <Select value={selectedType} onValueChange={setSelectedType}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="equipment">Equipment</SelectItem>
+                  <SelectItem value="consumable">Consumable</SelectItem>
+                  <SelectItem value="furniture">Furniture</SelectItem>
+                  <SelectItem value="electronics">Electronics</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Options</Label>
+              <div className="flex items-center space-x-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="lowStock"
+                  checked={lowStockOnly}
+                  onChange={(e) => setLowStockOnly(e.target.checked)}
+                  className="rounded"
+                />
+                <Label htmlFor="lowStock" className="cursor-pointer">
+                  Low Stock Only
+                </Label>
               </div>
-            ) : (
-              <>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Inventory Items</CardTitle>
+          <CardDescription>
+            {pagination.total} item(s) total • Page {pagination.page} of {pagination.pages}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="text-center py-8">Loading...</div>
+          ) : items.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              No items found
+            </div>
+          ) : (
+            <>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -240,59 +238,60 @@ export default function ChefInventory() {
                   {items.map((item) => {
                     const itemId = item._id || item.id;
                     return (
-                    <TableRow key={itemId}>
-                      <TableCell className="font-mono text-sm">{item.sku}</TableCell>
-                      <TableCell className="font-medium">{item.name}</TableCell>
-                      <TableCell>
-                        {item.categoryId?.name || "N/A"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{item.type}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            item.status === "active"
-                              ? "default"
-                              : item.status === "maintenance"
-                              ? "secondary"
-                              : "destructive"
-                          }
-                        >
-                          {item.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {item.stockTracking === "quantity" ? (
-                          <div className="flex items-center gap-2">
-                            <span>{item.currentStock || 0} {item.unit || 'pieces'}</span>
-                            {item.currentStock <= item.minStockLevel && (
-                              <AlertTriangle className="h-4 w-4 text-orange-500" />
-                            )}
-                            <span className="text-xs text-muted-foreground">
-                              (min: {item.minStockLevel || 0})
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground">N/A</span>
-                        )}
-                      </TableCell>
-                      <TableCell>{item.location || "N/A"}</TableCell>
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => {
-                            setEditingItem(item);
-                            setIsDialogOpen(true);
-                          }}
-                          title="Update stock quantity"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  )})}
+                      <TableRow key={itemId}>
+                        <TableCell className="font-mono text-sm">{item.sku}</TableCell>
+                        <TableCell className="font-medium">{item.name}</TableCell>
+                        <TableCell>
+                          {item.categoryId?.name || "N/A"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{item.type}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              item.status === "active"
+                                ? "default"
+                                : item.status === "maintenance"
+                                  ? "secondary"
+                                  : "destructive"
+                            }
+                          >
+                            {item.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {item.stockTracking === "quantity" ? (
+                            <div className="flex items-center gap-2">
+                              <span>{item.currentStock || 0} {item.unit || 'pieces'}</span>
+                              {item.currentStock <= item.minStockLevel && (
+                                <AlertTriangle className="h-4 w-4 text-orange-500" />
+                              )}
+                              <span className="text-xs text-muted-foreground">
+                                (min: {item.minStockLevel || 0})
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">N/A</span>
+                          )}
+                        </TableCell>
+                        <TableCell>{item.location || "N/A"}</TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => {
+                              setEditingItem(item);
+                              setIsDialogOpen(true);
+                            }}
+                            title="Update stock quantity"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
               {pagination.pages > 1 && (
@@ -348,30 +347,29 @@ export default function ChefInventory() {
                   </div>
                 </div>
               )}
-              </>
-            )}
-          </CardContent>
-        </Card>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Update Stock Quantity</DialogTitle>
-            </DialogHeader>
-            <ItemForm
-              item={editingItem}
-              categories={categories}
-              onSubmit={handleUpdateItem}
-              onCancel={() => {
-                setIsDialogOpen(false);
-                setEditingItem(null);
-              }}
-              isChef={true}
-            />
-          </DialogContent>
-        </Dialog>
-      </div>
-    </ChefLayout>
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Update Stock Quantity</DialogTitle>
+          </DialogHeader>
+          <ItemForm
+            item={editingItem}
+            categories={categories}
+            onSubmit={handleUpdateItem}
+            onCancel={() => {
+              setIsDialogOpen(false);
+              setEditingItem(null);
+            }}
+            isChef={true}
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 

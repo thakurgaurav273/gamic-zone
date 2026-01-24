@@ -42,6 +42,8 @@ import ChefInventory from "./pages/chef/Inventory";
 
 import NotFound from "./pages/NotFound";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AdminLayout } from "./components/admin/AdminLayout";
+import { ChefLayout } from "./components/chef/ChefLayout";
 
 const queryClient = new QueryClient();
 
@@ -61,7 +63,7 @@ const AppContent = () => {
         <Route path="/smoking-room" element={<SmokingRoom />} />
         <Route path="/my-bookings" element={<MyBookings />} />
         <Route path="/view-booking" element={<ViewBooking />} />
-        
+
         {/* Legacy Routes (for backward compatibility) */}
         <Route path="/join-queue" element={<JoinQueue />} />
         <Route path="/queue-status" element={<QueueStatus />} />
@@ -69,33 +71,38 @@ const AppContent = () => {
         {/* Admin Routes */}
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin/register" element={<AdminRegister />} />
-        <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/admin/queue" element={<AdminQueue />} />
-        <Route path="/admin/sessions" element={<AdminSessions />} />
-        <Route path="/admin/session-history" element={<SessionHistory />} />
-        <Route path="/admin/order-history" element={<OrderHistory />} />
-        <Route path="/admin/revenue" element={<Revenue />} />
-        <Route path="/admin/inventory" element={<Inventory />} />
-        <Route path="/admin/services" element={<Services />} />
-        <Route path="/admin/approvals-queue" element={<ApprovalsAndQueue />} />
+
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['admin', 'staff']}>
+              <AdminLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<AdminDashboard />} />
+          <Route path="queue" element={<AdminQueue />} />
+          <Route path="sessions" element={<AdminSessions />} />
+          <Route path="session-history" element={<SessionHistory />} />
+          <Route path="order-history" element={<OrderHistory />} />
+          <Route path="revenue" element={<Revenue />} />
+          <Route path="inventory" element={<Inventory />} />
+          <Route path="services" element={<Services />} />
+          <Route path="approvals-queue" element={<ApprovalsAndQueue />} />
+        </Route>
 
         <Route path="/chef/login" element={<ChefLogin />} />
-        <Route 
-          path="/chef/orders" 
+        <Route
+          path="/chef"
           element={
             <ProtectedRoute allowedRoles={['chef', 'admin', 'staff']} redirectTo="/chef/login">
-              <ChefOrders />
+              <ChefLayout />
             </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/chef/inventory" 
-          element={
-            <ProtectedRoute allowedRoles={['chef', 'admin', 'staff']} redirectTo="/chef/login">
-              <ChefInventory />
-            </ProtectedRoute>
-          } 
-        />
+          }
+        >
+          <Route path="orders" element={<ChefOrders />} />
+          <Route path="inventory" element={<ChefInventory />} />
+        </Route>
 
         {/* 404 */}
         <Route path="*" element={<NotFound />} />

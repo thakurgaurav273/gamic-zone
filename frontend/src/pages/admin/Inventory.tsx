@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,7 +76,7 @@ export default function Inventory() {
         page,
         limit,
       };
-      
+
       if (selectedCategory !== "all") queryParams.categoryId = selectedCategory;
       if (selectedType !== "all") queryParams.type = selectedType;
       if (lowStockOnly) queryParams.lowStock = true;
@@ -88,11 +87,11 @@ export default function Inventory() {
         inventoryAPI.getCategories(),
         activitiesAPI.getAll(),
       ]);
-      
+
       setItems(itemsData.items || itemsData || []);
       setCategories(categoriesData || []);
       setActivities(activitiesData || []);
-      
+
       if (itemsData.pagination) {
         setPagination(itemsData.pagination);
       }
@@ -167,7 +166,7 @@ export default function Inventory() {
 
   const handleBulkDelete = async () => {
     if (selectedItems.size === 0) return;
-    
+
     confirm({
       title: "Delete Items?",
       description: `Are you sure you want to delete ${selectedItems.size} item(s)? This action cannot be undone.`,
@@ -217,7 +216,7 @@ export default function Inventory() {
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -227,8 +226,8 @@ export default function Inventory() {
           </div>
           <div className="flex items-center gap-2">
             {selectedItems.size > 0 && (
-              <Button 
-                variant="destructive" 
+              <Button
+                variant="destructive"
                 onClick={handleBulkDelete}
                 className="mr-2"
               >
@@ -251,21 +250,21 @@ export default function Inventory() {
                   Add Item
                 </Button>
               </DialogTrigger>
-            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>{editingItem ? "Edit Item" : "Add New Item"}</DialogTitle>
-              </DialogHeader>
-              <ItemForm
-                item={editingItem}
-                categories={categories}
-                onSubmit={handleCreateItem}
-                onCancel={() => {
-                  setIsDialogOpen(false);
-                  setEditingItem(null);
-                }}
-              />
-            </DialogContent>
-          </Dialog>
+              <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>{editingItem ? "Edit Item" : "Add New Item"}</DialogTitle>
+                </DialogHeader>
+                <ItemForm
+                  item={editingItem}
+                  categories={categories}
+                  onSubmit={handleCreateItem}
+                  onCancel={() => {
+                    setIsDialogOpen(false);
+                    setEditingItem(null);
+                  }}
+                />
+              </DialogContent>
+            </Dialog>
           </div>
         </div>
 
@@ -411,166 +410,166 @@ export default function Inventory() {
               <div className="text-center py-8 text-muted-foreground">No items found</div>
             ) : (
               <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-12">
-                      <input
-                        type="checkbox"
-                        checked={items.length > 0 && selectedItems.size === items.length}
-                        onChange={(e) => handleSelectAll(e.target.checked)}
-                        className="rounded border-gray-300"
-                      />
-                    </TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Stock</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((item) => {
-                    const itemId = item._id || item.id;
-                    const isSelected = selectedItems.has(itemId);
-                    return (
-                    <TableRow 
-                      key={itemId}
-                      className={isSelected ? "bg-muted/50" : ""}
-                    >
-                      <TableCell>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">
                         <input
                           type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => handleSelectItem(itemId, e.target.checked)}
+                          checked={items.length > 0 && selectedItems.size === items.length}
+                          onChange={(e) => handleSelectAll(e.target.checked)}
                           className="rounded border-gray-300"
                         />
-                      </TableCell>
-                      <TableCell className="font-mono text-sm">{item.sku}</TableCell>
-                      <TableCell className="font-medium">{item.name}</TableCell>
-                      <TableCell>
-                        {item.categoryId?.name || "N/A"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{item.type}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            item.status === "active"
-                              ? "default"
-                              : item.status === "maintenance"
-                              ? "secondary"
-                              : "destructive"
-                          }
-                        >
-                          {item.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {item.stockTracking === "quantity" ? (
-                          <div className="flex items-center gap-2">
-                            <span>{item.currentStock || 0} {item.unit || 'pieces'}</span>
-                            {item.currentStock <= item.minStockLevel && (
-                              <AlertTriangle className="h-4 w-4 text-warning" />
-                            )}
-                            <span className="text-xs text-muted-foreground">
-                              (min: {item.minStockLevel || 0})
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground">N/A</span>
-                        )}
-                      </TableCell>
-                      <TableCell>{item.location || "N/A"}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => {
-                              setEditingItem(item);
-                              setIsDialogOpen(true);
-                            }}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDeleteItem(item._id || item.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
+                      </TableHead>
+                      <TableHead>SKU</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Stock</TableHead>
+                      <TableHead>Location</TableHead>
+                      <TableHead>Actions</TableHead>
                     </TableRow>
-                  )})}
-                </TableBody>
-              </Table>
-              {pagination.pages > 1 && (
-                <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
-                  <div className="text-sm text-muted-foreground">
-                    Showing {(pagination.page - 1) * pagination.limit + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} items
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => loadData(pagination.page - 1)}
-                      disabled={pagination.page === 1 || loading}
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                      Previous
-                    </Button>
-                    <div className="flex items-center gap-1">
-                      {Array.from({ length: Math.min(5, pagination.pages) }, (_, i) => {
-                        let pageNum;
-                        if (pagination.pages <= 5) {
-                          pageNum = i + 1;
-                        } else if (pagination.page <= 3) {
-                          pageNum = i + 1;
-                        } else if (pagination.page >= pagination.pages - 2) {
-                          pageNum = pagination.pages - 4 + i;
-                        } else {
-                          pageNum = pagination.page - 2 + i;
-                        }
-                        return (
-                          <Button
-                            key={pageNum}
-                            variant={pagination.page === pageNum ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => loadData(pageNum)}
-                            disabled={loading}
-                            className="w-10"
-                          >
-                            {pageNum}
-                          </Button>
-                        );
-                      })}
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((item) => {
+                      const itemId = item._id || item.id;
+                      const isSelected = selectedItems.has(itemId);
+                      return (
+                        <TableRow
+                          key={itemId}
+                          className={isSelected ? "bg-muted/50" : ""}
+                        >
+                          <TableCell>
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={(e) => handleSelectItem(itemId, e.target.checked)}
+                              className="rounded border-gray-300"
+                            />
+                          </TableCell>
+                          <TableCell className="font-mono text-sm">{item.sku}</TableCell>
+                          <TableCell className="font-medium">{item.name}</TableCell>
+                          <TableCell>
+                            {item.categoryId?.name || "N/A"}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline">{item.type}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                item.status === "active"
+                                  ? "default"
+                                  : item.status === "maintenance"
+                                    ? "secondary"
+                                    : "destructive"
+                              }
+                            >
+                              {item.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {item.stockTracking === "quantity" ? (
+                              <div className="flex items-center gap-2">
+                                <span>{item.currentStock || 0} {item.unit || 'pieces'}</span>
+                                {item.currentStock <= item.minStockLevel && (
+                                  <AlertTriangle className="h-4 w-4 text-warning" />
+                                )}
+                                <span className="text-xs text-muted-foreground">
+                                  (min: {item.minStockLevel || 0})
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">N/A</span>
+                            )}
+                          </TableCell>
+                          <TableCell>{item.location || "N/A"}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => {
+                                  setEditingItem(item);
+                                  setIsDialogOpen(true);
+                                }}
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleDeleteItem(item._id || item.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+                {pagination.pages > 1 && (
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
+                    <div className="text-sm text-muted-foreground">
+                      Showing {(pagination.page - 1) * pagination.limit + 1} to {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} items
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => loadData(pagination.page + 1)}
-                      disabled={pagination.page === pagination.pages || loading}
-                    >
-                      Next
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => loadData(pagination.page - 1)}
+                        disabled={pagination.page === 1 || loading}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        Previous
+                      </Button>
+                      <div className="flex items-center gap-1">
+                        {Array.from({ length: Math.min(5, pagination.pages) }, (_, i) => {
+                          let pageNum;
+                          if (pagination.pages <= 5) {
+                            pageNum = i + 1;
+                          } else if (pagination.page <= 3) {
+                            pageNum = i + 1;
+                          } else if (pagination.page >= pagination.pages - 2) {
+                            pageNum = pagination.pages - 4 + i;
+                          } else {
+                            pageNum = pagination.page - 2 + i;
+                          }
+                          return (
+                            <Button
+                              key={pageNum}
+                              variant={pagination.page === pageNum ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => loadData(pageNum)}
+                              disabled={loading}
+                              className="w-10"
+                            >
+                              {pageNum}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => loadData(pagination.page + 1)}
+                        disabled={pagination.page === pagination.pages || loading}
+                      >
+                        Next
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
               </>
             )}
           </CardContent>
         </Card>
       </div>
-      <ConfirmationDialog />
-    </AdminLayout>
+    </>
   );
 }
 

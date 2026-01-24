@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
-import { AdminLayout } from "@/components/admin/AdminLayout";
 import { QueueItemCard } from "@/components/admin/QueueItemCard";
 import { ServiceType, SERVICES } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -18,7 +17,7 @@ type TabType = 'all' | 'bookings' | 'orders';
 const getServiceIcon = (serviceId: ServiceType | string): React.ReactElement => {
   const iconClass = "h-4 w-4";
   const serviceLower = serviceId.toLowerCase();
-  
+
   if (serviceLower === 'playstation') {
     return <Gamepad2 className={iconClass} />;
   } else if (serviceLower === 'racing') {
@@ -43,7 +42,7 @@ export default function AdminQueue() {
   const [refreshing, setRefreshing] = useState(false);
   const authToken = localStorage.getItem('authToken');
   const isRemovingRef = useRef<Set<string>>(new Set());
-  const { on, isConnected } = useWebSocket({ 
+  const { on, isConnected } = useWebSocket({
     namespace: 'admin',
     authToken: authToken || undefined,
   });
@@ -73,7 +72,7 @@ export default function AdminQueue() {
   }, [loadQueue]);
 
   const isLoadingQueueRef = useRef(false);
-  
+
   const loadQueueSafe = useCallback(async () => {
     if (isLoadingQueueRef.current) return;
     isLoadingQueueRef.current = true;
@@ -177,11 +176,11 @@ export default function AdminQueue() {
         await queueAPI.assign(entry.id, entry.type);
         toast({
           title: "Customer Assigned",
-          description: entry.type === 'reservation' 
+          description: entry.type === 'reservation'
             ? "Reservation confirmed and session started."
             : entry.type === 'order'
-            ? "Order confirmed."
-            : "Session activated.",
+              ? "Order confirmed."
+              : "Session activated.",
         });
       }
       // Reload queue to reflect changes
@@ -198,7 +197,7 @@ export default function AdminQueue() {
   const handleRemove = async (entry: any) => {
     const entryId = entry.id;
     if (isRemovingRef.current.has(entryId)) return;
-    
+
     confirm({
       title: "Remove from Queue?",
       description: `Are you sure you want to remove ${entry.name} from the queue?`,
@@ -208,7 +207,7 @@ export default function AdminQueue() {
       onConfirm: async () => {
         if (isRemovingRef.current.has(entryId)) return;
         isRemovingRef.current.add(entryId);
-        
+
         try {
           await queueAPI.remove(entry.id, entry.type);
           toast({
@@ -216,8 +215,8 @@ export default function AdminQueue() {
             description: entry.type === 'reservation'
               ? "Reservation cancelled."
               : entry.type === 'order'
-              ? "Order cancelled."
-              : "Session ended.",
+                ? "Order cancelled."
+                : "Session ended.",
             variant: "destructive",
           });
           loadQueue();
@@ -239,7 +238,7 @@ export default function AdminQueue() {
   };
 
   return (
-    <AdminLayout>
+    <>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
@@ -294,13 +293,13 @@ export default function AdminQueue() {
             if (activeTab === 'all') {
               count = filter.count;
             } else if (activeTab === 'bookings') {
-              count = allQueue.filter(e => 
-                (e.type === 'reservation' || e.type === 'session') && 
+              count = allQueue.filter(e =>
+                (e.type === 'reservation' || e.type === 'session') &&
                 e.service === filter.id
               ).length;
             } else if (activeTab === 'orders') {
-              count = allQueue.filter(e => 
-                e.type === 'order' && 
+              count = allQueue.filter(e =>
+                e.type === 'order' &&
                 e.service === filter.id
               ).length;
             }
@@ -355,20 +354,20 @@ export default function AdminQueue() {
       </Tabs>
 
       <ConfirmationDialog />
-    </AdminLayout>
+    </>
   );
 }
 
 // Queue Grid Component
-function QueueGrid({ 
-  queue, 
-  loading, 
-  onAssign, 
-  onRemove 
-}: { 
-  queue: any[]; 
-  loading: boolean; 
-  onAssign: (entry: any) => void; 
+function QueueGrid({
+  queue,
+  loading,
+  onAssign,
+  onRemove
+}: {
+  queue: any[];
+  loading: boolean;
+  onAssign: (entry: any) => void;
   onRemove: (entry: any) => void;
 }) {
   if (loading) {

@@ -1,19 +1,19 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, Outlet } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
-import { 
-  LogOut, 
-  Menu, 
-  X, 
-  UtensilsCrossed, 
+import {
+  LogOut,
+  Menu,
+  X,
+  UtensilsCrossed,
   Package
 } from "lucide-react";
 import { useState, useEffect } from "react";
-import { ordersAPI } from "@/lib/api";
+import { ordersAPI, authAPI } from "@/lib/api";
 
 interface ChefLayoutProps {
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 export function ChefLayout({ children }: ChefLayoutProps) {
@@ -41,7 +41,7 @@ export function ChefLayout({ children }: ChefLayoutProps) {
   ];
 
   const handleLogout = () => {
-    localStorage.removeItem('authToken');
+    authAPI.logout();
     window.location.href = "/chef/login";
   };
 
@@ -123,7 +123,7 @@ export function ChefLayout({ children }: ChefLayoutProps) {
       </header>
 
       <main className="container mx-auto px-4 py-4 md:py-6">
-        {children}
+        {children || <Outlet />}
       </main>
     </div>
   );

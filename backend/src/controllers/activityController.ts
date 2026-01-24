@@ -12,13 +12,13 @@ export const getAllActivities = async (
   try {
     const enabledOnly = req.query.enabled === 'true';
     const query = enabledOnly ? { enabled: true } : {};
-    
+
     const activities = await ActivityModel.find(query).sort({ name: 1 });
     const activitiesWithUnits = await Promise.all(
       activities.map(async (activity) => {
         const units = await ActivityUnitModel.find({ activityId: activity._id });
         return {
-          id: activity.type, 
+          id: activity._id.toString(),
           _id: activity._id.toString(),
           type: activity.type,
           name: activity.name,
@@ -34,7 +34,7 @@ export const getAllActivities = async (
             id: unit._id.toString(),
             name: unit.name,
             status: unit.status,
-            activityId: activity.type,
+            activityId: activity._id.toString(),
           })),
         };
       })
@@ -53,7 +53,7 @@ export const getActivityById = async (
 ): Promise<void> => {
   try {
     const { id } = req.params;
-    
+
     let activity;
     if (mongoose.Types.ObjectId.isValid(id)) {
       activity = await ActivityModel.findById(id);
@@ -68,7 +68,7 @@ export const getActivityById = async (
     const units = await ActivityUnitModel.find({ activityId: activity._id });
 
     res.json({
-      id: activity.type,
+      id: activity._id.toString(),
       _id: activity._id.toString(),
       type: activity.type,
       name: activity.name,
@@ -84,7 +84,7 @@ export const getActivityById = async (
         id: unit._id.toString(),
         name: unit.name,
         status: unit.status,
-        activityId: activity.type,
+        activityId: activity._id.toString(),
       })),
     });
   } catch (error) {
@@ -170,7 +170,7 @@ export const createUnit = async (
       activityId,
       name,
     });
-    
+
     res.status(201).json({
       id: unit._id.toString(),
       activityId: unit.activityId.toString(),

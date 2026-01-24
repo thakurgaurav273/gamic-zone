@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, Outlet } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {
 import { useState, useEffect } from "react";
 
 interface AdminLayoutProps {
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 export function AdminLayout({ children }: AdminLayoutProps) {
@@ -152,7 +152,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       </header>
 
       <main className="container mx-auto px-4 py-4 md:py-6">
-        {children}
+        {children || <Outlet />}
       </main>
     </div>
   );

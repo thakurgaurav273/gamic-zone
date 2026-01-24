@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { AdminLayout } from "@/components/admin/AdminLayout";
 import { StationCard } from "@/components/admin/StationCard";
 import { RevenueCard, QueuePreviewCard } from "@/components/admin/StatsCards";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,7 +30,7 @@ export default function AdminDashboard() {
     if (!isConnected) return;
 
     const handleSessionPaused = (data: any) => {
-      setSessions(prevSessions => 
+      setSessions(prevSessions =>
         prevSessions.map(s => {
           if (s.id === data.session_id) {
             return {
@@ -48,7 +47,7 @@ export default function AdminDashboard() {
     };
 
     const handleSessionResumed = (data: any) => {
-      setSessions(prevSessions => 
+      setSessions(prevSessions =>
         prevSessions.map(s => {
           if (s.id === data.session_id) {
             return {
@@ -72,7 +71,7 @@ export default function AdminDashboard() {
 
     const handleTimerUpdate = (data: any) => {
       if (data.new_end_time) {
-        setSessions(prevSessions => 
+        setSessions(prevSessions =>
           prevSessions.map(s => {
             if (s.id === data.session_id) {
               return {
@@ -107,7 +106,7 @@ export default function AdminDashboard() {
       ]);
 
       const allSessions = (allSessionsData as any).sessions || allSessionsData || [];
-      
+
       setSessions(allSessions);
       setOrders(allOrders || []);
 
@@ -300,83 +299,80 @@ export default function AdminDashboard() {
 
   const revenueBreakdown = calculateRevenueBreakdown(todaySessions, todayOrders, true);
   const todayRevenue = calculateTotalRevenue(todaySessions, todayOrders, true);
-  
-  const pendingOrders = orders.filter((o: any) => 
+
+  const pendingOrders = orders.filter((o: any) =>
     o.status === 'pending' || o.status === 'preparing' || o.status === 'ready'
   ).slice(0, 5);
 
   return (
-    <AdminLayout>
-      <div className="grid lg:grid-cols-3 gap-4 md:gap-6">
-        <div className="lg:col-span-2">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-2 mb-4"
-          >
-            <Activity className="w-5 h-5 text-success" />
-            <h2 className="text-lg md:text-xl font-bold text-foreground">Live Stations</h2>
-            <span className="w-2 h-2 bg-success rounded-full pulse-glow" />
-          </motion.div>
+    <div className="grid lg:grid-cols-3 gap-4 md:gap-6">
+      <div className="lg:col-span-2">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-center gap-2 mb-4"
+        >
+          <Activity className="w-5 h-5 text-success" />
+          <h2 className="text-lg md:text-xl font-bold text-foreground">Live Stations</h2>
+          <span className="w-2 h-2 bg-success rounded-full pulse-glow" />
+        </motion.div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
-            {stations.map((station, index) => (
-              <motion.div
-                key={station.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
-              >
-                <StationCard
-                  station={station}
-                  session={station.session}
-                  onExtend={() => handleExtend(station.id)}
-                  onEndSession={() => handleEndSession(station.id)}
-                  onAssign={() => handleAssign(station.id)}
-                  onPause={() => handlePause(station.id)}
-                  onResume={() => handleResume(station.id)}
-                />
-              </motion.div>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <RevenueCard total={todayRevenue} breakdown={revenueBreakdown} />
-          
-          {pendingOrders.length > 0 && (
-            <Card className="glass">
-              <CardHeader>
-                <CardTitle className="text-lg">Recent Orders</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {pendingOrders.map((order: any) => (
-                    <div key={order.id} className="flex justify-between items-center text-sm">
-                      <div>
-                        <div className="font-medium">{order.customerName}</div>
-                        <div className="text-muted-foreground text-xs">
-                          {order.items?.length || 0} items • {order.status}
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-medium">₹{order.totalAmount}</div>
-                        <div className={`text-xs ${
-                          order.paymentStatus === 'paid' || order.paymentStatus === 'offline' 
-                            ? 'text-success' 
-                            : 'text-warning'
-                        }`}>
-                          {order.paymentStatus}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
+          {stations.map((station, index) => (
+            <motion.div
+              key={station.id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: index * 0.05 }}
+            >
+              <StationCard
+                station={station}
+                session={station.session}
+                onExtend={() => handleExtend(station.id)}
+                onEndSession={() => handleEndSession(station.id)}
+                onAssign={() => handleAssign(station.id)}
+                onPause={() => handlePause(station.id)}
+                onResume={() => handleResume(station.id)}
+              />
+            </motion.div>
+          ))}
         </div>
       </div>
-    </AdminLayout>
+
+      <div className="space-y-4">
+        <RevenueCard total={todayRevenue} breakdown={revenueBreakdown} />
+
+        {pendingOrders.length > 0 && (
+          <Card className="glass">
+            <CardHeader>
+              <CardTitle className="text-lg">Recent Orders</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {pendingOrders.map((order: any) => (
+                  <div key={order.id} className="flex justify-between items-center text-sm">
+                    <div>
+                      <div className="font-medium">{order.customerName}</div>
+                      <div className="text-muted-foreground text-xs">
+                        {order.items?.length || 0} items • {order.status}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-medium">₹{order.totalAmount}</div>
+                      <div className={`text-xs ${order.paymentStatus === 'paid' || order.paymentStatus === 'offline'
+                        ? 'text-success'
+                        : 'text-warning'
+                        }`}>
+                        {order.paymentStatus}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
   );
 }

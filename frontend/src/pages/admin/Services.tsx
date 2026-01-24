@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { API_BASE_URL } from "@/lib/api";
-import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,7 +182,7 @@ export default function Services() {
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -375,8 +374,7 @@ export default function Services() {
           </DialogContent>
         </Dialog>
       </div>
-      <ConfirmationDialog />
-    </AdminLayout>
+    </>
   );
 }
 

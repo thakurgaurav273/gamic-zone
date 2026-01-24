@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -127,7 +126,7 @@ export default function ApprovalsAndQueue() {
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -317,8 +316,8 @@ export default function ApprovalsAndQueue() {
         </Card>
 
         {/* Reject Confirmation Dialog */}
-        <AlertDialog 
-          open={!!rejectingId} 
+        <AlertDialog
+          open={!!rejectingId}
           onOpenChange={(open) => {
             // Only close if explicitly closing, prevent flickering
             if (!open && rejectingId) {
@@ -349,6 +348,6 @@ export default function ApprovalsAndQueue() {
           </AlertDialogContent>
         </AlertDialog>
       </div>
-    </AdminLayout>
+    </>
   );
 }

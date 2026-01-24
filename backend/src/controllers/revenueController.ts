@@ -203,7 +203,7 @@ export const getRevenueData = async (
     }));
 
     // Summary/Stats execution
-    const summaryPipeline = [
+    const summaryPipeline: any[] = [
       { $match: sessionMatch },
       {
         $project: {
@@ -244,7 +244,7 @@ export const getRevenueData = async (
     if (summary._id) delete summary._id;
 
     // Breakdown aggregation
-    const breakdownPipeline = [
+    const breakdownPipeline: any[] = [
       { $match: sessionMatch },
       {
         $project: {
@@ -289,7 +289,7 @@ export const getRevenueData = async (
     })).sort((a, b) => b.amount - a.amount);
 
     // Daily trend aggregation
-    const trendPipeline = [
+    const trendPipeline: any[] = [
       { $match: sessionMatch },
       {
         $project: {

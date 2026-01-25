@@ -1,4 +1,6 @@
-import { Activity, MenuItem, ActivityType, MenuCategory } from './types';
+import { Activity, MenuItem, ActivityType, MenuCategory as MenuCategoryType } from './types';
+
+export type MenuCategory = MenuCategoryType;
 
 // Activities Configuration
 export const ACTIVITIES: Activity[] = [

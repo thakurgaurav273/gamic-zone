@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Revenue() {
   const { toast } = useToast();
@@ -135,11 +136,7 @@ export default function Revenue() {
     };
   });
 
-  if (loading && revenueData.length === 0) {
-    return (
-      <div className="text-center py-12">Loading revenue data...</div>
-    );
-  }
+
 
   return (
     <div className="space-y-6">
@@ -227,44 +224,61 @@ export default function Revenue() {
 
         <TabsContent value={dateFilter} className="mt-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <Card className="glass">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
-                <span className="text-primary font-bold text-lg">₹</span>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">₹{summary.totalRevenue?.toLocaleString() || 0}</div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {dateFilter === 'today' ? 'Today' : dateFilter === 'week' ? 'Last 7 days' : dateFilter === 'month' ? 'Last 30 days' : 'All time'}
-                </p>
-              </CardContent>
-            </Card>
+            {loading ? (
+              Array.from({ length: 3 }).map((_, i) => (
+                <Card key={i} className="glass">
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-4 w-4" />
+                  </CardHeader>
+                  <CardContent>
+                    <Skeleton className="h-8 w-32" />
+                    <Skeleton className="h-3 w-20 mt-2" />
+                  </CardContent>
+                </Card>
+              ))
+            ) : (
+              <>
+                <Card className="glass">
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
+                    <span className="text-primary font-bold text-lg">₹</span>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold text-foreground">₹{summary.totalRevenue?.toLocaleString() || 0}</div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {dateFilter === 'today' ? 'Today' : dateFilter === 'week' ? 'Last 7 days' : dateFilter === 'month' ? 'Last 30 days' : 'All time'}
+                    </p>
+                  </CardContent>
+                </Card>
 
-            <Card className="glass">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Session Revenue</CardTitle>
-                <TrendingUp className="h-4 w-4 text-success" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">₹{summary.sessionRevenue?.toLocaleString() || 0}</div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {summary.sessionCount || 0} {summary.sessionCount === 1 ? 'session' : 'sessions'}
-                </p>
-              </CardContent>
-            </Card>
+                <Card className="glass">
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Session Revenue</CardTitle>
+                    <TrendingUp className="h-4 w-4 text-success" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold text-foreground">₹{summary.sessionRevenue?.toLocaleString() || 0}</div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {summary.sessionCount || 0} {summary.sessionCount === 1 ? 'session' : 'sessions'}
+                    </p>
+                  </CardContent>
+                </Card>
 
-            <Card className="glass">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Food & Beverages</CardTitle>
-                <TrendingUp className="h-4 w-4 text-accent" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-foreground">₹{summary.orderRevenue?.toLocaleString() || 0}</div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {summary.orderCount || 0} {summary.orderCount === 1 ? 'order' : 'orders'}
-                </p>
-              </CardContent>
-            </Card>
+                <Card className="glass">
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Food & Beverages</CardTitle>
+                    <TrendingUp className="h-4 w-4 text-accent" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold text-foreground">₹{summary.orderRevenue?.toLocaleString() || 0}</div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {summary.orderCount || 0} {summary.orderCount === 1 ? 'order' : 'orders'}
+                    </p>
+                  </CardContent>
+                </Card>
+              </>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
@@ -275,7 +289,17 @@ export default function Revenue() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {revenueBreakdown.length > 0 ? (
+                  {loading ? (
+                    Array.from({ length: 3 }).map((_, i) => (
+                      <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-card/50 border border-border/50">
+                        <div className="flex-1 space-y-2">
+                          <Skeleton className="h-5 w-32" />
+                          <Skeleton className="h-3 w-20" />
+                        </div>
+                        <Skeleton className="h-6 w-16" />
+                      </div>
+                    ))
+                  ) : revenueBreakdown.length > 0 ? (
                     revenueBreakdown.map((item: any, index: number) => (
                       <motion.div
                         key={item.label}
@@ -308,7 +332,19 @@ export default function Revenue() {
                 <CardDescription>Daily revenue over time</CardDescription>
               </CardHeader>
               <CardContent>
-                {dailyData.length > 0 ? (
+                {loading ? (
+                  <div className="space-y-6">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <div key={i} className="space-y-1">
+                        <div className="flex justify-between">
+                          <Skeleton className="h-4 w-12" />
+                          <Skeleton className="h-4 w-16" />
+                        </div>
+                        <Skeleton className="h-2 w-full rounded-full" />
+                      </div>
+                    ))}
+                  </div>
+                ) : dailyData.length > 0 ? (
                   <div className="space-y-3">
                     {dailyData.map((item: any, index: number) => {
                       const maxRevenue = Math.max(...dailyData.map((d: any) => d.revenue));
@@ -363,7 +399,24 @@ export default function Revenue() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {revenueData.length > 0 ? (
+                  {loading ? (
+                    Array.from({ length: 5 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell><Skeleton className="h-4 w-20" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+                        <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <Skeleton className="h-4 w-28" />
+                            <Skeleton className="h-3 w-20" />
+                          </div>
+                        </TableCell>
+                        <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                        <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                        <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+                      </TableRow>
+                    ))
+                  ) : revenueData.length > 0 ? (
                     revenueData.map((item) => (
                       <TableRow key={item.id}>
                         <TableCell className="font-medium whitespace-nowrap">
@@ -462,6 +515,6 @@ export default function Revenue() {
           )}
         </TabsContent>
       </Tabs>
-    </div>
+    </div >
   );
 }

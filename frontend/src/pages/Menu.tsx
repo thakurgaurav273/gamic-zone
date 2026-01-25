@@ -20,33 +20,47 @@ export default function Menu() {
   const sessionId = location.state?.sessionId as string | undefined;
 
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<MenuCategory | 'all'>('all');
-  const [menuItems, setMenuItems] = useState<MenuItem[]>(MENU_ITEMS);
+  const [selectedCategory, setSelectedCategory] = useState<string | 'all'>('all');
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    loadCategories();
     loadMenuItems();
   }, []);
+
+  const loadCategories = async () => {
+    try {
+      const data = await ordersAPI.getCategories();
+      if (data && data.length > 0) {
+        setCategories(data);
+      }
+    } catch (error) {
+      console.error('Failed to load categories:', error);
+    }
+  };
 
   const loadMenuItems = async () => {
     try {
       setLoading(true);
-      const data = await ordersAPI.getMenuItems(true);
-      if (data && data.length > 0) {
-        setMenuItems(data);
+      const response = await ordersAPI.getMenuItems({ available: true, limit: 100 });
+      if (response && response.items && response.items.length > 0) {
+        setMenuItems(response.items);
+      } else {
+        setMenuItems(MENU_ITEMS as MenuItem[]);
       }
     } catch (error) {
       console.error('Failed to load menu, using local data:', error);
-      setMenuItems(MENU_ITEMS);
+      setMenuItems(MENU_ITEMS as MenuItem[]);
     } finally {
       setLoading(false);
     }
   };
 
-  const categories: MenuCategory[] = ['chinese', 'sandwiches', 'pasta', 'beverages'];
   const displayItems = selectedCategory === 'all'
     ? menuItems.filter(item => item.available)
-    : getMenuItemsByCategory(selectedCategory);
+    : menuItems.filter(item => item.category === selectedCategory && item.available);
 
   const addToCart = (item: MenuItem) => {
     setCart(prev => {
@@ -140,17 +154,32 @@ export default function Menu() {
           >
             All
           </Button>
-          {categories.map(category => (
-            <Button
-              key={category}
-              variant={selectedCategory === category ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setSelectedCategory(category)}
-              className="glass"
-            >
-              {CATEGORY_LABELS[category]}
-            </Button>
-          ))}
+          {categories.length > 0 ? (
+            categories.map(cat => (
+              <Button
+                key={cat.slug}
+                variant={selectedCategory === cat.slug ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setSelectedCategory(cat.slug)}
+                className="glass"
+              >
+                {cat.name}
+              </Button>
+            ))
+          ) : (
+            // Fallback for legacy categories if none in DB
+            ['chinese', 'sandwiches', 'pasta', 'beverages'].map(cat => (
+              <Button
+                key={cat}
+                variant={selectedCategory === cat ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setSelectedCategory(cat)}
+                className="glass"
+              >
+                {CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS]}
+              </Button>
+            ))
+          )}
         </div>
 
         {/* Menu Items */}

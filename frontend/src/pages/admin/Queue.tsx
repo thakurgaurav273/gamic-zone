@@ -9,6 +9,9 @@ import { queueAPI } from "@/lib/api";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useConfirmation } from "@/components/ui/confirmation-dialog";
+import { Button } from "@/components/ui/button";
+import { UserPlus } from "lucide-react";
+import { WalkInModal } from "@/components/admin/WalkInModal";
 
 type FilterType = ServiceType | 'all';
 type TabType = 'all' | 'bookings' | 'orders';
@@ -40,6 +43,7 @@ export default function AdminQueue() {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
   const authToken = localStorage.getItem('authToken');
   const isRemovingRef = useRef<Set<string>>(new Set());
   const { on, isConnected } = useWebSocket({
@@ -245,14 +249,25 @@ export default function AdminQueue() {
           <Users className="w-6 h-6 text-primary" />
           <h2 className="text-lg md:text-xl font-bold text-foreground">Queue Management</h2>
         </div>
-        <button
-          onClick={loadQueue}
-          disabled={refreshing}
-          className="p-2 rounded-lg hover:bg-secondary transition-colors"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          <span className="sr-only">Refresh</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={() => setIsWalkInModalOpen(true)}
+            variant="outline"
+            size="sm"
+            className="flex items-center gap-2"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span className="hidden sm:inline">Add Walk-In</span>
+          </Button>
+          <button
+            onClick={loadQueue}
+            disabled={refreshing}
+            className="p-2 rounded-lg hover:bg-secondary transition-colors"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="sr-only">Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -354,6 +369,11 @@ export default function AdminQueue() {
       </Tabs>
 
       <ConfirmationDialog />
+      <WalkInModal
+        isOpen={isWalkInModalOpen}
+        onClose={() => setIsWalkInModalOpen(false)}
+        onSuccess={loadQueue}
+      />
     </>
   );
 }

@@ -141,6 +141,27 @@ export const deleteActivity = async (
 ): Promise<void> => {
   try {
     const { id } = req.params;
+    console.log("deleting activity:", id);
+
+    // Check if any unit of this activity has active sessions
+    const units = await ActivityUnitModel.find({ activityId: id });
+    const unitIds = units.map(u => u._id);
+
+    const activeSessions = await SessionModel.countDocuments({
+      unitId: { $in: unitIds },
+      status: { $in: ['active', 'paused', 'scheduled'] },
+    });
+
+    if (activeSessions > 0) {
+      throw new AppError(
+        'Cannot delete service: One or more units have active or scheduled sessions',
+        400
+      );
+    }
+
+    // Delete all units associated with this activity
+    await ActivityUnitModel.deleteMany({ activityId: id });
+
     const activity = await ActivityModel.findByIdAndDelete(id);
 
     if (!activity) {

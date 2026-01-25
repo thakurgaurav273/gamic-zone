@@ -88,6 +88,18 @@ export const activitiesAPI = {
   getById: async (id: string) => {
     return apiRequest<any>(`/activities/${id}`);
   },
+
+  delete: async (id: string) => {
+    return apiRequest<any>(`/activities/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  deleteUnit: async (unitId: string) => {
+    return apiRequest<any>(`/activities/units/${unitId}`, {
+      method: 'DELETE',
+    });
+  },
 };
 
 export const sessionsAPI = {
@@ -177,8 +189,65 @@ export const sessionsAPI = {
 };
 
 export const ordersAPI = {
-  getMenuItems: async (availableOnly = false) => {
-    return apiRequest<any[]>(`/orders/menu?available=${availableOnly}`);
+  getMenuItems: async (params?: { available?: boolean; page?: number; limit?: number; search?: string; category?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params?.available !== undefined) queryParams.append('available', params.available.toString());
+    if (params?.page) queryParams.append('page', params.page.toString());
+    if (params?.limit) queryParams.append('limit', params.limit.toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.category) queryParams.append('category', params.category);
+
+    return apiRequest<{
+      items: any[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>(`/orders/menu?${queryParams.toString()}`);
+  },
+
+  createMenuItem: async (itemData: any) => {
+    return apiRequest<any>('/orders/menu', {
+      method: 'POST',
+      body: JSON.stringify(itemData),
+    });
+  },
+
+  updateMenuItem: async (id: string, itemData: any) => {
+    return apiRequest<any>(`/orders/menu/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(itemData),
+    });
+  },
+
+  deleteMenuItem: async (id: string) => {
+    return apiRequest<any>(`/orders/menu/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getCategories: async () => {
+    return apiRequest<any[]>('/orders/menu/categories');
+  },
+
+  createCategory: async (categoryData: any) => {
+    return apiRequest<any>('/orders/menu/categories', {
+      method: 'POST',
+      body: JSON.stringify(categoryData),
+    });
+  },
+
+  updateCategory: async (id: string, categoryData: any) => {
+    return apiRequest<any>(`/orders/menu/categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(categoryData),
+    });
+  },
+
+  deleteCategory: async (id: string) => {
+    return apiRequest<any>(`/orders/menu/categories/${id}`, {
+      method: 'DELETE',
+    });
   },
 
   create: async (orderData: any) => {

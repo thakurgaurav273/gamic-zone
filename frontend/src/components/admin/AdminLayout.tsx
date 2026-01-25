@@ -16,7 +16,8 @@ import {
   Gamepad2,
   Package,
   TrendingUp,
-  UserPlus
+  UserPlus,
+  Utensils
 } from "lucide-react";
 import { useState, useEffect } from "react";
 
@@ -56,6 +57,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     { path: "/admin/revenue", label: "Revenue", icon: TrendingUp },
     { path: "/admin/services", label: "Services", icon: Gamepad2 },
     { path: "/admin/inventory", label: "Inventory", icon: Package },
+    { path: "/admin/menu", label: "Menu Management", icon: Utensils },
   ];
 
   const handleLogout = () => {

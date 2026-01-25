@@ -34,6 +34,7 @@ import Revenue from "./pages/admin/Revenue";
 import Inventory from "./pages/admin/Inventory";
 import Services from "./pages/admin/Services";
 import ApprovalsAndQueue from "./pages/admin/ApprovalsAndQueue";
+import MenuManagement from "./pages/admin/MenuManagement";
 
 // Chef Pages
 import ChefLogin from "./pages/chef/Login";
@@ -89,6 +90,7 @@ const AppContent = () => {
           <Route path="inventory" element={<Inventory />} />
           <Route path="services" element={<Services />} />
           <Route path="approvals-queue" element={<ApprovalsAndQueue />} />
+          <Route path="menu" element={<MenuManagement />} />
         </Route>
 
         <Route path="/chef/login" element={<ChefLogin />} />

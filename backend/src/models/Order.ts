@@ -1,10 +1,18 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
-export type MenuCategory = 'chinese' | 'sandwiches' | 'pasta' | 'beverages';
+export interface IMenuCategory extends Document {
+  name: string;
+  slug: string;
+  description?: string;
+  order: number;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 export interface IMenuItem extends Document {
   name: string;
-  category: MenuCategory;
+  category: string; // Dynamic category slug
   description?: string;
   price: number;
   available: boolean;
@@ -42,6 +50,39 @@ export interface IFoodOrder extends Document {
   updatedAt: Date;
 }
 
+const MenuCategorySchema = new Schema<IMenuCategory>(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      unique: true,
+    },
+    slug: {
+      type: String,
+      required: true,
+      trim: true,
+      unique: true,
+      lowercase: true,
+    },
+    description: {
+      type: String,
+      trim: true,
+    },
+    order: {
+      type: Number,
+      default: 0,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
 const MenuItemSchema = new Schema<IMenuItem>(
   {
     name: {
@@ -52,7 +93,7 @@ const MenuItemSchema = new Schema<IMenuItem>(
     category: {
       type: String,
       required: true,
-      enum: ['chinese', 'sandwiches', 'pasta', 'beverages'],
+      index: true,
     },
     description: {
       type: String,
@@ -157,6 +198,8 @@ const FoodOrderSchema = new Schema<IFoodOrder>(
 );
 
 // Indexes
+MenuCategorySchema.index({ slug: 1 });
+MenuCategorySchema.index({ order: 1 });
 MenuItemSchema.index({ category: 1 });
 MenuItemSchema.index({ available: 1 });
 FoodOrderSchema.index({ status: 1 });
@@ -165,5 +208,6 @@ FoodOrderSchema.index({ customerPhone: 1 });
 FoodOrderSchema.index({ sessionId: 1 });
 FoodOrderSchema.index({ createdAt: -1 });
 
+export const MenuCategoryModel = mongoose.model<IMenuCategory>('MenuCategory', MenuCategorySchema);
 export const MenuItemModel = mongoose.model<IMenuItem>('MenuItem', MenuItemSchema);
 export const FoodOrderModel = mongoose.model<IFoodOrder>('FoodOrder', FoodOrderSchema);

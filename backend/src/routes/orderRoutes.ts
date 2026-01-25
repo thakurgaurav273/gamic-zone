@@ -1,8 +1,14 @@
 import { Router } from 'express';
 import {
+  getAllCategories,
+  createCategory,
+  updateCategory,
+  deleteCategory,
   getAllMenuItems,
   getMenuItem,
   createMenuItem,
+  updateMenuItem,
+  deleteMenuItem,
   createOrder,
   getOrder,
   getAllOrders,
@@ -16,6 +22,7 @@ import { validate, createOrderSchema } from '../middleware/validator.js';
 const router = Router();
 
 router.get('/menu', getAllMenuItems);
+router.get('/menu/categories', getAllCategories);
 router.get('/menu/:id', getMenuItem);
 router.post('/', validate(createOrderSchema), createOrder);
 router.get('/phone/:phone', getOrdersByPhone);
@@ -27,6 +34,12 @@ router.put('/:id/status', authenticate, requireChef, updateOrderStatus);
 router.get('/:id', getOrder);
 
 router.post('/menu', authenticate, requireAdmin, createMenuItem);
+router.put('/menu/:id', authenticate, requireAdmin, updateMenuItem);
+router.delete('/menu/:id', authenticate, requireAdmin, deleteMenuItem);
+
+router.post('/menu/categories', authenticate, requireAdmin, createCategory);
+router.put('/menu/categories/:id', authenticate, requireAdmin, updateCategory);
+router.delete('/menu/categories/:id', authenticate, requireAdmin, deleteCategory);
 
 export default router;
 

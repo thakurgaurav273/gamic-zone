@@ -1,8 +1,104 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
-import { MenuItemModel, FoodOrderModel } from '../models/Order.js';
+import { MenuItemModel, FoodOrderModel, MenuCategoryModel } from '../models/Order.js';
 import { AppError } from '../middleware/errorHandler.js';
 
+// Categories
+export const getAllCategories = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    let categories = await MenuCategoryModel.find().sort({ order: 1, name: 1 });
+
+    // Seed default categories if none exist
+    if (categories.length === 0) {
+      const defaults = [
+        { name: 'Chinese', slug: 'chinese', order: 1 },
+        { name: 'Sandwiches', slug: 'sandwiches', order: 2 },
+        { name: 'Pasta', slug: 'pasta', order: 3 },
+        { name: 'Beverages', slug: 'beverages', order: 4 },
+      ];
+      await MenuCategoryModel.insertMany(defaults);
+      categories = await MenuCategoryModel.find().sort({ order: 1, name: 1 });
+    }
+
+    res.json(categories);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createCategory = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { name, slug, description, order } = req.body;
+    const category = await MenuCategoryModel.create({
+      name,
+      slug: slug || name.toLowerCase().replace(/\s+/g, '-'),
+      description,
+      order: order || 0
+    });
+    res.status(201).json(category);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateCategory = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const category = await MenuCategoryModel.findByIdAndUpdate(
+      id,
+      { $set: req.body },
+      { new: true, runValidators: true }
+    );
+
+    if (!category) {
+      throw new AppError('Category not found', 404);
+    }
+
+    res.json(category);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteCategory = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    // Check if any menu items are using this category
+    const category = await MenuCategoryModel.findById(id);
+    if (!category) {
+      throw new AppError('Category not found', 404);
+    }
+
+    const itemsCount = await MenuItemModel.countDocuments({ category: category.slug });
+    if (itemsCount > 0) {
+      throw new AppError(`Cannot delete category "${category.name}" as it is being used by ${itemsCount} menu items.`, 400);
+    }
+
+    await MenuCategoryModel.findByIdAndDelete(id);
+    res.json({ message: 'Category deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Menu Items
 export const getAllMenuItems = async (
   req: Request,
   res: Response,
@@ -10,20 +106,43 @@ export const getAllMenuItems = async (
 ): Promise<void> => {
   try {
     const availableOnly = req.query.available === 'true';
-    const query = availableOnly ? { available: true } : {};
-    
-    const items = await MenuItemModel.find(query).sort({ category: 1, name: 1 });
-    
-    res.json(items.map(item => ({
-      id: item.name.toLowerCase().replace(/\s+/g, '-'), // Use name as ID for frontend compatibility
-      _id: item._id.toString(), // Also include MongoDB _id
-      name: item.name,
-      category: item.category,
-      description: item.description,
-      price: item.price,
-      available: item.available,
-      imageUrl: item.imageUrl,
-    })));
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 20;
+    const search = req.query.search as string;
+    const category = req.query.category as string;
+
+    const query: any = availableOnly ? { available: true } : {};
+
+    if (search) {
+      query.name = { $regex: search, $options: 'i' };
+    }
+
+    if (category && category !== 'all') {
+      query.category = category;
+    }
+
+    const total = await MenuItemModel.countDocuments(query);
+    const items = await MenuItemModel.find(query)
+      .sort({ category: 1, name: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit);
+
+    res.json({
+      items: items.map(item => ({
+        id: item._id.toString(),
+        _id: item._id.toString(),
+        name: item.name,
+        category: item.category,
+        description: item.description,
+        price: item.price,
+        available: item.available,
+        imageUrl: item.imageUrl,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit)
+    });
   } catch (error) {
     next(error);
   }
@@ -72,6 +191,51 @@ export const createMenuItem = async (
   }
 };
 
+export const updateMenuItem = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const item = await MenuItemModel.findByIdAndUpdate(
+      id,
+      { $set: req.body },
+      { new: true, runValidators: true }
+    );
+
+    if (!item) {
+      throw new AppError('Menu item not found', 404);
+    }
+
+    res.json({
+      id: item._id.toString(),
+      ...item.toObject(),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteMenuItem = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const item = await MenuItemModel.findByIdAndDelete(id);
+
+    if (!item) {
+      throw new AppError('Menu item not found', 404);
+    }
+
+    res.json({ message: 'Menu item deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createOrder = async (
   req: Request,
   res: Response,
@@ -90,8 +254,8 @@ export const createOrder = async (
             .split('-')
             .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1))
             .join(' ');
-          
-          menuItem = await MenuItemModel.findOne({ 
+
+          menuItem = await MenuItemModel.findOne({
             $or: [
               { name: { $regex: new RegExp(`^${searchName}$`, 'i') } },
               { name: { $regex: new RegExp(item.menuItemId.replace(/-/g, ' '), 'i') } },
@@ -99,7 +263,7 @@ export const createOrder = async (
             ]
           });
         }
-        
+
         if (!menuItem) {
           throw new AppError(`Menu item ${item.menuItemId} not found`, 404);
         }
@@ -213,7 +377,7 @@ export const getAllOrders = async (
   try {
     const limit = parseInt(req.query.limit as string) || 100;
     const offset = parseInt(req.query.offset as string) || 0;
-    
+
     const orders = await FoodOrderModel.find()
       .sort({ createdAt: -1 })
       .limit(limit)
@@ -290,16 +454,16 @@ export const updateOrderStatus = async (
     if (updateData.status) {
       const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
       const io = getIO();
-      
+
       const statusMessages: Record<string, string> = {
         preparing: 'Your order is now being prepared!',
         ready: 'Your order is ready for pickup!',
         served: 'Your order has been served!',
         cancelled: 'Your order has been cancelled.',
       };
-      
+
       const message = statusMessages[updateData.status] || 'Your order status has been updated.';
-      
+
       notifyCustomerByPhone(order.customerPhone, 'order_status_update', {
         type: 'order',
         orderId: order._id.toString(),
@@ -307,7 +471,7 @@ export const updateOrderStatus = async (
         message,
         timestamp: new Date().toISOString(),
       });
-      
+
       notifyCustomerById(order._id.toString(), 'order', 'order_status_update', {
         type: 'order',
         orderId: order._id.toString(),

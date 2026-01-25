@@ -11,7 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { activitiesAPI, inventoryAPI } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Edit, Trash2, Package, Settings, Link as LinkIcon } from "lucide-react";
+import { Plus, Edit, Trash2, Package, Settings, Link as LinkIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/types";
 import { useConfirmation } from "@/components/ui/confirmation-dialog";
 
@@ -26,6 +27,7 @@ export default function Services() {
   const [editingInstance, setEditingInstance] = useState<any>(null);
   const [selectedService, setSelectedService] = useState<string | null>(null);
   const [equipmentAssignments, setEquipmentAssignments] = useState<any[]>([]);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10 });
 
   useEffect(() => {
     loadData();
@@ -143,7 +145,38 @@ export default function Services() {
     }
   };
 
+  const handleDeleteService = async (serviceId: string) => {
+    confirm({
+      title: "Delete Service?",
+      description: "Are you sure you want to delete this service and all its instances? This action cannot be undone.",
+      variant: "destructive",
+      confirmText: "Delete",
+      cancelText: "Cancel",
+      onConfirm: async () => {
+        try {
+          console.log("Confirming delete service:", serviceId);
+          await activitiesAPI.delete(serviceId);
+          console.log("Service deleted successfully");
+          toast({
+            title: "Success",
+            description: "Service deleted successfully.",
+          });
+          loadData();
+        } catch (error: any) {
+          console.error("Failed to delete service:", error);
+          toast({
+            title: "Error",
+            description: error.message || "Failed to delete service.",
+            variant: "destructive",
+          });
+          throw error;
+        }
+      },
+    });
+  };
+
   const handleDeleteInstance = async (instanceId: string) => {
+    console.log("handleDeleteInstance called for:", instanceId);
     confirm({
       title: "Delete Instance?",
       description: "Are you sure you want to delete this instance? This action cannot be undone.",
@@ -152,24 +185,23 @@ export default function Services() {
       cancelText: "Cancel",
       onConfirm: async () => {
         try {
-          const response = await fetch(
-            `${API_BASE_URL}/activities/units/${instanceId}`,
-            {
-              method: 'DELETE',
-              headers: {
-                'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
-              },
-            }
-          );
-
-          if (!response.ok) throw new Error('Failed to delete instance');
-
+          console.log("Confirming delete instance:", instanceId);
+          await activitiesAPI.deleteUnit(instanceId);
+          console.log("Instance deleted successfully");
           toast({
             title: "Success",
             description: "Service instance deleted successfully.",
           });
+
+          // Fix: if we are on a page that becomes empty, go back a page
+          const totalInstances = activities.reduce((acc, a) => acc + (a.units?.length || 0), 0);
+          const totalPages = Math.ceil((totalInstances - 1) / pagination.limit);
+          if (pagination.page > totalPages && totalPages > 0) {
+            setPagination(prev => ({ ...prev, page: totalPages }));
+          }
           loadData();
         } catch (error: any) {
+          console.error("Failed to delete instance:", error);
           toast({
             title: "Error",
             description: error.message || "Failed to delete instance.",
@@ -216,12 +248,43 @@ export default function Services() {
         {/* Services List */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {loading ? (
-            <div className="col-span-full text-center py-8">Loading...</div>
+            Array.from({ length: 6 }).map((_, i) => (
+              <Card key={i} className="flex flex-col h-[280px]">
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-6 w-3/4" />
+                    <Skeleton className="h-5 w-16" />
+                  </div>
+                  <Skeleton className="h-4 w-full mt-2" />
+                </CardHeader>
+                <CardContent className="flex-1 flex flex-col space-y-4">
+                  <div className="space-y-2 flex-1">
+                    <div className="flex justify-between">
+                      <Skeleton className="h-4 w-16" />
+                      <Skeleton className="h-4 w-24" />
+                    </div>
+                    <div className="flex justify-between">
+                      <Skeleton className="h-4 w-20" />
+                      <Skeleton className="h-4 w-12" />
+                    </div>
+                    <div className="flex justify-between">
+                      <Skeleton className="h-4 w-16" />
+                      <Skeleton className="h-4 w-8" />
+                    </div>
+                  </div>
+                  <div className="flex gap-2 pt-4 mt-auto">
+                    <Skeleton className="h-9 flex-1" />
+                    <Skeleton className="h-9 flex-1" />
+                    <Skeleton className="h-9 w-9" />
+                  </div>
+                </CardContent>
+              </Card>
+            ))
           ) : activities.length === 0 ? (
             <div className="col-span-full text-center py-8 text-muted-foreground">No services found</div>
           ) : (
             activities.map((activity) => (
-              <Card key={activity.id || activity._id} className="hover:shadow-lg transition-shadow">
+              <Card key={activity.id || activity._id} className="hover:shadow-lg transition-shadow flex flex-col">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle>{activity.name}</CardTitle>
@@ -231,8 +294,8 @@ export default function Services() {
                   </div>
                   <CardDescription>{activity.description}</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
+                <CardContent className="flex-1 flex flex-col">
+                  <div className="space-y-2 flex-1">
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Pricing:</span>
                       <span className="font-medium">
@@ -247,33 +310,41 @@ export default function Services() {
                       <span className="text-muted-foreground">Instances:</span>
                       <span className="font-medium">{activity.units?.length || 0}</span>
                     </div>
-                    <div className="flex gap-2 pt-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setEditingService(activity);
-                          setIsServiceDialogOpen(true);
-                        }}
-                      >
-                        <Edit className="h-4 w-4 mr-2" />
-                        Edit
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setSelectedService(activity._id || activity.id);
-                          setIsInstanceDialogOpen(true);
-                          setEditingInstance(null);
-                        }}
-                      >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Add Instance
-                      </Button>
-                    </div>
+                  </div>
+                  <div className="flex gap-2 pt-4 mt-auto">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 shrink-0"
+                      onClick={() => {
+                        setEditingService(activity);
+                        setIsServiceDialogOpen(true);
+                      }}
+                    >
+                      <Edit className="h-4 w-4 mr-2" />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 shrink-0"
+                      onClick={() => {
+                        setSelectedService(activity._id || activity.id);
+                        setIsInstanceDialogOpen(true);
+                        setEditingInstance(null);
+                      }}
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add Instance
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="text-destructive hover:bg-destructive/10 shrink-0"
+                      onClick={() => handleDeleteService(activity._id || activity.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
@@ -299,53 +370,150 @@ export default function Services() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {activities.flatMap((activity) =>
-                  (activity.units || []).map((unit: any) => (
-                    <TableRow key={unit.id}>
-                      <TableCell>{activity.name}</TableCell>
-                      <TableCell className="font-medium">{unit.name}</TableCell>
+                {loading ? (
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                      <TableCell><Skeleton className="h-6 w-20 rounded-full" /></TableCell>
+                      <TableCell><Skeleton className="h-4 w-28" /></TableCell>
                       <TableCell>
-                        <Badge
-                          variant={
-                            unit.status === "available"
-                              ? "default"
-                              : unit.status === "occupied"
-                                ? "secondary"
-                                : "destructive"
-                          }
-                        >
-                          {unit.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{unit.location || "N/A"}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={async () => {
-                              setEditingInstance(unit);
-                              setSelectedService(activity._id || activity.id);
-                              setIsInstanceDialogOpen(true);
-                              await loadEquipmentAssignments(unit.id);
-                            }}
-                          >
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDeleteInstance(unit.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                        <div className="flex gap-2">
+                          <Skeleton className="h-8 w-8 rounded-md" />
+                          <Skeleton className="h-8 w-8 rounded-md" />
                         </div>
                       </TableCell>
                     </TableRow>
                   ))
-                )}
+                ) : (() => {
+                  const allInstances = activities.flatMap((activity) =>
+                    (activity.units || []).map((unit: any) => ({
+                      ...unit,
+                      activityName: activity.name,
+                      parentActivityId: activity._id || activity.id
+                    }))
+                  );
+
+                  const startIndex = (pagination.page - 1) * pagination.limit;
+                  const paginatedInstances = allInstances.slice(startIndex, startIndex + pagination.limit);
+                  const totalPages = Math.ceil(allInstances.length / pagination.limit);
+
+                  if (paginatedInstances.length === 0) {
+                    return (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                          No service instances found
+                        </TableCell>
+                      </TableRow>
+                    );
+                  }
+
+                  return (
+                    <>
+                      {paginatedInstances.map((unit: any) => (
+                        <TableRow key={unit.id}>
+                          <TableCell>{unit.activityName}</TableCell>
+                          <TableCell className="font-medium">{unit.name}</TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                unit.status === "available"
+                                  ? "default"
+                                  : unit.status === "occupied"
+                                    ? "secondary"
+                                    : "destructive"
+                              }
+                            >
+                              {unit.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>{unit.location || "N/A"}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={async () => {
+                                  setEditingInstance(unit);
+                                  setSelectedService(unit.parentActivityId);
+                                  setIsInstanceDialogOpen(true);
+                                  await loadEquipmentAssignments(unit.id);
+                                }}
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-destructive hover:bg-destructive/10"
+                                onClick={() => handleDeleteInstance(unit.id)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {/* Pagination UI inside Table context or just below Table */}
+                    </>
+                  );
+                })()}
               </TableBody>
             </Table>
+
+            {/* Pagination Controls */}
+            {(() => {
+              const allInstances = activities.flatMap((activity) =>
+                (activity.units || []).map((unit: any) => ({
+                  ...unit,
+                }))
+              );
+              const totalPages = Math.ceil(allInstances.length / pagination.limit);
+              const total = allInstances.length;
+
+              if (totalPages <= 1) return null;
+
+              return (
+                <div className="flex items-center justify-between pt-4 border-t border-border mt-4">
+                  <div className="text-sm text-muted-foreground">
+                    Showing {(pagination.page - 1) * pagination.limit + 1} to {Math.min(pagination.page * pagination.limit, total)} of {total} instances
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                      disabled={pagination.page === 1}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Previous
+                    </Button>
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                        <Button
+                          key={pageNum}
+                          variant={pagination.page === pageNum ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPagination(prev => ({ ...prev, page: pageNum }))}
+                          className="w-10"
+                        >
+                          {pageNum}
+                        </Button>
+                      ))}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                      disabled={pagination.page === totalPages}
+                    >
+                      Next
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
           </CardContent>
         </Card>
 
@@ -374,6 +542,7 @@ export default function Services() {
           </DialogContent>
         </Dialog>
       </div>
+      <ConfirmationDialog />
     </>
   );
 }

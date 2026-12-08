@@ -1,5 +1,16 @@
 # Progress Log
 
+## 2026-12-08 — Phase 0.5, batch 6: E2E in CI
+
+- New `e2e` job in `.github/workflows/ci.yml` (after backend + frontend jobs): `docker compose up -d --build`, waits
+  for `/health` and the frontend, runs the Playwright API + browser suites, prints backend/frontend logs on failure,
+  uploads the HTML report as the `playwright-report` artifact, then `docker compose down -v`.
+- Uses the dev compose file and its throwaway secrets; the runner's database is fresh every time.
+- Gate for Phase 1: this job green on `main`.
+
+**Tests actually executed:** YAML parse only. The job itself runs for the first time on the next push.
+
+
 ## 2026-12-08 — Phase 0.5, batch 5: cash choice needs the guest token (S25)
 
 **What changed**
@@ -31,7 +42,7 @@ owner's machine. That client predates the batch 2 schema, so errors mentioning `
 - Tests run against a running stack (`docker compose up`), tag data with `branch=e2e`, and end every session they start.
 
 **Not covered:** Razorpay online payment (needs test keys + hosted checkout), websockets, admin/kitchen UI.
-Not in CI yet: CI has no running stack; adding a compose-based E2E job is a Phase 1 item.
+CI: added in batch 6 (compose-based `e2e` job).
 
 **Tests actually executed:** none. Playwright is not installable from this environment. The selectors were written
 against the current page source but have not been run; expect a first-run fix or two.

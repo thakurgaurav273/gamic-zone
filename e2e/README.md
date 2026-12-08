@@ -27,4 +27,6 @@ registration, forged payment signature rejected).
 **Side effects:** creates real bookings/orders tagged `branch=e2e` and ends every session it starts. Needs one free
 station. Never run it against production. Public writes are rate-limited to 30/min per IP, so don't loop it.
 
+CI runs this suite in the `e2e` job of `.github/workflows/ci.yml` on every push to `main` and every PR.
+
 This folder is not an npm workspace, so the app's Docker images don't install Playwright.

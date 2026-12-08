@@ -1,6 +1,7 @@
 /**
  * Seed script — idempotent, safe to run on every container start.
  *   - Admin user (ADMIN_USERNAME / ADMIN_PASSWORD, defaults admin / admin123)
+ *   - Demo tenant (SEED_TENANT_SLUG / SEED_TENANT_NAME) with a "main" branch and a membership per user
  *   - Sample activities + units, menu categories + items, inventory categories
  *     (only inserted when the respective table is empty)
  */
@@ -36,6 +37,28 @@ async function seedUsers() {
     skipDuplicates: true,
   });
   console.log(`👤 Created users: ${username}/${password}, staff/staff123, chef/chef123`);
+}
+
+async function seedTenant() {
+  const slug = process.env.SEED_TENANT_SLUG || 'a3-house';
+  const name = process.env.SEED_TENANT_NAME || 'A3 House of Friends';
+
+  const tenant = await prisma.tenant.upsert({ where: { slug }, update: {}, create: { slug, name } });
+  await prisma.branch.upsert({
+    where: { tenantId_slug: { tenantId: tenant.id, slug: 'main' } },
+    update: {},
+    create: { tenantId: tenant.id, slug: 'main', name: 'Main' },
+  });
+
+  // Until staff can be invited per tenant (later in Phase 1), every user without a membership joins the demo tenant.
+  const users = await prisma.user.findMany({ where: { memberships: { none: {} } }, select: { id: true, role: true } });
+  if (users.length) {
+    await prisma.membership.createMany({
+      data: users.map((u) => ({ userId: u.id, tenantId: tenant.id, role: u.role })),
+      skipDuplicates: true,
+    });
+  }
+  console.log(`🏢 Tenant "${slug}" ready (${users.length} new membership(s))`);
 }
 
 async function seedActivities() {
@@ -147,6 +170,7 @@ async function seedInventory() {
 
 async function main() {
   await seedUsers();
+  await seedTenant();
   if (process.env.SEED_SAMPLE_DATA !== 'false') {
     await seedActivities();
     await seedMenu();

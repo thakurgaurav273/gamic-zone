@@ -13,6 +13,102 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ─── Tenancy (Phase 1, step 1 — see docs/architecture/MULTI_TENANCY.md §7) ───
+// Additive only: nothing reads these tables yet. Business tables get tenantId in step 2.
+
+/// A subscribing business (white-label customer).
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique @db.VarChar(63) // subdomain-safe
+  name      String
+  legalName String?
+  gstin     String?
+  currency  String   @default("INR") @db.VarChar(3)
+  timezone  String   @default("Asia/Kolkata")
+  status    String   @default("active") // trial | active | suspended
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branches    Branch[]
+  zones       Zone[]
+  memberships Membership[]
+  domains     TenantDomain[]
+
+  @@map("tenants")
+}
+
+/// A physical venue of a tenant.
+model Branch {
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @db.Uuid
+  slug                 String   @db.VarChar(63)
+  name                 String
+  address              String?
+  timezone             String? // overrides tenant.timezone
+  businessDayStartHour Int      @default(4) // replaces the hard-coded 4 am business-day cutoff later
+  status               String   @default("active") // active | closed
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id])
+  zones   Zone[]
+  domains TenantDomain[]
+
+  @@unique([tenantId, slug])
+  @@map("branches")
+}
+
+/// An area inside a branch (PS lounge, snooker hall, café).
+model Zone {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  branchId  String   @db.Uuid
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, name])
+  @@index([tenantId])
+  @@map("zones")
+}
+
+/// User ↔ tenant with a role. A user may belong to several tenants.
+model Membership {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tenantId  String   @db.Uuid
+  role      String // admin | staff | chef (permissions come later in Phase 1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([userId, tenantId])
+  @@index([tenantId])
+  @@map("memberships")
+}
+
+/// Hostname (platform subdomain or verified custom domain) → tenant, optionally a branch.
+model TenantDomain {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @db.Uuid
+  branchId   String?   @db.Uuid
+  hostname   String    @unique // lower-case, no port
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@map("tenant_domains")
+}
+
 model User {
   id        String   @id @default(uuid()) @db.Uuid
   username  String   @unique @db.VarChar(50)
@@ -28,6 +124,7 @@ model User {
   equipmentUnassigned EquipmentAssignment[] @relation("UnassignedBy")
   maintenanceLogs     MaintenanceLog[]
   stockTransactions   StockTransaction[]
+  memberships         Membership[]
 
   @@map("users")
 }

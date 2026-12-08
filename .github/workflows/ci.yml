@@ -9,6 +9,17 @@ jobs:
   backend:
     name: Backend — typecheck & tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
       JWT_SECRET: ci-only-secret-not-used-in-production-000000
@@ -24,6 +35,19 @@ jobs:
         run: npm run typecheck --workspace=backend
       - name: Unit tests (vitest)
         run: npm test --workspace=backend
+      - name: Migrations apply to an empty database
+        working-directory: backend
+        run: npx prisma migrate deploy
+      - name: Migrations match schema.prisma (no drift)
+        working-directory: backend
+        # Raw-SQL objects Prisma cannot model (partial unique index) are expected in the diff and filtered out.
+        run: |
+          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script > drift.sql
+          grep -v -E '^\s*(--.*)?$|sessions_one_active_per_unit' drift.sql > drift-unexpected.sql || true
+          if [ -s drift-unexpected.sql ]; then
+            echo "::error::schema.prisma and prisma/migrations disagree. Unexpected SQL:"; cat drift-unexpected.sql; exit 1
+          fi
+          echo "No drift"; cat drift.sql
 
   frontend:
     name: Frontend — build & lint

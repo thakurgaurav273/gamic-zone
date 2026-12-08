@@ -1,5 +1,29 @@
 # Progress Log
 
+## 2026-12-08 — Phase 1, step 1: tenancy tables (MULTI_TENANCY §7 step 1)
+
+**What changed**
+- Schema: `tenants`, `branches`, `zones`, `memberships`, `tenant_domains` (+ `User.memberships`). Nothing reads them yet.
+- Migration `20261208170000_tenancy_foundation` (hand-written to Prisma's conventions). On an install with data it
+  creates tenant `a3-house` "A3 House of Friends", branch `main`, and one membership per user with the user's
+  current role. On an empty database it creates nothing — the seed does (`SEED_TENANT_SLUG`/`SEED_TENANT_NAME`),
+  so a fresh white-label install never inherits A3.
+- Rollback: `backend/prisma/sql/rollback/20261208170000_tenancy_foundation.sql` (drops the five tables and the
+  migration record; no existing table is touched).
+- CI backend job now has Postgres: applies all migrations to an empty DB and fails on drift between
+  `prisma/migrations` and `schema.prisma` (ignoring the raw-SQL partial index). This is what verifies hand-written
+  migrations from now on.
+
+**Decisions**
+- Tenant FKs are `RESTRICT`: deleting a tenant must be an explicit offboarding job, never a cascade.
+- Branch-scoped permissions (branch list on memberships) are deferred to the permissions work later in Phase 1.
+
+**Tests actually executed:** none. Typecheck/seed need a regenerated Prisma client; CI runs migrate deploy, drift
+check, typecheck, unit tests and E2E (which seeds through the new tenant code).
+
+**Next (step 2):** nullable `tenantId` (+ `branchId` where relevant) on business tables, backfilled to `a3-house`.
+
+
 ## 2026-12-08 — Phase 0.5, batch 6: E2E in CI
 
 - New `e2e` job in `.github/workflows/ci.yml` (after backend + frontend jobs): `docker compose up -d --build`, waits

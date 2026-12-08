@@ -1,5 +1,31 @@
 # Progress Log
 
+## 2026-12-08 — Phase 1, steps 2–3: tenantId on business tables + backfill
+
+**What changed**
+- Nullable `tenantId` (FK → tenants, `RESTRICT`) + index on all 15 business tables; nullable `branchId` on the
+  branch-scoped ones (activities, reservations, waiting_queue, sessions, food_orders, inventory_items).
+  `users` stays platform-level (memberships link users to tenants).
+- Migration `20261208180000_tenant_columns` (DDL) and `20261208180100_tenant_backfill` (fills NULLs with tenant
+  `a3-house` / branch `main`; idempotent; no-op on a fresh database).
+- `src/lib/tenancy.ts` + Prisma client extension (`config/database.ts`): every create/createMany/upsert of a
+  tenant-scoped model — including nested creates — gets the install's default tenant/branch unless the caller set
+  one. Default = `DEFAULT_TENANT_SLUG`, else the only tenant; with several tenants and no setting nothing is stamped
+  (logged), never guessed. Reads are not filtered yet (step 5/6).
+- The seed now uses the app client, so sample data gets the demo tenant.
+- Unit tests: `test/tenancy.test.ts`.
+- Rollback: `prisma/sql/rollback/20261208180000_tenant_columns.sql` (drops the columns; no business data lost).
+
+**Why stamp now:** step 4 makes the columns NOT NULL. Without stamping, rows created between the backfill and
+step 4 would block that migration.
+
+**Tests actually executed:** none (needs a regenerated Prisma client; CI runs migrations, drift check, typecheck,
+unit and E2E tests).
+
+**Next (step 4):** NOT NULL + per-tenant unique indexes (`menu_categories.name/slug`, `inventory_categories.name`,
+`inventory_items.sku` become unique per tenant), after CI confirms no NULLs remain.
+
+
 ## 2026-12-08 — Phase 1, step 1: tenancy tables (MULTI_TENANCY §7 step 1)
 
 **What changed**

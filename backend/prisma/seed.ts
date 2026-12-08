@@ -5,10 +5,10 @@
  *   - Sample activities + units, menu categories + items, inventory categories
  *     (only inserted when the respective table is empty)
  */
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-
-const prisma = new PrismaClient();
+// The app's client: rows created below get the demo tenant/branch stamped (src/lib/tenancy.ts).
+import { prisma, basePrisma } from '../src/config/database.js';
+import { resolveDefaultScope } from '../src/lib/tenancy.js';
 
 async function seedUsers() {
   const username = process.env.ADMIN_USERNAME || 'admin';
@@ -59,6 +59,7 @@ async function seedTenant() {
     });
   }
   console.log(`🏢 Tenant "${slug}" ready (${users.length} new membership(s))`);
+  await resolveDefaultScope(basePrisma, { force: true });
 }
 
 async function seedActivities() {

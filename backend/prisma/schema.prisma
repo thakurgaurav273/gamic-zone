@@ -34,6 +34,23 @@ model Tenant {
   memberships Membership[]
   domains     TenantDomain[]
 
+  // business tables (Phase 1 step 2)
+  activities Activity[]
+  activityUnits ActivityUnit[]
+  reservations Reservation[]
+  waitingQueue WaitingQueue[]
+  sessions Session[]
+  menuCategories MenuCategory[]
+  menuItems MenuItem[]
+  foodOrders FoodOrder[]
+  foodOrderItems FoodOrderItem[]
+  paymentEvents PaymentEvent[]
+  inventoryCategories InventoryCategory[]
+  inventoryItems InventoryItem[]
+  equipmentAssignments EquipmentAssignment[]
+  maintenanceLogs MaintenanceLog[]
+  stockTransactions StockTransaction[]
+
   @@map("tenants")
 }
 
@@ -53,6 +70,13 @@ model Branch {
   tenant  Tenant         @relation(fields: [tenantId], references: [id])
   zones   Zone[]
   domains TenantDomain[]
+
+  activities Activity[]
+  reservations Reservation[]
+  waitingQueue WaitingQueue[]
+  sessions Session[]
+  foodOrders FoodOrder[]
+  inventoryItems InventoryItem[]
 
   @@unique([tenantId, slug])
   @@map("branches")
@@ -151,7 +175,15 @@ model Activity {
   sessions     Session[]
   queueEntries WaitingQueue[]
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   @@index([enabled])
+  @@index([tenantId])
+  @@index([branchId])
   @@map("activities")
 }
 
@@ -171,9 +203,14 @@ model ActivityUnit {
   equipmentAssignments EquipmentAssignment[]
   maintenanceLogs      MaintenanceLog[]
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@unique([activityId, name])
   @@index([activityId])
   @@index([status])
+  @@index([tenantId])
   @@map("activity_units")
 }
 
@@ -206,10 +243,18 @@ model Reservation {
   sessions     Session[]
   queueEntries WaitingQueue[]
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   @@index([activityId, startTime, endTime])
   @@index([status])
   @@index([expiresAt])
   @@index([paymentIntentId])
+  @@index([tenantId])
+  @@index([branchId])
   @@map("reservations")
 }
 
@@ -235,10 +280,18 @@ model WaitingQueue {
   activity    Activity    @relation(fields: [activityId], references: [id])
   session     Session?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   @@index([activityId, status, position])
   @@index([reservationId])
   @@index([customerPhone])
   @@index([status, position])
+  @@index([tenantId])
+  @@index([branchId])
   @@map("waiting_queue")
 }
 
@@ -283,6 +336,12 @@ model Session {
   foodOrders   FoodOrder[]
   queueEntries WaitingQueue[]
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   @@index([activityId])
   @@index([unitId])
   @@index([status])
@@ -290,6 +349,8 @@ model Session {
   @@index([paymentStatus])
   @@index([startTime])
   @@index([createdAt(sort: Desc)])
+  @@index([tenantId])
+  @@index([branchId])
   @@map("sessions")
 }
 
@@ -305,7 +366,12 @@ model MenuCategory {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([order])
+  @@index([tenantId])
   @@map("menu_categories")
 }
 
@@ -322,8 +388,13 @@ model MenuItem {
 
   orderItems FoodOrderItem[]
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([category])
   @@index([available])
+  @@index([tenantId])
   @@map("menu_items")
 }
 
@@ -346,11 +417,19 @@ model FoodOrder {
   items   FoodOrderItem[]
   session Session?        @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   @@index([status])
   @@index([paymentStatus])
   @@index([customerPhone])
   @@index([sessionId])
   @@index([createdAt(sort: Desc)])
+  @@index([tenantId])
+  @@index([branchId])
   @@map("food_orders")
 }
 
@@ -365,7 +444,12 @@ model FoodOrderItem {
   order    FoodOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menuItem MenuItem  @relation(fields: [menuItemId], references: [id])
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([orderId])
+  @@index([tenantId])
   @@map("food_order_items")
 }
 
@@ -388,11 +472,16 @@ model PaymentEvent {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([event])
   @@index([entityId])
   @@index([orderId])
   @@index([paymentId])
   @@index([createdAt(sort: Desc)])
+  @@index([tenantId])
   @@map("payment_events")
 }
 
@@ -409,6 +498,11 @@ model InventoryCategory {
 
   items InventoryItem[]
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
   @@map("inventory_categories")
 }
 
@@ -444,10 +538,18 @@ model InventoryItem {
   maintenanceLogs   MaintenanceLog[]
   stockTransactions StockTransaction[]
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
   @@index([categoryId])
   @@index([status])
   @@index([location])
   @@index([currentStock])
+  @@index([tenantId])
+  @@index([branchId])
   @@map("inventory_items")
 }
 
@@ -469,9 +571,14 @@ model EquipmentAssignment {
   assignedBy      User?         @relation("AssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
   unassignedBy    User?         @relation("UnassignedBy", fields: [unassignedById], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([inventoryItemId])
   @@index([serviceInstanceId])
   @@index([isActive])
+  @@index([tenantId])
   @@map("equipment_assignments")
 }
 
@@ -497,10 +604,15 @@ model MaintenanceLog {
   serviceInstance ActivityUnit?  @relation(fields: [serviceInstanceId], references: [id], onDelete: Cascade)
   performedBy     User?          @relation(fields: [performedById], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([inventoryItemId])
   @@index([serviceInstanceId])
   @@index([status])
   @@index([scheduledDate])
+  @@index([tenantId])
   @@map("maintenance_logs")
 }
 
@@ -521,8 +633,13 @@ model StockTransaction {
   inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
   performedBy   User?         @relation(fields: [performedById], references: [id], onDelete: SetNull)
 
+  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  tenantId String? @db.Uuid
+  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
   @@index([inventoryItemId])
   @@index([type])
   @@index([createdAt(sort: Desc)])
+  @@index([tenantId])
   @@map("stock_transactions")
 }

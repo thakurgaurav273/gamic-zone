@@ -31,10 +31,18 @@ const MISS_RETRY_MS = 60_000;
 
 /** relation field name → target model, per model (from Prisma's generated datamodel). */
 const relations = new Map<string, Map<string, string>>();
+/**
+ * Relation fields whose foreign key lives on the model itself (e.g. Session.activity). Writing one of these
+ * (`activity: { connect }`) puts Prisma in "checked" input mode, where scalar FKs like tenantId are not accepted.
+ * Nested creates of children (Activity.units) are allowed in both modes, so they don't count.
+ */
+const ownedRelations = new Map<string, Set<string>>();
 for (const model of Prisma.dmmf.datamodel.models) {
-  relations.set(
+  const objectFields = model.fields.filter((f) => f.kind === 'object');
+  relations.set(model.name, new Map(objectFields.map((f) => [f.name, f.type as string])));
+  ownedRelations.set(
     model.name,
-    new Map(model.fields.filter((f) => f.kind === 'object').map((f) => [f.name, f.type as string]))
+    new Set(objectFields.filter((f) => (f.relationFromFields?.length ?? 0) > 0).map((f) => f.name))
   );
 }
 
@@ -101,7 +109,7 @@ export function stampData(model: string, data: any, scope: Scope): any {
     out[field] = copy;
   }
 
-  const checked = [...rels.keys()].some((f) => f in data);
+  const checked = [...(ownedRelations.get(model) ?? [])].some((f) => f in data);
   const stamp = (scalar: 'tenantId' | 'branchId', relation: 'tenant' | 'branch', id: string | null) => {
     if (!id || out[scalar] !== undefined || out[relation] !== undefined) return;
     if (checked) out[relation] = { connect: { id } };

@@ -26,7 +26,9 @@ describe('stampData (default tenant stamping)', () => {
 
   it('stamps nested creates (activity units, order items)', () => {
     const activity = stampData('Activity', { name: 'PS5', units: { create: [{ name: 'PS5-1' }] } }, scope);
+    // Nested child creates don't switch Prisma to checked input, so the parent keeps the scalar form.
     expect(activity.tenantId).toBe('t-1');
+    expect(activity.tenant).toBeUndefined();
     expect(activity.units.create[0].tenantId).toBe('t-1');
     expect(activity.units.create[0].branchId).toBeUndefined();
 

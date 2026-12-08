@@ -27,7 +27,8 @@ router.get('/menu', getAllMenuItems);
 router.get('/menu/categories', getAllCategories);
 router.get('/menu/:id', getMenuItem);
 router.post('/', publicWriteLimiter, validate(createOrderSchema), createOrder);
-router.get('/phone/:phone', getOrdersByPhone);
+// Staff-only: phone numbers are guessable, so they must not unlock someone's order history.
+router.get('/phone/:phone', authenticate, requireStaff, getOrdersByPhone);
 
 router.get('/', authenticate, requireStaff, getAllOrders);
 router.get('/pending', authenticate, requireChef, getPendingOrders);

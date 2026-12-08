@@ -1,5 +1,37 @@
 # Progress Log
 
+## 2026-12-08 — Phase 0.5, batch 2: guest access tokens
+
+**What changed**
+- New `lib/guestAccess.ts` (backend): issue/hash/parse/match tokens. Token returned once as `accessToken` from
+  `POST /reservations`, `/reservations/join-queue`, `/orders`, `/sessions`, `/sessions/challenge`; hash stored in new
+  nullable `accessTokenHash` columns on `reservations`, `sessions`, `food_orders`. Sessions started from a booking
+  (online payment, cash approval, queue assign, staff confirm) copy the booking's hash.
+- New `middleware/guestAccess.ts`: `staffOrGuest` (staff JWT or matching token; 403 otherwise, 404 for unknown ids).
+  Applied to session end/pause/resume/vote-winner and queue exit. Phone history endpoints now staff-only.
+- Sockets: phone registration and booking rooms require a matching token; denied joins get `access_denied`.
+- Session extend now bills the extra time (amount/baseAmount/durationMinutes); still staff-only.
+- Frontend: `lib/guestAccess.ts` stores tokens (localStorage, newest 30); `apiRequest` sends `X-Guest-Tokens`;
+  create calls save the returned token; `useWebSocket.emit` adds `guest_tokens` to private subscriptions;
+  the extend page tells customers to ask staff instead of showing a raw auth error.
+- Tests: `backend/test/guestAccess.test.ts`.
+
+**Migrations:** three nullable columns, applied by `prisma db push` on container start. Existing rows keep `NULL`
+(those bookings are staff-controlled only).
+
+**Tests actually executed:** guest-token and batch-1 helper assertions run with `tsx` in the sandbox — passed.
+**Not executed:** Vitest, type-check, frontend build, API/E2E tests. CI runs on push.
+
+**Manual checks (owner):** book on phone A → timer page can end the session; open the same session id on phone B →
+end is refused (403) and live updates don't arrive; cash booking approved by staff → customer's timer still controllable;
+food order status updates still reach the customer; staff panel pause/resume still work.
+
+**Known limits:** a customer who clears browser storage or switches device loses control of the booking (staff can act);
+cross-device history via phone OTP is a later item. Rate-limit store is in-memory.
+
+**Next in Phase 0.5:** baseline Prisma migration + booking exclusion constraint; Playwright QR journey; Redis rate-limit store.
+
+
 ## 2026-12-08 — Phase 0.5, batch 1: payment & access fixes (in progress)
 
 **What changed** (backend unless noted)

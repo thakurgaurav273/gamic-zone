@@ -4,6 +4,9 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import { getRedis } from '../config/redis.js';
 import jwt from 'jsonwebtoken';
 import { jwtSecret } from '../config/env.js';
+import { prisma } from '../config/database.js';
+import { parseGuestTokens, hashGuestToken, guestTokensMatch } from '../lib/guestAccess.js';
+import { isUuid } from '../types/domain.js';
 
 let io: SocketIOServer | null = null;
 
@@ -58,39 +61,70 @@ function setupCustomerNamespace(namespace: Namespace) {
       });
     }
 
-    socket.on('register_customer', ({ phone }) => {
-      if (phone) {
-        const normalizedPhone = phone.replace(/\D/g, '');
+    // Private notifications go to a phone number, so the socket must prove it holds a guest
+    // token for a booking/order/session made with that phone. Activity rooms stay public
+    // (they only carry availability).
+    socket.on('register_customer', async ({ phone, guest_tokens }: { phone?: string; guest_tokens?: unknown } = {}) => {
+      try {
+        if (!phone) return;
+        const normalizedPhone = String(phone).replace(/\D/g, '');
+        const hashes = parseGuestTokens(guest_tokens).map(hashGuestToken);
+        if (!normalizedPhone || hashes.length === 0) {
+          socket.emit('access_denied', { scope: 'phone' });
+          return;
+        }
+        const where = { customerPhone: normalizedPhone, accessTokenHash: { in: hashes } };
+        const [r, s, o] = await Promise.all([
+          prisma.reservation.count({ where }),
+          prisma.session.count({ where }),
+          prisma.foodOrder.count({ where }),
+        ]);
+        if (r + s + o === 0) {
+          socket.emit('access_denied', { scope: 'phone' });
+          return;
+        }
         if (!customerSocketMap.has(normalizedPhone)) {
           customerSocketMap.set(normalizedPhone, new Set());
         }
         customerSocketMap.get(normalizedPhone)!.add(socket.id);
         socket.data.customerPhone = normalizedPhone;
-        console.log(`Customer ${socket.id} registered with phone: ${normalizedPhone}`);
+      } catch (error) {
+        console.error('register_customer failed:', error);
       }
     });
 
     socket.on('join_activity', ({ activity_id }) => {
       socket.join(`activity:${activity_id}`);
-      if (process.env.NODE_ENV === 'development') {
-        console.log(`Customer ${socket.id} joined activity:${activity_id}`);
+    });
+
+    const joinOwnedRoom = async (
+      kind: 'session' | 'order' | 'reservation',
+      id: unknown,
+      guestTokens: unknown
+    ) => {
+      try {
+        if (!isUuid(id)) return;
+        const tokens = parseGuestTokens(guestTokens);
+        const row =
+          kind === 'session'
+            ? await prisma.session.findUnique({ where: { id }, select: { accessTokenHash: true } })
+            : kind === 'order'
+              ? await prisma.foodOrder.findUnique({ where: { id }, select: { accessTokenHash: true } })
+              : await prisma.reservation.findUnique({ where: { id }, select: { accessTokenHash: true } });
+        if (row && guestTokensMatch(row.accessTokenHash, tokens)) {
+          socket.join(`${kind}:${id}`);
+        } else {
+          socket.emit('access_denied', { scope: kind, id });
+        }
+      } catch (error) {
+        console.error(`join_${kind} failed:`, error);
       }
-    });
+    };
 
-    socket.on('join_session', ({ session_id }) => {
-      socket.join(`session:${session_id}`);
-      console.log(`Customer ${socket.id} joined session:${session_id}`);
-    });
-
-    socket.on('join_order', ({ order_id }) => {
-      socket.join(`order:${order_id}`);
-      console.log(`Customer ${socket.id} joined order:${order_id}`);
-    });
-
-    socket.on('join_reservation', ({ reservation_id }) => {
-      socket.join(`reservation:${reservation_id}`);
-      console.log(`Customer ${socket.id} joined reservation:${reservation_id}`);
-    });
+    socket.on('join_session', ({ session_id, guest_tokens } = {}) => joinOwnedRoom('session', session_id, guest_tokens));
+    socket.on('join_order', ({ order_id, guest_tokens } = {}) => joinOwnedRoom('order', order_id, guest_tokens));
+    socket.on('join_reservation', ({ reservation_id, guest_tokens } = {}) =>
+      joinOwnedRoom('reservation', reservation_id, guest_tokens));
 
     // Customer sockets must never be able to push events into the staff panel.
     // Admin notifications (booking_created, order_created, payment_completed, …) are

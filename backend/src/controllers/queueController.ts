@@ -341,6 +341,7 @@ export const assignQueueEntry = async (
       const session = await withClaimedUnit(unitId, () => prisma.session.create({
         data: {
         reservationId: reservation.id,
+        accessTokenHash: reservation.accessTokenHash,
         activityId: activityId,
         activityType: activityType,
         unitId: unitId,

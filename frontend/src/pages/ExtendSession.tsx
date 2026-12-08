@@ -90,10 +90,14 @@ export default function ExtendSession() {
         state: { session: updatedSession },
       });
     } catch (error: any) {
+      // Extensions are added by staff for now (the extra time is billed at the counter).
+      const needsStaff = /token|unauthori|permission|another device/i.test(error?.message || '');
       toast({
-        title: 'Extension Failed',
-        description: error.message || 'Could not extend session. Please try again.',
-        variant: 'destructive',
+        title: needsStaff ? 'Ask staff to extend' : 'Extension Failed',
+        description: needsStaff
+          ? 'Please ask staff at the counter to add time. The extra time is added to your bill.'
+          : error.message || 'Could not extend session. Please try again.',
+        variant: needsStaff ? 'default' : 'destructive',
       });
     } finally {
       setIsSubmitting(false);

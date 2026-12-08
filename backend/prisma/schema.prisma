@@ -97,6 +97,8 @@ model Reservation {
   customerName    String
   customerPhone   String
   qrContext       Json      @default("{}")
+  // sha256 of the guest access token issued at booking; sessions created from it copy it
+  accessTokenHash String?
   expiresAt       DateTime
   confirmedAt     DateTime?
   createdAt       DateTime  @default(now())
@@ -164,6 +166,7 @@ model Session {
   paymentId           String?
   razorpayOrderId     String?
   qrContext           Json      @default("{}")
+  accessTokenHash     String? // guest access token hash (copied from the reservation when there is one)
   // scheduled | active | completed | ended | paused | cancelled
   status              String    @default("scheduled")
   extended            Boolean   @default(false)
@@ -233,6 +236,7 @@ model FoodOrder {
   customerName       String
   customerPhone      String
   qrContext          Json      @default("{}")
+  accessTokenHash    String? // guest access token hash
   sessionId          String?   @db.Uuid
   status             String    @default("pending") // pending | preparing | ready | served | cancelled
   paymentStatus      String    @default("pending") // pending | paid | failed | offline

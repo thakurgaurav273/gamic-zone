@@ -10,12 +10,19 @@ import { validate, createSessionSchema, joinQueueSchema, exitQueueSchema, confir
 
 import { authenticate, requireStaff } from '../middleware/auth.js';
 import { publicWriteLimiter } from '../middleware/rateLimit.js';
+import { staffOrGuest, reservationTokenHash } from '../middleware/guestAccess.js';
 
 const router = Router();
 
 router.post('/', publicWriteLimiter, validate(createSessionSchema), createReservation);
 router.post('/join-queue', publicWriteLimiter, validate(joinQueueSchema), joinWaitingQueue);
-router.post('/exit-queue', validate(exitQueueSchema), exitWaitingQueue);
+// Only the customer who joined (or staff) can take a booking out of the queue.
+router.post(
+  '/exit-queue',
+  validate(exitQueueSchema),
+  staffOrGuest(reservationTokenHash, (req) => req.body?.reservationId),
+  exitWaitingQueue
+);
 router.get('/:id', getReservation);
 
 // Staff only: customers' bookings are confirmed by payment verification or cash approval.

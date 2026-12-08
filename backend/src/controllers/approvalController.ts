@@ -118,6 +118,7 @@ export const approveCashPayment = async (
     const session = await withClaimedUnit(assignedUnitId!, () => prisma.session.create({
       data: {
       reservationId: reservation.id,
+      accessTokenHash: reservation.accessTokenHash,
       activityId: activityId,
       activityType: activityType,
       unitId: assignedUnitId!,

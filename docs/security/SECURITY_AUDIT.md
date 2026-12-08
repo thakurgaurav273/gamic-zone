@@ -31,7 +31,7 @@ bypass of a business control · **Medium** = abuse or reliability · **Low** = h
 | S20 | Low | Request bodies only partially validated (Zod on a few routes). | `middleware/validator.ts` | Zod schema on every route, reject unknown keys. |
 | S21 | Low | Logs include customer names/phones (`console.log` of payment bodies). | `paymentController` | Structured logs with PII redaction. |
 
-## 1a. Remediation status (updated 2026-12-08, Phase 0.5 batch 1)
+## 1a. Remediation status (updated 2026-12-08, Phase 0.5 batches 1–2)
 
 Code changed, **not yet executed against a running stack**: verify with CI and the manual checks in PROGRESS.md.
 
@@ -43,9 +43,9 @@ Code changed, **not yet executed against a running stack**: verify with CI and t
 | S4 | Fixed | `POST /reservations/:id/confirm` is staff-only; the payment page no longer calls it (those calls were unreachable fallbacks) |
 | S5 | Partly fixed | Customers can only move a session/order from unpaid (`pending`/`failed`) to `offline` ("pay at counter"); they can no longer overwrite a paid state. A staff "cash collected" step comes with the cash drawer (Phase 4) |
 | S6 | Fixed | Webhook verified over the raw body (`express.raw` on that route), timing-safe; deduped by `x-razorpay-event-id` (new unique `payment_events.providerEventId`); captured webhooks re-check order id and amount |
-| S7 | Open | Needs guest booking access tokens (next batch) |
-| S8 | Open | Same |
-| S9 | Open | Same |
+| S7 | Fixed (batch 2) | `GET /sessions/phone/:phone` and `GET /orders/phone/:phone` are staff-only (the frontend never used them) |
+| S8 | Fixed (batch 2) | Guest access tokens: a random 256-bit token is issued when a booking/order/session is created (only its SHA-256 is stored); sessions started from a booking inherit it. End/pause/resume/vote need staff or a matching token (`X-Guest-Tokens`). Extend stays staff-only. Rows created before this change have no token → staff-only |
+| S9 | Fixed (batch 2) | `register_customer` requires a token for a booking made with that phone; `join_session/order/reservation` require the entity's token. Activity rooms stay public (availability only) |
 | S10 | Fixed | Customer sockets can no longer relay `booking_created`/`order_created`/`payment_completed` to staff; the server emits those after committing |
 | S11 | Fixed | No `'secret'` fallback; app exits at startup without `JWT_SECRET`/`DATABASE_URL` (and with a < 32-char secret in production) |
 | S12 | Partly fixed | Booking lock is per unit (not per start time) so overlapping windows serialise; units are claimed with an atomic check-and-set before any session starts (`lib/units.ts`). DB exclusion constraint still to add with the first migration |
@@ -55,6 +55,8 @@ Code changed, **not yet executed against a running stack**: verify with CI and t
 | S16 | Fixed | Revenue requires admin or staff (not chef) |
 | S17–S21 | Open | Phase 1 auth/observability work |
 | S22 (new) | Fixed | `POST /reservations/join-queue` accepted `paymentStatus: 'paid'` + any `paymentId` from the client, creating "paid" queue entries. The server now always records public queue joins as pay-at-counter (`pending_approval`) |
+| S23 (new) | Fixed (batch 2) | `POST /reservations/exit-queue` let anyone with a booking id cancel it; now staff or the booking's token |
+| S24 (new) | Fixed (batch 2) | Extending a session added time but never added its price — free extra time. Extension price is now added to the session amount; extend stays staff-only until customer self-extend has a payment step |
 | — (new) | Fixed | Peak-hour pricing evaluated in the venue time zone (`BUSINESS_TIMEZONE`, default `Asia/Kolkata`) instead of server time |
 
 ## 2. Threat model (STRIDE, target SaaS)
@@ -66,7 +68,7 @@ Code changed, **not yet executed against a running stack**: verify with CI and t
 | Bookings | Double booking, bypass of payment, QR manipulation | Exclusion constraints; state machine in one service; signed opaque QR tokens; no client-trusted resource ids |
 | Sessions | Unauthorised end/extend; timer drift after restart | Booking access tokens; server-authoritative time from DB; jobs re-derive state on boot |
 | Accounts | Credential stuffing, privilege escalation | Rate limits, password policy, optional TOTP 2FA, permissions checked server-side, audit log |
-| Customer PII | Enumeration by phone, leaks via sockets/logs | OTP for history, scoped tokens, redacted logs, DPDP consent records |
+| Customer PII | Enumeration by phone, leaks via sockets/logs | Guest access tokens (done), OTP for cross-device history (later), redacted logs, DPDP consent records |
 | Financial records | Silent edits, deletes | Append-only ledger; reversals instead of edits; DB role without UPDATE/DELETE on ledger |
 | Platform | Abusive tenant, noisy neighbour | Per-tenant rate limits, usage metering, suspension |
 | Webhooks/integrations | Forged callbacks | Per-provider signature verification over raw body; IP allowlists where offered |

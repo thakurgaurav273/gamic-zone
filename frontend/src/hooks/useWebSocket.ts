@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useToast } from './use-toast';
+import { allGuestTokens } from '@/lib/guestAccess';
 
 const getBaseUrl = () => {
   if (import.meta.env.VITE_WS_URL) {
@@ -87,7 +88,10 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
 
   const emit = useCallback((event: string, data: any) => {
     if (socketRef.current?.connected) {
-      socketRef.current.emit(event, data);
+      // Subscribing to private updates (by phone or booking) needs this device's guest tokens.
+      const needsTokens = event === 'register_customer' || (event.startsWith('join_') && event !== 'join_activity');
+      const payload = needsTokens ? { ...(data || {}), guest_tokens: allGuestTokens() } : data;
+      socketRef.current.emit(event, payload);
     } else {
       console.warn('Socket not connected, cannot emit:', event);
     }

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../config/database.js';
+import { issueGuestToken } from '../lib/guestAccess.js';
 import { withClaimedUnit } from '../lib/units.js';
 import { findActivityByIdOrType, findUnitByIdOrName } from '../lib/lookups.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -73,8 +74,10 @@ export const createReservation = async (
       }
 
       const expiresAt = new Date(Date.now() + 15 * 60000);
+      const guest = issueGuestToken();
       const reservation = await prisma.reservation.create({
         data: {
+        accessTokenHash: guest.hash,
         activityId: activity.id,
         unitId: unit.id,
         startTime: start,
@@ -121,6 +124,8 @@ export const createReservation = async (
         amount: reservation.amount,
         status: reservation.status,
         expiresAt: reservation.expiresAt,
+        // Shown once; the customer's browser keeps it to control this booking later.
+        accessToken: guest.token,
       });
     } catch (error) {
       await redisUtils.releaseLock(lockKey);
@@ -186,6 +191,7 @@ export const confirmReservation = async (
     const session = await withClaimedUnit(unit.id, () => prisma.session.create({
       data: {
       reservationId: reservation.id,
+      accessTokenHash: reservation.accessTokenHash,
       activityId: activity.id,
       activityType: activity.type,
       unitId: unit.id,
@@ -279,8 +285,10 @@ export const joinWaitingQueue = async (
     const peak = isPeakHour();
     const price = calculateActivityPrice(activity, duration, peak);
 
+    const guest = issueGuestToken();
     const reservation = await prisma.reservation.create({
       data: {
+      accessTokenHash: guest.hash,
       activityId: activity.id,
       unitId: null,
       startTime: new Date(),
@@ -335,6 +343,7 @@ export const joinWaitingQueue = async (
       amount: price,
       duration,
       status: 'waiting',
+      accessToken: guest.token,
     });
   } catch (error) {
     next(error);

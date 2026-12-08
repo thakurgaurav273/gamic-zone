@@ -18,17 +18,21 @@ import { authenticate, requireStaff } from '../middleware/auth.js';
 import { validate, createSessionSchema } from '../middleware/validator.js';
 
 import { publicWriteLimiter } from '../middleware/rateLimit.js';
+import { staffOrGuest, sessionTokenHash } from '../middleware/guestAccess.js';
 
 const router = Router();
 
 router.post('/', publicWriteLimiter, validate(createSessionSchema), createSession);
 router.post('/challenge', publicWriteLimiter, createChallengeSession);
-router.get('/phone/:phone', getSessionsByPhone);
+// Looking up history by phone number is staff-only (phone numbers are guessable).
+router.get('/phone/:phone', authenticate, requireStaff, getSessionsByPhone);
 
-router.post('/:id/pause', pauseSession);
-router.post('/:id/resume', resumeSession);
-router.post('/:id/vote-winner', voteWinner);
-router.post('/:id/end', endSession);
+// Staff, or the guest holding this booking's access token.
+const ownerOrStaff = staffOrGuest(sessionTokenHash);
+router.post('/:id/pause', ownerOrStaff, pauseSession);
+router.post('/:id/resume', ownerOrStaff, resumeSession);
+router.post('/:id/vote-winner', ownerOrStaff, voteWinner);
+router.post('/:id/end', ownerOrStaff, endSession);
 
 router.get('/history', authenticate, requireStaff, getAllSessions);
 router.get('/', authenticate, requireStaff, getActiveSessions);

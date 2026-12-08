@@ -1,3 +1,5 @@
+import { guestTokensHeader, saveGuestToken } from './guestAccess';
+
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
 async function apiRequest<T>(
@@ -6,10 +8,13 @@ async function apiRequest<T>(
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   const token = localStorage.getItem('authToken');
+  const guestTokens = guestTokensHeader();
 
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
     ...(token && { Authorization: `Bearer ${token}` }),
+    // Proves this device made the booking it is acting on (no customer accounts needed).
+    ...(guestTokens && { 'X-Guest-Tokens': guestTokens }),
     ...options.headers,
   };
 
@@ -102,10 +107,12 @@ export const activitiesAPI = {
 
 export const sessionsAPI = {
   create: async (sessionData: any) => {
-    return apiRequest<any>('/sessions', {
+    const session = await apiRequest<any>('/sessions', {
       method: 'POST',
       body: JSON.stringify(sessionData),
     });
+    saveGuestToken(session?.id, session?.accessToken);
+    return session;
   },
 
   getById: async (id: string) => {
@@ -159,10 +166,12 @@ export const sessionsAPI = {
   },
 
   createChallenge: async (challengeData: any) => {
-    return apiRequest<any>('/sessions/challenge', {
+    const session = await apiRequest<any>('/sessions/challenge', {
       method: 'POST',
       body: JSON.stringify(challengeData),
     });
+    saveGuestToken(session?.id, session?.accessToken);
+    return session;
   },
 
   voteWinner: async (sessionId: string, winnerName: string, voterName: string) => {
@@ -249,10 +258,12 @@ export const ordersAPI = {
   },
 
   create: async (orderData: any) => {
-    return apiRequest<any>('/orders', {
+    const order = await apiRequest<any>('/orders', {
       method: 'POST',
       body: JSON.stringify(orderData),
     });
+    saveGuestToken(order?.id, order?.accessToken);
+    return order;
   },
 
   getById: async (id: string) => {
@@ -393,10 +404,12 @@ export const revenueAPI = {
 
 export const reservationsAPI = {
   create: async (reservationData: any) => {
-    return apiRequest<any>('/reservations', {
+    const reservation = await apiRequest<any>('/reservations', {
       method: 'POST',
       body: JSON.stringify(reservationData),
     });
+    saveGuestToken(reservation?.id, reservation?.accessToken);
+    return reservation;
   },
 
   getById: async (id: string) => {
@@ -419,10 +432,12 @@ export const reservationsAPI = {
     paymentId?: string;
     paymentStatus?: 'paid' | 'offline';
   }) => {
-    return apiRequest<any>('/reservations/join-queue', {
+    const result = await apiRequest<any>('/reservations/join-queue', {
       method: 'POST',
       body: JSON.stringify(data),
     });
+    saveGuestToken(result?.reservationId, result?.accessToken);
+    return result;
   },
 
   exitQueue: async (reservationId: string) => {

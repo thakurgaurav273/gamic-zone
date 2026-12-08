@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { Session } from '@prisma/client';
 import { prisma } from '../config/database.js';
+import { issueGuestToken } from '../lib/guestAccess.js';
 import { withClaimedUnit } from '../lib/units.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { calculateActivityPrice, isPeakHour } from '../lib/pricing.js';
@@ -44,8 +45,10 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
+    const guest = issueGuestToken();
     const session = await withClaimedUnit(unit.id, () => prisma.session.create({
       data: {
+        accessTokenHash: guest.hash,
         activityId: activity.id,
         activityType: activity.type,
         unitId: unit.id,
@@ -78,6 +81,7 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
       qrContext: session.qrContext,
       status: session.status,
       extended: session.extended,
+      accessToken: guest.token,
     });
   } catch (error) {
     next(error);
@@ -247,6 +251,11 @@ export const extendSession = async (req: Request, res: Response, next: NextFunct
       data: {
         endTime: new Date(session.endTime.getTime() + additionalMinutes * 60 * 1000),
         duration: session.duration + additionalMinutes,
+        durationMinutes: (session.durationMinutes ?? session.duration) + additionalMinutes,
+        // The extra time is billed: previously the time was added but the amount was not.
+        // Collected at the counter (staff-only endpoint) until customer self-extend with payment exists.
+        baseAmount: session.baseAmount + additionalAmount,
+        amount: (session.amount ?? session.baseAmount) + additionalAmount,
         extended: true,
       },
     });
@@ -445,8 +454,10 @@ export const createChallengeSession = async (req: Request, res: Response, next: 
       challengeStartedByPhone: starterPhone,
     };
 
+    const guest = issueGuestToken();
     const session = await withClaimedUnit(availableUnit.id, () => prisma.session.create({
       data: {
+        accessTokenHash: guest.hash,
         activityId: activity.id,
         activityType,
         unitId: availableUnit.id,
@@ -480,7 +491,8 @@ export const createChallengeSession = async (req: Request, res: Response, next: 
       io.of('/admin').emit('challenge_session_started', payload);
     }
 
-    res.status(201).json(session);
+    const { accessTokenHash: _hash, ...sessionFields } = session;
+    res.status(201).json({ ...sessionFields, accessToken: guest.token });
   } catch (error) {
     next(error);
   }

@@ -55,6 +55,24 @@ export const authenticate = async (
   }
 };
 
+/**
+ * Returns the staff user for a valid Bearer token, or null. Never throws and never responds:
+ * used where either staff or a guest (with a booking token) may proceed.
+ */
+export const resolveStaffUser = async (req: Request): Promise<AuthRequest['user'] | null> => {
+  const authHeader = req.headers.authorization;
+  const secret = process.env.JWT_SECRET;
+  if (!authHeader || !authHeader.startsWith('Bearer ') || !secret) return null;
+  try {
+    const decoded = jwt.verify(authHeader.substring(7), secret) as { userId: string };
+    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (!user) return null;
+    return { id: user.id, username: user.username, role: user.role, name: user.name, branchId: user.branchId || null };
+  } catch {
+    return null;
+  }
+};
+
 export const requireRole = (...roles: string[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
     if (!req.user) {

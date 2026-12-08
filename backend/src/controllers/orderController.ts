@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { Prisma, FoodOrder, FoodOrderItem } from '@prisma/client';
 import { prisma } from '../config/database.js';
+import { issueGuestToken } from '../lib/guestAccess.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { isUuid } from '../types/domain.js';
 
@@ -282,8 +283,10 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
 
     const totalAmount = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
+    const guest = issueGuestToken();
     const order = await prisma.foodOrder.create({
       data: {
+        accessTokenHash: guest.hash,
         totalAmount,
         customerName,
         customerPhone,
@@ -320,6 +323,7 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
       status: order.status,
       paymentStatus: order.paymentStatus,
       createdAt: order.createdAt,
+      accessToken: guest.token,
     });
   } catch (error) {
     next(error);

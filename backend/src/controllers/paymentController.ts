@@ -314,6 +314,7 @@ export const verifyPayment = async (
         session = await prisma.session.create({
           data: {
           reservationId: reservation.id,
+          accessTokenHash: reservation.accessTokenHash,
           activityId: activity.id,
           activityType: activity.type,
           unitId: unit.id,

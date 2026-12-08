@@ -1,5 +1,26 @@
 # Progress Log
 
+## 2026-12-08 — Phase 0.5, batch 4: QR journey end-to-end tests
+
+**What changed**
+- New `e2e/` Playwright project (standalone, not an npm workspace, so app images don't pull Playwright).
+- `api` project: QR booking → cash → staff approval → session on the booked station with the scanned table →
+  guest pause/resume with token (anonymous and wrong token → 403) → staff-only extend → end frees the station and
+  completes the booking; QR food order → cash → no second downgrade; access rules (approve, register, revenue,
+  phone lookups, forged payment signature).
+- `ui` project (Pixel 7 viewport): scan URL → book → cash → staff approves (API) → session active; menu → checkout →
+  cash → order confirmation.
+- Tests run against a running stack (`docker compose up`), tag data with `branch=e2e`, and end every session they start.
+
+**Not covered:** Razorpay online payment (needs test keys + hosted checkout), websockets, admin/kitchen UI.
+Not in CI yet: CI has no running stack; adding a compose-based E2E job is a Phase 1 item.
+
+**Tests actually executed:** none. Playwright is not installable from this environment. The selectors were written
+against the current page source but have not been run; expect a first-run fix or two.
+
+**Owner steps:** `cd e2e && npm install && npm run install:browsers && npm test` with the stack up.
+
+
 ## 2026-12-08 — Phase 0.5, batch 3: versioned migrations + database guard
 
 **What changed**

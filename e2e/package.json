@@ -1,0 +1,17 @@
+{
+  "name": "@a3-house/e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "End-to-end tests for the QR customer journey. Runs against a running stack (docker compose up).",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:ui": "playwright test --project=ui",
+    "install:browsers": "playwright install chromium",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}

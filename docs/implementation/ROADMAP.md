@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status as of 2026-12-08: Phase 0 complete. Phase 0.5 in progress — batch 1 (payment/access fixes) written, awaiting CI and manual verification; see PROGRESS.md.
+Status as of 2026-12-08: Phase 0 complete. Phase 0.5 code written (batches 1–4: payment/access fixes, guest tokens, migrations + DB guard, QR E2E suite) — awaiting owner runs: baseline migration, CI, E2E. Online-payment E2E still needs Razorpay test keys. See PROGRESS.md.
 
 ## Recommended order (changed from the brief)
 

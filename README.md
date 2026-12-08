@@ -82,6 +82,14 @@ docker compose exec backend npx prisma migrate dev --name init
 
 From then on the entrypoint runs `prisma migrate deploy` instead of `db push`.
 
+## 🧪 Tests
+
+```bash
+npm test --workspace=backend          # unit tests (vitest)
+cd e2e && npm install && npm run install:browsers && npm test   # QR journey E2E, needs the stack running
+```
+See `e2e/README.md` for what the E2E suite covers and its side effects.
+
 ## 🖥️ Running without Docker for the app
 
 You can still run only the databases in Docker and the app on your machine:

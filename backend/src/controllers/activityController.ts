@@ -1,172 +1,149 @@
 import { Request, Response, NextFunction } from 'express';
-import mongoose from 'mongoose';
-import { ActivityModel, ActivityUnitModel } from '../models/Activity.js';
-import { SessionModel } from '../models/Session.js';
+import { Activity, ActivityUnit } from '@prisma/client';
+import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { isUuid } from '../types/domain.js';
 
-export const getAllActivities = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+const ACTIVE_SESSION_STATUSES = ['active', 'paused', 'scheduled'];
+const UNIT_STATUSES = ['available', 'occupied', 'maintenance'];
+
+const ACTIVITY_FIELDS = [
+  'type', 'name', 'description', 'pricingType', 'baseRate', 'duration',
+  'minimumDuration', 'peakMultiplier', 'bufferTime', 'enabled',
+] as const;
+
+const INT_FIELDS = new Set(['duration', 'minimumDuration', 'bufferTime']);
+const FLOAT_FIELDS = new Set(['baseRate', 'peakMultiplier']);
+
+/**
+ * Only pass known columns to Prisma, coercing numbers the way Mongoose used to
+ * (Mongoose silently dropped unknown keys and cast "30" -> 30; Prisma rejects both).
+ */
+const pickActivityData = (body: any) => {
+  const data: any = {};
+  for (const key of ACTIVITY_FIELDS) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (INT_FIELDS.has(key) || FLOAT_FIELDS.has(key)) {
+      const n = value === null || value === '' ? null : Number(value);
+      data[key] = n === null || Number.isNaN(n) ? null : INT_FIELDS.has(key) ? Math.round(n) : n;
+    } else {
+      data[key] = value;
+    }
+  }
+  return data;
+};
+
+const serializeActivity = (activity: Activity & { units: ActivityUnit[] }) => ({
+  id: activity.id,
+  type: activity.type,
+  name: activity.name,
+  description: activity.description,
+  pricingType: activity.pricingType,
+  baseRate: activity.baseRate,
+  duration: activity.duration,
+  minimumDuration: activity.minimumDuration,
+  peakMultiplier: activity.peakMultiplier,
+  bufferTime: activity.bufferTime,
+  enabled: activity.enabled,
+  units: activity.units.map((unit) => ({
+    id: unit.id,
+    name: unit.name,
+    status: unit.status,
+    activityId: activity.id,
+  })),
+});
+
+const serializeUnit = (unit: ActivityUnit) => ({
+  id: unit.id,
+  activityId: unit.activityId,
+  name: unit.name,
+  status: unit.status,
+  location: unit.location,
+  notes: unit.notes,
+});
+
+export const getAllActivities = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const enabledOnly = req.query.enabled === 'true';
-    const query = enabledOnly ? { enabled: true } : {};
-
-    const activities = await ActivityModel.find(query).sort({ name: 1 });
-    const activitiesWithUnits = await Promise.all(
-      activities.map(async (activity) => {
-        const units = await ActivityUnitModel.find({ activityId: activity._id });
-        return {
-          id: activity._id.toString(),
-          _id: activity._id.toString(),
-          type: activity.type,
-          name: activity.name,
-          description: activity.description,
-          pricingType: activity.pricingType,
-          baseRate: activity.baseRate,
-          duration: activity.duration,
-          minimumDuration: activity.minimumDuration,
-          peakMultiplier: activity.peakMultiplier,
-          bufferTime: activity.bufferTime,
-          enabled: activity.enabled,
-          units: units.map(unit => ({
-            id: unit._id.toString(),
-            name: unit.name,
-            status: unit.status,
-            activityId: activity._id.toString(),
-          })),
-        };
-      })
-    );
-
-    res.json(activitiesWithUnits);
+    const activities = await prisma.activity.findMany({
+      where: enabledOnly ? { enabled: true } : undefined,
+      orderBy: { name: 'asc' },
+      include: { units: { orderBy: { name: 'asc' } } },
+    });
+    res.json(activities.map(serializeActivity));
   } catch (error) {
     next(error);
   }
 };
 
-export const getActivityById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const getActivityById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-
-    let activity;
-    if (mongoose.Types.ObjectId.isValid(id)) {
-      activity = await ActivityModel.findById(id);
-    } else {
-      activity = await ActivityModel.findOne({ type: id });
-    }
+    // Accept either a UUID or the activity "type" slug
+    const activity = await prisma.activity.findFirst({
+      where: isUuid(id) ? { id } : { type: id },
+      include: { units: { orderBy: { name: 'asc' } } },
+    });
 
     if (!activity) {
       throw new AppError('Activity not found', 404);
     }
-
-    const units = await ActivityUnitModel.find({ activityId: activity._id });
-
-    res.json({
-      id: activity._id.toString(),
-      _id: activity._id.toString(),
-      type: activity.type,
-      name: activity.name,
-      description: activity.description,
-      pricingType: activity.pricingType,
-      baseRate: activity.baseRate,
-      duration: activity.duration,
-      minimumDuration: activity.minimumDuration,
-      peakMultiplier: activity.peakMultiplier,
-      bufferTime: activity.bufferTime,
-      enabled: activity.enabled,
-      units: units.map(unit => ({
-        id: unit._id.toString(),
-        name: unit.name,
-        status: unit.status,
-        activityId: activity._id.toString(),
-      })),
-    });
+    res.json(serializeActivity(activity));
   } catch (error) {
     next(error);
   }
 };
 
-export const createActivity = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const createActivity = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const activity = await ActivityModel.create(req.body);
-    res.status(201).json({
-      id: activity._id.toString(),
-      ...activity.toObject(),
-    });
+    const activity = await prisma.activity.create({ data: pickActivityData(req.body) as any });
+    res.status(201).json(activity);
   } catch (error) {
     next(error);
   }
 };
 
-export const updateActivity = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const updateActivity = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-    const activity = await ActivityModel.findByIdAndUpdate(
-      id,
-      { $set: req.body },
-      { new: true, runValidators: true }
-    );
+    const exists = await prisma.activity.findUnique({ where: { id } });
+    if (!exists) {
+      throw new AppError('Activity not found', 404);
+    }
+    const activity = await prisma.activity.update({ where: { id }, data: pickActivityData(req.body) });
+    res.json(activity);
+  } catch (error) {
+    next(error);
+  }
+};
 
+export const deleteActivity = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    const activity = await prisma.activity.findUnique({ where: { id } });
     if (!activity) {
       throw new AppError('Activity not found', 404);
     }
 
-    res.json({
-      id: activity._id.toString(),
-      ...activity.toObject(),
+    const activeSessions = await prisma.session.count({
+      where: { activityId: id, status: { in: ACTIVE_SESSION_STATUSES } },
     });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const deleteActivity = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-    console.log("deleting activity:", id);
-
-    // Check if any unit of this activity has active sessions
-    const units = await ActivityUnitModel.find({ activityId: id });
-    const unitIds = units.map(u => u._id);
-
-    const activeSessions = await SessionModel.countDocuments({
-      unitId: { $in: unitIds },
-      status: { $in: ['active', 'paused', 'scheduled'] },
-    });
-
     if (activeSessions > 0) {
-      throw new AppError(
-        'Cannot delete service: One or more units have active or scheduled sessions',
-        400
-      );
+      throw new AppError('Cannot delete service: One or more units have active or scheduled sessions', 400);
     }
 
-    // Delete all units associated with this activity
-    await ActivityUnitModel.deleteMany({ activityId: id });
-
-    const activity = await ActivityModel.findByIdAndDelete(id);
-
-    if (!activity) {
-      throw new AppError('Activity not found', 404);
-    }
+    // Historical sessions/reservations/queue rows reference the activity, so remove them with it
+    // (Mongo allowed dangling references; Postgres enforces them).
+    await prisma.$transaction([
+      prisma.foodOrder.updateMany({ where: { session: { activityId: id } }, data: { sessionId: null } }),
+      prisma.waitingQueue.deleteMany({ where: { activityId: id } }),
+      prisma.session.deleteMany({ where: { activityId: id } }),
+      prisma.reservation.deleteMany({ where: { activityId: id } }),
+      prisma.activityUnit.deleteMany({ where: { activityId: id } }),
+      prisma.activity.delete({ where: { id } }),
+    ]);
 
     res.json({ message: 'Activity deleted successfully' });
   } catch (error) {
@@ -174,11 +151,7 @@ export const deleteActivity = async (
   }
 };
 
-export const createUnit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const createUnit = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { activityId } = req.params;
     const { name } = req.body;
@@ -187,126 +160,86 @@ export const createUnit = async (
       throw new AppError('Unit name is required', 400);
     }
 
-    const unit = await ActivityUnitModel.create({
-      activityId,
-      name,
-    });
-
-    res.status(201).json({
-      id: unit._id.toString(),
-      activityId: unit.activityId.toString(),
-      name: unit.name,
-      status: unit.status,
-    });
+    const unit = await prisma.activityUnit.create({ data: { activityId, name: String(name).trim() } });
+    res.status(201).json({ id: unit.id, activityId: unit.activityId, name: unit.name, status: unit.status });
   } catch (error) {
     next(error);
   }
 };
 
-export const updateUnitStatus = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const updateUnitStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { unitId } = req.params;
     const { status } = req.body;
 
-    if (!['available', 'occupied', 'maintenance'].includes(status)) {
+    if (!UNIT_STATUSES.includes(status)) {
       throw new AppError('Invalid status', 400);
     }
-
-    const unit = await ActivityUnitModel.findByIdAndUpdate(
-      unitId,
-      { $set: { status } },
-      { new: true }
-    ).populate('activityId', 'name type');
-
-    if (!unit) {
+    const exists = await prisma.activityUnit.findUnique({ where: { id: unitId } });
+    if (!exists) {
       throw new AppError('Unit not found', 404);
     }
 
-    res.json({
-      id: unit._id.toString(),
-      activityId: unit.activityId.toString(),
-      name: unit.name,
-      status: unit.status,
-      location: unit.location,
-      notes: unit.notes,
-    });
+    const unit = await prisma.activityUnit.update({ where: { id: unitId }, data: { status } });
+    res.json(serializeUnit(unit));
   } catch (error) {
     next(error);
   }
 };
 
-export const updateUnit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const updateUnit = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { unitId } = req.params;
     const { name, status, location, notes } = req.body;
 
-    const updateData: any = {};
-    if (name !== undefined) updateData.name = name;
+    const data: any = {};
+    if (name !== undefined) data.name = name;
     if (status !== undefined) {
-      if (!['available', 'occupied', 'maintenance'].includes(status)) {
+      if (!UNIT_STATUSES.includes(status)) {
         throw new AppError('Invalid status', 400);
       }
-      updateData.status = status;
+      data.status = status;
     }
-    if (location !== undefined) updateData.location = location;
-    if (notes !== undefined) updateData.notes = notes;
+    if (location !== undefined) data.location = location;
+    if (notes !== undefined) data.notes = notes;
 
-    const unit = await ActivityUnitModel.findByIdAndUpdate(
-      unitId,
-      { $set: updateData },
-      { new: true, runValidators: true }
-    ).populate('activityId', 'name type');
-
-    if (!unit) {
+    const exists = await prisma.activityUnit.findUnique({ where: { id: unitId } });
+    if (!exists) {
       throw new AppError('Unit not found', 404);
     }
 
-    res.json({
-      id: unit._id.toString(),
-      activityId: unit.activityId.toString(),
-      name: unit.name,
-      status: unit.status,
-      location: unit.location,
-      notes: unit.notes,
-    });
+    const unit = await prisma.activityUnit.update({ where: { id: unitId }, data });
+    res.json(serializeUnit(unit));
   } catch (error) {
     next(error);
   }
 };
 
-export const deleteUnit = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const deleteUnit = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { unitId } = req.params;
 
-    const activeSessions = await SessionModel.countDocuments({
-      unitId,
-      status: { $in: ['active', 'paused', 'scheduled'] },
-    });
-
-    if (activeSessions > 0) {
-      throw new AppError(
-        'Cannot delete unit: It has active or scheduled sessions',
-        400
-      );
-    }
-
-    const unit = await ActivityUnitModel.findByIdAndDelete(unitId);
+    const unit = await prisma.activityUnit.findUnique({ where: { id: unitId } });
     if (!unit) {
       throw new AppError('Unit not found', 404);
     }
 
+    const activeSessions = await prisma.session.count({
+      where: { unitId, status: { in: ACTIVE_SESSION_STATUSES } },
+    });
+    if (activeSessions > 0) {
+      throw new AppError('Cannot delete unit: It has active or scheduled sessions', 400);
+    }
+
+    const sessionCount = await prisma.session.count({ where: { unitId } });
+    if (sessionCount > 0) {
+      // Past sessions keep a required reference to the unit; keep history and retire the unit instead.
+      await prisma.activityUnit.update({ where: { id: unitId }, data: { status: 'maintenance', notes: 'Retired' } });
+      res.json({ message: 'Unit has session history, so it was retired (set to maintenance) instead of deleted' });
+      return;
+    }
+
+    await prisma.activityUnit.delete({ where: { id: unitId } });
     res.json({ message: 'Unit deleted successfully' });
   } catch (error) {
     next(error);

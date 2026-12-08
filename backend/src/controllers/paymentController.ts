@@ -1,14 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
-import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import type { Server as SocketIOServer } from 'socket.io';
-import { SessionModel } from '../models/Session.js';
-import { FoodOrderModel } from '../models/Order.js';
-import { ReservationModel } from '../models/Reservation.js';
-import { WaitingQueueModel } from '../models/WaitingQueue.js';
-import { ActivityUnitModel, ActivityModel } from '../models/Activity.js';
-import { PaymentEventModel } from '../models/PaymentEvent.js';
+import { prisma } from '../config/database.js';
+import { isUuid } from '../types/domain.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { broadcastSessionEvent, broadcastAvailabilityChange } from '../websocket/server.js';
@@ -36,19 +31,22 @@ const logPaymentEvent = async (payload: any) => {
     const notes = payment?.notes || order?.notes || {};
     const paymentId = payment?.id;
     const orderId = payment?.order_id || order?.id;
+    const rawAmount = payment?.amount ?? order?.amount;
 
-    await PaymentEventModel.create({
-      provider: 'razorpay',
-      event,
-      entityType: notes?.type,
-      entityId: notes?.entityId,
-      orderId,
-      paymentId,
-      status: payment?.status,
-      amount: payment?.amount || order?.amount,
-      currency: payment?.currency || order?.currency,
-      notes,
-      rawPayload: payload,
+    await prisma.paymentEvent.create({
+      data: {
+        provider: 'razorpay',
+        event,
+        entityType: notes?.type,
+        entityId: notes?.entityId,
+        orderId,
+        paymentId,
+        status: payment?.status,
+        amount: rawAmount != null ? Number(rawAmount) : null,
+        currency: payment?.currency || order?.currency,
+        notes,
+        rawPayload: payload,
+      },
     });
   } catch (error) {
     console.error('Failed to log payment event:', error);
@@ -58,7 +56,9 @@ const logPaymentEvent = async (payload: any) => {
 const isKnownEntityType = (value: any): value is 'reservation' | 'session' | 'order' =>
   value === 'reservation' || value === 'session' || value === 'order';
 
-const markPaymentFailed = async (
+/** Apply a webhook payment result to the reservation/session/order it belongs to. */
+const applyPaymentResult = async (
+  result: 'failed' | 'captured',
   entityType: string,
   entityId: string,
   paymentId?: string
@@ -67,89 +67,34 @@ const markPaymentFailed = async (
     console.error('Unexpected payment entity type:', entityType);
     return;
   }
-  if (!mongoose.Types.ObjectId.isValid(entityId)) {
+  if (!isUuid(entityId)) {
     return;
   }
 
   if (entityType === 'reservation') {
-    const reservation = await ReservationModel.findById(entityId);
-    if (reservation && reservation.status === 'pending_payment') {
-      reservation.status = 'payment_failed';
-      reservation.paymentId = paymentId;
-      await reservation.save();
-    }
-    return;
-  }
-
-  const updateId = new mongoose.Types.ObjectId(entityId);
-  if (entityType === 'session') {
-    const session = await SessionModel.findById(updateId).select('paymentStatus');
-    if (!session || session.paymentStatus !== 'pending') {
-      return;
-    }
-    await SessionModel.findByIdAndUpdate(updateId, {
-      paymentStatus: 'failed',
-      paymentId,
+    await prisma.reservation.updateMany({
+      where: { id: entityId, status: 'pending_payment' },
+      data:
+        result === 'captured'
+          ? { status: 'payment_confirmed', paymentId, confirmedAt: new Date() }
+          : { status: 'payment_failed', paymentId },
     });
     return;
   }
 
-  const order = await FoodOrderModel.findById(updateId).select('paymentStatus');
-  if (!order || order.paymentStatus !== 'pending') {
-    return;
-  }
-  await FoodOrderModel.findByIdAndUpdate(updateId, {
-    paymentStatus: 'failed',
-    paymentId,
-  });
-};
-
-const markPaymentCaptured = async (
-  entityType: string,
-  entityId: string,
-  paymentId?: string
-) => {
-  if (!isKnownEntityType(entityType)) {
-    console.error('Unexpected payment entity type:', entityType);
-    return;
-  }
-  if (!mongoose.Types.ObjectId.isValid(entityId)) {
-    return;
-  }
-
-  if (entityType === 'reservation') {
-    const reservation = await ReservationModel.findById(entityId);
-    if (reservation && reservation.status === 'pending_payment') {
-      reservation.status = 'payment_confirmed';
-      reservation.paymentId = paymentId;
-      reservation.confirmedAt = new Date();
-      await reservation.save();
-    }
-    return;
-  }
-
-  const updateId = new mongoose.Types.ObjectId(entityId);
+  const data = { paymentStatus: result === 'captured' ? 'paid' : 'failed', paymentId };
   if (entityType === 'session') {
-    const session = await SessionModel.findById(updateId).select('paymentStatus');
-    if (!session || session.paymentStatus !== 'pending') {
-      return;
-    }
-    await SessionModel.findByIdAndUpdate(updateId, {
-      paymentStatus: 'paid',
-      paymentId,
-    });
-    return;
+    await prisma.session.updateMany({ where: { id: entityId, paymentStatus: 'pending' }, data });
+  } else {
+    await prisma.foodOrder.updateMany({ where: { id: entityId, paymentStatus: 'pending' }, data });
   }
-
-  const order = await FoodOrderModel.findById(updateId).select('paymentStatus');
-  if (!order || order.paymentStatus !== 'pending') {
-    return;
-  }
-  await FoodOrderModel.findByIdAndUpdate(updateId, {
-    paymentStatus: 'paid',
-    paymentId,
-  });
 };
+
+const markPaymentFailed = (entityType: string, entityId: string, paymentId?: string) =>
+  applyPaymentResult('failed', entityType, entityId, paymentId);
+
+const markPaymentCaptured = (entityType: string, entityId: string, paymentId?: string) =>
+  applyPaymentResult('captured', entityType, entityId, paymentId);
 
 export const createPaymentOrder = async (
   req: Request,
@@ -169,10 +114,12 @@ export const createPaymentOrder = async (
       throw new AppError('Invalid payment type', 400);
     }
 
+    if (!isUuid(entityId)) {
+      throw new AppError('Invalid entity id', 400);
+    }
+
     if (type === 'reservation') {
-      const reservation = mongoose.Types.ObjectId.isValid(entityId)
-        ? await ReservationModel.findById(entityId)
-        : await ReservationModel.findOne({ _id: new mongoose.Types.ObjectId(entityId) });
+      const reservation = await prisma.reservation.findUnique({ where: { id: entityId } });
       if (!reservation) {
         throw new AppError('Reservation not found', 404);
       }
@@ -180,16 +127,12 @@ export const createPaymentOrder = async (
         throw new AppError('Reservation is not in pending payment status', 400);
       }
     } else if (type === 'session') {
-      const session = mongoose.Types.ObjectId.isValid(entityId)
-        ? await SessionModel.findById(entityId)
-        : await SessionModel.findOne({ _id: new mongoose.Types.ObjectId(entityId) });
+      const session = await prisma.session.findUnique({ where: { id: entityId } });
       if (!session) {
         throw new AppError('Session not found', 404);
       }
     } else if (type === 'order') {
-      const order = mongoose.Types.ObjectId.isValid(entityId)
-        ? await FoodOrderModel.findById(entityId)
-        : await FoodOrderModel.findOne({ _id: new mongoose.Types.ObjectId(entityId) });
+      const order = await prisma.foodOrder.findUnique({ where: { id: entityId } });
       if (!order) {
         throw new AppError('Order not found', 404);
       }
@@ -213,13 +156,9 @@ export const createPaymentOrder = async (
     const order = await razorpay.orders.create(options);
 
     if (type === 'session') {
-      await SessionModel.findByIdAndUpdate(entityId, {
-        razorpayOrderId: order.id,
-      });
+      await prisma.session.update({ where: { id: entityId }, data: { razorpayOrderId: order.id } });
     } else if (type === 'order') {
-      await FoodOrderModel.findByIdAndUpdate(entityId, {
-        razorpayOrderId: order.id,
-      });
+      await prisma.foodOrder.update({ where: { id: entityId }, data: { razorpayOrderId: order.id } });
     }
 
     res.json({
@@ -265,7 +204,13 @@ export const verifyPayment = async (
     }
 
     if (type === 'reservation') {
-      const reservation = await ReservationModel.findById(entityId).populate('activityId');
+      if (!isUuid(entityId)) {
+        throw new AppError('Invalid reservation id', 400);
+      }
+      const reservation = await prisma.reservation.findUnique({
+        where: { id: entityId },
+        include: { activity: true },
+      });
       if (!reservation) {
         throw new AppError('Reservation not found', 404);
       }
@@ -274,31 +219,30 @@ export const verifyPayment = async (
         throw new AppError('Reservation is not in pending payment status', 400);
       }
 
-      const unit = await ActivityUnitModel.findById(reservation.unitId);
+      const unit = reservation.unitId
+        ? await prisma.activityUnit.findUnique({ where: { id: reservation.unitId } })
+        : null;
       const isUnitAvailable = unit && unit.status === 'available';
 
-      if (isUnitAvailable) {
-        reservation.status = 'payment_confirmed';
-        reservation.paymentId = razorpay_payment_id;
-        reservation.confirmedAt = new Date();
-        await reservation.save();
+      if (unit && isUnitAvailable) {
+        await prisma.reservation.update({
+          where: { id: reservation.id },
+          data: { status: 'payment_confirmed', paymentId: razorpay_payment_id, confirmedAt: new Date() },
+        });
 
-        await redisUtils.delete(`reservation:${reservation._id}`);
+        await redisUtils.delete(`reservation:${reservation.id}`);
 
-        const activityIdForLookup = (reservation.activityId as any)?._id || reservation.activityId;
-        const activity = await ActivityModel.findById(activityIdForLookup);
-        if (!activity) {
-          throw new AppError('Activity not found', 404);
-        }
+        const activity = reservation.activity;
 
         const actualStartTime = new Date();
         const endTime = new Date(actualStartTime.getTime() + reservation.durationMinutes * 60 * 1000);
 
-        const session = await SessionModel.create({
-          reservationId: reservation._id,
-          activityId: activity._id,
+        const session = await prisma.session.create({
+          data: {
+          reservationId: reservation.id,
+          activityId: activity.id,
           activityType: activity.type,
-          unitId: reservation.unitId,
+          unitId: unit.id,
           startTime: actualStartTime,
           endTime: endTime,
           durationMinutes: reservation.durationMinutes,
@@ -309,49 +253,41 @@ export const verifyPayment = async (
           actualStartTime: actualStartTime,
           customerName: reservation.customerName,
           customerPhone: reservation.customerPhone,
-          qrContext: reservation.qrContext,
+          qrContext: reservation.qrContext ?? {},
           paymentStatus: 'paid',
+          },
         });
 
-        await ActivityUnitModel.findByIdAndUpdate(reservation.unitId, {
-          status: 'occupied',
-        });
+        await prisma.activityUnit.update({ where: { id: unit.id }, data: { status: 'occupied' } });
 
         // Initialize Redis state immediately for sync
-        await redisUtils.setSessionState(session._id.toString(), {
+        await redisUtils.setSessionState(session.id, {
           status: 'active',
           started_at: actualStartTime.getTime().toString(),
           elapsed_seconds: '0',
         });
 
-        const queueEntry = await WaitingQueueModel.findOne({
-          reservationId: reservation._id,
-          status: 'waiting',
+        await prisma.waitingQueue.updateMany({
+          where: { reservationId: reservation.id, status: 'waiting' },
+          data: { status: 'assigned', assignedAt: actualStartTime, sessionId: session.id },
         });
-
-        if (queueEntry) {
-          queueEntry.status = 'assigned';
-          queueEntry.assignedAt = actualStartTime;
-          queueEntry.sessionId = session._id;
-          await queueEntry.save();
-        }
 
         const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
         const io = getIO() as any;
         if (io) {
           notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
-            session_id: session._id.toString(),
-            reservation_id: reservation._id.toString(),
-            activity_id: activity._id.toString(),
+            session_id: session.id,
+            reservation_id: reservation.id,
+            activity_id: activity.id,
             start_time: session.startTime.toISOString(),
           });
 
           // Instantly update admin panel
           io.of('/admin').emit('queue_updated', {
             action: 'assigned',
-            entryId: reservation._id.toString(),
+            entryId: reservation.id,
             type: 'reservation',
-            sessionId: session._id.toString()
+            sessionId: session.id
           });
 
           io.of('/admin').emit('payment_completed', {
@@ -363,23 +299,23 @@ export const verifyPayment = async (
         }
 
         broadcastSessionEvent('booking_confirmed', {
-          reservation_id: reservation._id.toString(),
-          session_id: session._id.toString(),
+          reservation_id: reservation.id,
+          session_id: session.id,
         });
-        broadcastAvailabilityChange(reservation.activityId.toString(), 'occupied');
+        broadcastAvailabilityChange(reservation.activityId, 'occupied');
 
         res.json({
           success: true,
           message: 'Payment verified. Session started.',
-          sessionId: session._id.toString(),
-          reservationId: reservation._id.toString(),
+          sessionId: session.id,
+          reservationId: reservation.id,
           queued: false,
         });
         return;
       } else {
         await addToWaitingQueue(
           entityId,
-          reservation.activityId.toString(),
+          reservation.activityId,
           reservation.customerName,
           reservation.customerPhone,
           reservation.durationMinutes,
@@ -389,12 +325,12 @@ export const verifyPayment = async (
           reservation.qrContext
         );
 
-        reservation.status = 'payment_confirmed';
-        reservation.paymentId = razorpay_payment_id;
-        reservation.confirmedAt = new Date();
-        await reservation.save();
+        await prisma.reservation.update({
+          where: { id: reservation.id },
+          data: { status: 'payment_confirmed', paymentId: razorpay_payment_id, confirmedAt: new Date() },
+        });
 
-        await redisUtils.delete(`reservation:${reservation._id}`);
+        await redisUtils.delete(`reservation:${reservation.id}`);
 
         const { getIO } = await import('../websocket/server.js');
         const io = getIO() as SocketIOServer | null;
@@ -416,34 +352,26 @@ export const verifyPayment = async (
         return;
       }
     } else if (type === 'session') {
-      const updateId = mongoose.Types.ObjectId.isValid(entityId)
-        ? entityId
-        : new mongoose.Types.ObjectId(entityId);
-
-      const session = await SessionModel.findById(updateId);
+      const session = isUuid(entityId) ? await prisma.session.findUnique({ where: { id: entityId } }) : null;
       if (!session) {
         throw new AppError('Session not found', 404);
       }
 
-      await SessionModel.findByIdAndUpdate(updateId, {
-        paymentStatus: 'paid',
-        paymentId: razorpay_payment_id,
+      await prisma.session.update({
+        where: { id: session.id },
+        data: { paymentStatus: 'paid', paymentId: razorpay_payment_id },
       });
 
       res.json({ success: true, message: 'Session payment verified' });
     } else if (type === 'order') {
-      const updateId = mongoose.Types.ObjectId.isValid(entityId)
-        ? entityId
-        : new mongoose.Types.ObjectId(entityId);
-
-      const order = await FoodOrderModel.findById(updateId);
+      const order = isUuid(entityId) ? await prisma.foodOrder.findUnique({ where: { id: entityId } }) : null;
       if (!order) {
         throw new AppError('Order not found', 404);
       }
 
-      await FoodOrderModel.findByIdAndUpdate(updateId, {
-        paymentStatus: 'paid',
-        paymentId: razorpay_payment_id,
+      await prisma.foodOrder.update({
+        where: { id: order.id },
+        data: { paymentStatus: 'paid', paymentId: razorpay_payment_id },
       });
 
       res.json({ success: true, message: 'Order payment verified' });
@@ -468,7 +396,9 @@ export const markOfflinePayment = async (
     }
 
     if (type === 'reservation') {
-      const reservation = await ReservationModel.findById(entityId);
+      const reservation = isUuid(entityId)
+        ? await prisma.reservation.findUnique({ where: { id: entityId } })
+        : null;
       if (!reservation) {
         throw new AppError('Reservation not found', 404);
       }
@@ -477,23 +407,24 @@ export const markOfflinePayment = async (
         throw new AppError('Reservation is not in pending payment status', 400);
       }
 
-      reservation.status = 'pending_approval';
-      reservation.paymentId = 'offline';
-      await reservation.save();
+      await prisma.reservation.update({
+        where: { id: reservation.id },
+        data: { status: 'pending_approval', paymentId: 'offline' },
+      });
 
-      await redisUtils.delete(`reservation:${reservation._id}`);
+      await redisUtils.delete(`reservation:${reservation.id}`);
 
       const { getIO } = await import('../websocket/server.js');
       const io = getIO() as SocketIOServer | null;
       if (io) {
         (io as any).of('/admin').emit('pending_approval', {
           type: 'reservation',
-          reservationId: reservation._id.toString(),
+          reservationId: reservation.id,
           customerName: reservation.customerName,
           customerPhone: reservation.customerPhone,
           amount: reservation.amount,
           durationMinutes: reservation.durationMinutes,
-          activityId: reservation.activityId.toString(),
+          activityId: reservation.activityId,
           message: 'Cash payment requires admin approval',
           timestamp: new Date().toISOString(),
         });
@@ -503,43 +434,27 @@ export const markOfflinePayment = async (
         success: true,
         message: 'Payment recorded. Waiting for admin approval to assign system.',
         requiresApproval: true,
-        reservationId: reservation._id.toString(),
+        reservationId: reservation.id,
       });
       return;
     } else if (type === 'session') {
-      const session = mongoose.Types.ObjectId.isValid(entityId)
-        ? await SessionModel.findById(entityId)
-        : await SessionModel.findOne({ _id: new mongoose.Types.ObjectId(entityId) });
+      const session = isUuid(entityId) ? await prisma.session.findUnique({ where: { id: entityId } }) : null;
 
       if (!session) {
         throw new AppError('Session not found', 404);
       }
 
-      const updateId = mongoose.Types.ObjectId.isValid(entityId)
-        ? entityId
-        : new mongoose.Types.ObjectId(entityId);
-
-      await SessionModel.findByIdAndUpdate(updateId, {
-        paymentStatus: 'offline',
-      });
+      await prisma.session.update({ where: { id: session.id }, data: { paymentStatus: 'offline' } });
 
       res.json({ success: true, message: 'Session marked as paid offline' });
     } else if (type === 'order') {
-      const order = mongoose.Types.ObjectId.isValid(entityId)
-        ? await FoodOrderModel.findById(entityId)
-        : await FoodOrderModel.findOne({ _id: new mongoose.Types.ObjectId(entityId) });
+      const order = isUuid(entityId) ? await prisma.foodOrder.findUnique({ where: { id: entityId } }) : null;
 
       if (!order) {
         throw new AppError('Order not found', 404);
       }
 
-      const updateId = mongoose.Types.ObjectId.isValid(entityId)
-        ? entityId
-        : new mongoose.Types.ObjectId(entityId);
-
-      await FoodOrderModel.findByIdAndUpdate(updateId, {
-        paymentStatus: 'offline',
-      });
+      await prisma.foodOrder.update({ where: { id: order.id }, data: { paymentStatus: 'offline' } });
 
       res.json({ success: true, message: 'Order marked as paid offline' });
     } else {

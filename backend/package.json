@@ -1,18 +1,26 @@
 {
   "name": "@a3-house/backend",
   "version": "1.0.0",
-  "description": "Backend API for a3houseoffriends queue and booking system",
+  "description": "Backend API for a3houseoffriends queue and booking system (PostgreSQL + Prisma)",
   "main": "dist/server.js",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js"
+    "build": "prisma generate && tsc",
+    "start": "node dist/server.js",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:push": "prisma db push",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "postinstall": "prisma generate"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@prisma/client": "^5.22.0",
     "@socket.io/redis-adapter": "^8.2.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.17",
@@ -32,16 +40,17 @@
     "express-rate-limit": "^7.1.5",
     "ioredis": "^5.3.2",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.0.3",
     "multer": "^2.0.2",
     "node-cron": "^3.0.3",
+    "prisma": "^5.22.0",
     "razorpay": "^2.9.2",
     "socket.io": "^4.7.2",
+    "tsx": "^4.7.0",
     "typescript": "^5.3.3",
     "uuid": "^9.0.1",
     "zod": "^3.22.4"
   },
-  "devDependencies": {
-    "tsx": "^4.7.0"
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   }
 }

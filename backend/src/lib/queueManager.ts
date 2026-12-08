@@ -1,23 +1,13 @@
-import { WaitingQueueModel } from '../models/WaitingQueue.js';
-import { ReservationModel } from '../models/Reservation.js';
-import { SessionModel } from '../models/Session.js';
-import { ActivityUnitModel, ActivityModel } from '../models/Activity.js';
-import { broadcastSessionEvent, broadcastAvailabilityChange } from '../websocket/server.js';
+import { prisma } from '../config/database.js';
 
 /**
  * Find an available unit for an activity
  */
-export const findAvailableUnit = async (activityId: string): Promise<any | null> => {
-  const units = await ActivityUnitModel.find({
-    activityId,
-    status: 'available',
+export const findAvailableUnit = async (activityId: string) => {
+  return prisma.activityUnit.findFirst({
+    where: { activityId, status: 'available' },
+    orderBy: { name: 'asc' },
   });
-
-  if (units.length === 0) {
-    return null;
-  }
-
-  return units[0];
 };
 
 /**
@@ -33,35 +23,34 @@ export const addToWaitingQueue = async (
   paymentId: string,
   paymentStatus: 'paid' | 'offline',
   qrContext?: any
-): Promise<any> => {
-  const lastQueueEntry = await WaitingQueueModel.findOne({
-    activityId,
-    status: 'waiting',
-  }).sort({ position: -1 });
+) => {
+  const lastQueueEntry = await prisma.waitingQueue.findFirst({
+    where: { activityId, status: 'waiting' },
+    orderBy: { position: 'desc' },
+  });
 
   const nextPosition = lastQueueEntry ? lastQueueEntry.position + 1 : 1;
 
-  const queueEntry = await WaitingQueueModel.create({
-    reservationId,
-    activityId,
-    customerName,
-    customerPhone,
-    durationMinutes,
-    amount,
-    paymentId,
-    paymentStatus,
-    position: nextPosition,
-    status: 'waiting',
-    qrContext: qrContext || {},
+  const queueEntry = await prisma.waitingQueue.create({
+    data: {
+      reservationId,
+      activityId,
+      customerName,
+      customerPhone,
+      durationMinutes,
+      amount,
+      paymentId,
+      paymentStatus,
+      position: nextPosition,
+      status: 'waiting',
+      qrContext: qrContext || {},
+    },
   });
 
   const { getIO } = await import('../websocket/server.js');
   const io = getIO();
   if (io) {
-    io.of('/admin').emit('queue_updated', {
-      action: 'added',
-      queueEntry: queueEntry.toObject(),
-    });
+    io.of('/admin').emit('queue_updated', { action: 'added', queueEntry });
 
     io.to(`customer:${customerPhone}`).emit('queue_status', {
       reservationId,
@@ -75,33 +64,27 @@ export const addToWaitingQueue = async (
 };
 
 /**
- * Process waiting queue - assign next customer when a unit becomes available
+ * Process waiting queue - notify next customer when a unit becomes available
  */
 export const processWaitingQueue = async (activityId: string): Promise<void> => {
-  const nextInQueue = await WaitingQueueModel.findOne({
-    activityId,
-    status: 'waiting',
-  }).sort({ position: 1 });
+  const nextInQueue = await prisma.waitingQueue.findFirst({
+    where: { activityId, status: 'waiting' },
+    orderBy: { position: 'asc' },
+    include: { activity: { select: { name: true } } },
+  });
 
-  if (!nextInQueue) {
-    return;
-  }
+  if (!nextInQueue) return;
 
-  const availableUnit = await findAvailableUnit(activityId.toString());
-
-  if (!availableUnit) {
-    return;
-  }
+  const availableUnit = await findAvailableUnit(activityId);
+  if (!availableUnit) return;
 
   const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
-  const io = getIO();
-
-  if (io) {
+  if (getIO()) {
     notifyCustomerByPhone(nextInQueue.customerPhone, 'queue_resource_available', {
-      reservationId: nextInQueue.reservationId.toString(),
-      activityId: activityId.toString(),
-      activityName: (await ActivityModel.findById(activityId))?.name || 'Activity',
-      unitId: availableUnit._id.toString(),
+      reservationId: nextInQueue.reservationId,
+      activityId,
+      activityName: nextInQueue.activity?.name || 'Activity',
+      unitId: availableUnit.id,
       unitName: availableUnit.name,
       amount: nextInQueue.amount,
       duration: nextInQueue.durationMinutes,
@@ -109,50 +92,45 @@ export const processWaitingQueue = async (activityId: string): Promise<void> => 
       timestamp: new Date().toISOString(),
     });
   }
-
-  return;
 };
 
 export const reorderQueuePositions = async (activityId: string): Promise<void> => {
-  const waitingEntries = await WaitingQueueModel.find({
-    activityId,
-    status: 'waiting',
-  }).sort({ position: 1 });
+  const waitingEntries = await prisma.waitingQueue.findMany({
+    where: { activityId, status: 'waiting' },
+    orderBy: { position: 'asc' },
+  });
 
-  for (let i = 0; i < waitingEntries.length; i++) {
-    waitingEntries[i].position = i + 1;
-    await waitingEntries[i].save();
+  await prisma.$transaction(
+    waitingEntries.map((entry, i) =>
+      prisma.waitingQueue.update({ where: { id: entry.id }, data: { position: i + 1 } })
+    )
+  );
 
-    const { getIO } = await import('../websocket/server.js');
-    const io = getIO();
-    if (io) {
-      io.to(`customer:${waitingEntries[i].customerPhone}`).emit('queue_status', {
-        reservationId: waitingEntries[i].reservationId.toString(),
-        position: i + 1,
-        status: 'waiting',
-        message: `You are now #${i + 1} in the waiting queue`,
-      });
-    }
-  }
+  const { getIO } = await import('../websocket/server.js');
+  const io = getIO();
+  if (!io) return;
+  waitingEntries.forEach((entry, i) => {
+    io.to(`customer:${entry.customerPhone}`).emit('queue_status', {
+      reservationId: entry.reservationId,
+      position: i + 1,
+      status: 'waiting',
+      message: `You are now #${i + 1} in the waiting queue`,
+    });
+  });
 };
 
 /**
  * Get queue status for a customer
  */
-export const getQueueStatus = async (reservationId: string): Promise<any | null> => {
-  const queueEntry = await WaitingQueueModel.findOne({
-    reservationId,
-    status: 'waiting',
-  }).populate('activityId', 'name type');
+export const getQueueStatus = async (reservationId: string) => {
+  const queueEntry = await prisma.waitingQueue.findFirst({
+    where: { reservationId, status: 'waiting' },
+  });
 
-  if (!queueEntry) {
-    return null;
-  }
+  if (!queueEntry) return null;
 
-  const aheadCount = await WaitingQueueModel.countDocuments({
-    activityId: queueEntry.activityId,
-    status: 'waiting',
-    position: { $lt: queueEntry.position },
+  const aheadCount = await prisma.waitingQueue.count({
+    where: { activityId: queueEntry.activityId, status: 'waiting', position: { lt: queueEntry.position } },
   });
 
   return {

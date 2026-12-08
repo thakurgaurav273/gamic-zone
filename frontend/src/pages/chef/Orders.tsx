@@ -118,8 +118,8 @@ export default function ChefOrders() {
         <Button
           key="preparing"
           size="sm"
-          onClick={() => updateOrderStatus(order._id || order.id, 'preparing')}
-          disabled={updating.has(order._id || order.id)}
+          onClick={() => updateOrderStatus(order.id, 'preparing')}
+          disabled={updating.has(order.id)}
         >
           <ChefHat className="h-4 w-4 mr-2" />
           Start Preparing
@@ -132,8 +132,8 @@ export default function ChefOrders() {
           key="ready"
           size="sm"
           variant="secondary"
-          onClick={() => updateOrderStatus(order._id || order.id, 'ready')}
-          disabled={updating.has(order._id || order.id)}
+          onClick={() => updateOrderStatus(order.id, 'ready')}
+          disabled={updating.has(order.id)}
         >
           <CheckCircle className="h-4 w-4 mr-2" />
           Mark Ready
@@ -145,8 +145,8 @@ export default function ChefOrders() {
         <Button
           key="served"
           size="sm"
-          onClick={() => updateOrderStatus(order._id || order.id, 'served')}
-          disabled={updating.has(order._id || order.id)}
+          onClick={() => updateOrderStatus(order.id, 'served')}
+          disabled={updating.has(order.id)}
         >
           <CheckCircle className="h-4 w-4 mr-2" />
           Mark Served
@@ -214,7 +214,7 @@ export default function ChefOrders() {
               <h2 className="text-lg font-semibold">Active Orders</h2>
               {pendingOrders.map((order) => (
                 <motion.div
-                  key={order._id || order.id}
+                  key={order.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.2 }}
@@ -225,7 +225,7 @@ export default function ChefOrders() {
                         <div className="flex items-center gap-3">
                           <UtensilsCrossed className="h-5 w-5 text-orange-500" />
                           <div>
-                            <CardTitle className="text-lg">Order #{order._id?.toString().slice(-6) || order.id}</CardTitle>
+                            <CardTitle className="text-lg">Order #{order.id?.slice(-6)}</CardTitle>
                             <p className="text-sm text-muted-foreground mt-1">
                               {order.customerName} • {order.customerPhone}
                             </p>
@@ -276,11 +276,11 @@ export default function ChefOrders() {
             <div className="space-y-4 mt-8">
               <h2 className="text-lg font-semibold">Recent Completed</h2>
               {completedOrders.slice(0, 5).map((order) => (
-                <Card key={order._id || order.id} className="opacity-75">
+                <Card key={order.id} className="opacity-75">
                   <CardHeader>
                     <div className="flex items-center justify-between">
                       <div>
-                        <CardTitle className="text-base">Order #{order._id?.toString().slice(-6) || order.id}</CardTitle>
+                        <CardTitle className="text-base">Order #{order.id?.slice(-6)}</CardTitle>
                         <p className="text-sm text-muted-foreground mt-1">{order.customerName}</p>
                       </div>
                       <div className="flex items-center gap-2">

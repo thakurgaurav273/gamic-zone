@@ -145,7 +145,7 @@ export default function MenuManagement() {
             };
 
             if (editingItem) {
-                await ordersAPI.updateMenuItem(editingItem._id || editingItem.id, payload);
+                await ordersAPI.updateMenuItem(editingItem.id, payload);
                 toast({ title: "Success", description: "Menu item updated successfully" });
             } else {
                 await ordersAPI.createMenuItem(payload);
@@ -170,7 +170,7 @@ export default function MenuManagement() {
             description: `Are you sure you want to delete "${item.name}"? This action cannot be undone.`,
             onConfirm: async () => {
                 try {
-                    await ordersAPI.deleteMenuItem(item._id || item.id);
+                    await ordersAPI.deleteMenuItem(item.id);
                     toast({ title: "Deleted", description: "Menu item has been removed." });
                     loadItems();
                 } catch (error: any) {
@@ -186,7 +186,7 @@ export default function MenuManagement() {
 
     const toggleAvailability = async (item: any) => {
         try {
-            await ordersAPI.updateMenuItem(item._id || item.id, { available: !item.available });
+            await ordersAPI.updateMenuItem(item.id, { available: !item.available });
             loadItems();
             toast({
                 title: item.available ? "Hidden" : "Published",
@@ -246,7 +246,7 @@ export default function MenuManagement() {
                                 <SelectContent>
                                     <SelectItem value="all">All Categories</SelectItem>
                                     {categories.map((cat) => (
-                                        <SelectItem key={cat._id} value={cat.slug}>{cat.name}</SelectItem>
+                                        <SelectItem key={cat.id} value={cat.slug}>{cat.name}</SelectItem>
                                     ))}
                                     {/* Fallback for legacy categories not yet in DB */}
                                     {!categories.some(c => c.slug === 'chinese') && <SelectItem value="chinese">Chinese</SelectItem>}
@@ -293,7 +293,7 @@ export default function MenuManagement() {
                                 ) : (
                                     items.map((item) => (
                                         <motion.tr
-                                            key={item._id || item.id}
+                                            key={item.id}
                                             initial={{ opacity: 0 }}
                                             animate={{ opacity: 1 }}
                                             className="hover:bg-muted/20 transition-colors"
@@ -434,7 +434,7 @@ export default function MenuManagement() {
                                     </SelectTrigger>
                                     <SelectContent>
                                         {categories.map((cat) => (
-                                            <SelectItem key={cat._id} value={cat.slug}>{cat.name}</SelectItem>
+                                            <SelectItem key={cat.id} value={cat.slug}>{cat.name}</SelectItem>
                                         ))}
                                         {/* Fallback for legacy categories */}
                                         {categories.length === 0 && Object.entries(CATEGORY_LABELS).map(([key, label]) => (
@@ -529,7 +529,7 @@ function CategoryManagementModal({ isOpen, onClose, categories, onUpdate }: any)
             };
 
             if (editingCategory) {
-                await ordersAPI.updateCategory(editingCategory._id, payload);
+                await ordersAPI.updateCategory(editingCategory.id, payload);
                 toast({ title: "Updated", description: "Category updated successfully" });
             } else {
                 await ordersAPI.createCategory(payload);
@@ -554,7 +554,7 @@ function CategoryManagementModal({ isOpen, onClose, categories, onUpdate }: any)
             description: `Are you sure you want to delete "${cat.name}"? This will only work if no items are using it.`,
             onConfirm: async () => {
                 try {
-                    await ordersAPI.deleteCategory(cat._id);
+                    await ordersAPI.deleteCategory(cat.id);
                     toast({ title: "Deleted", description: "Category deleted successfully" });
                     onUpdate();
                 } catch (error: any) {
@@ -643,7 +643,7 @@ function CategoryManagementModal({ isOpen, onClose, categories, onUpdate }: any)
                                 </div>
                             ) : (
                                 categories.map((cat: any) => (
-                                    <div key={cat._id} className="p-3 flex items-center justify-between hover:bg-muted/20 transition-colors">
+                                    <div key={cat.id} className="p-3 flex items-center justify-between hover:bg-muted/20 transition-colors">
                                         <div>
                                             <div className="font-medium text-sm">{cat.name}</div>
                                             <div className="text-xs text-muted-foreground font-mono">{cat.slug} (Order: {cat.order})</div>

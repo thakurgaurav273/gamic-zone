@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { UserModel } from '../models/User.js';
+import { prisma } from '../config/database.js';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -34,7 +34,7 @@ export const authenticate = async (
     }
 
     const decoded = jwt.verify(token, secret) as { userId: string };
-    const user = await UserModel.findById(decoded.userId);
+    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
 
     if (!user) {
       res.status(401).json({ error: 'User not found' });
@@ -42,7 +42,7 @@ export const authenticate = async (
     }
 
     req.user = {
-      id: user._id.toString(),
+      id: user.id,
       username: user.username,
       role: user.role,
       name: user.name,

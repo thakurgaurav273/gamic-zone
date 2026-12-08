@@ -111,7 +111,7 @@ export default function Inventory() {
   const handleCreateItem = async (itemData: any) => {
     try {
       if (editingItem) {
-        await inventoryAPI.updateItem(editingItem._id || editingItem.id, itemData);
+        await inventoryAPI.updateItem(editingItem.id, itemData);
         toast({
           title: "Success",
           description: "Inventory item updated successfully.",
@@ -199,7 +199,7 @@ export default function Inventory() {
 
   const handleSelectAll = (checked: boolean) => {
     if (checked) {
-      const allIds = new Set(items.map(item => item._id || item.id));
+      const allIds = new Set(items.map(item => item.id));
       setSelectedItems(allIds);
     } else {
       setSelectedItems(new Set());
@@ -354,7 +354,7 @@ export default function Inventory() {
                   <SelectContent>
                     <SelectItem value="all">All Categories</SelectItem>
                     {categories.map((cat) => (
-                      <SelectItem key={cat._id || cat.id} value={cat._id || cat.id}>
+                      <SelectItem key={cat.id} value={cat.id}>
                         {cat.name}
                       </SelectItem>
                     ))}
@@ -454,7 +454,7 @@ export default function Inventory() {
                   </TableRow>
                 ) : (
                   items.map((item) => {
-                    const itemId = item._id || item.id;
+                    const itemId = item.id;
                     const isSelected = selectedItems.has(itemId);
                     return (
                       <TableRow
@@ -472,7 +472,7 @@ export default function Inventory() {
                         <TableCell className="font-mono text-sm">{item.sku}</TableCell>
                         <TableCell className="font-medium">{item.name}</TableCell>
                         <TableCell>
-                          {item.categoryId?.name || "N/A"}
+                          {item.category?.name || "N/A"}
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline">{item.type}</Badge>
@@ -521,7 +521,7 @@ export default function Inventory() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleDeleteItem(item._id || item.id)}
+                              onClick={() => handleDeleteItem(item.id)}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -598,7 +598,7 @@ function ItemForm({ item, categories, onSubmit, onCancel }: any) {
   const [formData, setFormData] = useState({
     name: item?.name || "",
     sku: item?.sku || "",
-    categoryId: item?.categoryId?._id || item?.categoryId || "",
+    categoryId: item?.categoryId || "",
     type: item?.type || "equipment",
     description: item?.description || "",
     brand: item?.brand || "",
@@ -669,7 +669,7 @@ function ItemForm({ item, categories, onSubmit, onCancel }: any) {
             </SelectTrigger>
             <SelectContent>
               {categories.map((cat: any) => (
-                <SelectItem key={cat._id || cat.id} value={cat._id || cat.id}>
+                <SelectItem key={cat.id} value={cat.id}>
                   {cat.name}
                 </SelectItem>
               ))}

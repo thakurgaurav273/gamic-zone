@@ -1,7 +1,9 @@
-import { IActivity } from '../models/Activity.js';
+import type { Activity } from '@prisma/client';
+
+type PricedActivity = Pick<Activity, 'pricingType' | 'baseRate' | 'duration' | 'peakMultiplier'>;
 
 export const calculateActivityPrice = (
-  activity: IActivity,
+  activity: PricedActivity,
   duration: number,
   isPeakHour: boolean = false
 ): number => {
@@ -35,4 +37,3 @@ export const isPeakHour = (date: Date = new Date()): boolean => {
 
   return false;
 };
-

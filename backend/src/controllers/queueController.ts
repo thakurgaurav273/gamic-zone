@@ -1,9 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { ReservationModel } from '../models/Reservation.js';
-import { SessionModel } from '../models/Session.js';
-import { FoodOrderModel } from '../models/Order.js';
-import { WaitingQueueModel } from '../models/WaitingQueue.js';
-import { ActivityModel, ActivityUnitModel } from '../models/Activity.js';
+import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { getStartOfBusinessDay } from '../lib/dateUtils.js';
@@ -16,25 +12,24 @@ export const getQueue = async (
   try {
     const { service } = req.query;
 
-    const pendingReservations = await ReservationModel.find({
-      status: { $in: ['pending_payment', 'pending_approval', 'payment_confirmed'] },
-    })
-      .populate('activityId')
-      .populate('unitId')
-      .sort({ createdAt: 1 });
+    const pendingReservations = await prisma.reservation.findMany({
+      where: { status: { in: ['pending_payment', 'pending_approval', 'payment_confirmed'] } },
+      include: {
+        activity: true,
+        unit: true,
+        sessions: { where: { status: { in: ['active', 'scheduled', 'paused'] } }, take: 1 },
+        queueEntries: { where: { status: 'assigned' }, take: 1 },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
 
-    const reservationsWithoutActiveSessions = [];
-    const assignedReservations = [];
+    type PendingReservation = (typeof pendingReservations)[number];
+    const reservationsWithoutActiveSessions: PendingReservation[] = [];
+    const assignedReservations: { reservation: PendingReservation; session: PendingReservation['sessions'][number] | null }[] = [];
 
     for (const reservation of pendingReservations) {
-      const activeSession = await SessionModel.findOne({
-        reservationId: reservation._id,
-        status: { $in: ['active', 'scheduled', 'paused'] },
-      });
-      const queueEntry = await WaitingQueueModel.findOne({
-        reservationId: reservation._id,
-        status: 'assigned',
-      });
+      const activeSession = reservation.sessions[0] ?? null;
+      const queueEntry = reservation.queueEntries[0] ?? null;
 
       if (activeSession || queueEntry) {
         assignedReservations.push({ reservation, session: activeSession });
@@ -44,15 +39,18 @@ export const getQueue = async (
     }
 
 
-    const pendingOrders = await FoodOrderModel.find({
-      status: { $in: ['pending', 'preparing', 'ready'] },
-      paymentStatus: { $in: ['pending', 'paid', 'offline'] },
-    })
-      .sort({ createdAt: 1 });
+    const pendingOrders = await prisma.foodOrder.findMany({
+      where: {
+        status: { in: ['pending', 'preparing', 'ready'] },
+        paymentStatus: { in: ['pending', 'paid', 'offline'] },
+      },
+      include: { items: { include: { menuItem: { select: { name: true } } } } },
+      orderBy: { createdAt: 'asc' },
+    });
 
     const reservationQueue = reservationsWithoutActiveSessions.map((reservation, index) => {
-      const activity = reservation.activityId as any;
-      const unit = reservation.unitId as any;
+      const activity = reservation.activity;
+      const unit = reservation.unit;
 
       const serviceType = mapActivityTypeToServiceType(activity?.type || '');
 
@@ -63,7 +61,7 @@ export const getQueue = async (
           : ('waiting' as const);
 
       return {
-        id: reservation._id.toString(),
+        id: reservation.id,
         name: reservation.customerName,
         phone: reservation.customerPhone,
         service: serviceType,
@@ -76,20 +74,20 @@ export const getQueue = async (
         amount: reservation.amount,
         expiresAt: reservation.expiresAt,
         reservationStatus: reservation.status,
-        reservationId: reservation._id.toString(),
+        reservationId: reservation.id,
         paymentStatus: reservation.status === 'pending_approval' ? 'offline' :
           reservation.status === 'payment_confirmed' ? 'paid' : 'pending',
       };
     });
 
     const assignedQueue = assignedReservations.map(({ reservation, session }, index) => {
-      const activity = reservation.activityId as any;
-      const unit = reservation.unitId as any;
+      const activity = reservation.activity;
+      const unit = reservation.unit;
 
       const serviceType = mapActivityTypeToServiceType(activity?.type || '');
 
       return {
-        id: reservation._id.toString(),
+        id: reservation.id,
         name: reservation.customerName,
         phone: reservation.customerPhone,
         service: serviceType,
@@ -102,8 +100,8 @@ export const getQueue = async (
         amount: reservation.amount,
         expiresAt: reservation.expiresAt,
         reservationStatus: 'payment_confirmed',
-        reservationId: reservation._id.toString(),
-        sessionId: session?._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session?.id,
         paymentStatus: 'paid',
       };
     });
@@ -114,7 +112,7 @@ export const getQueue = async (
         : ('waiting' as const);
 
       return {
-        id: order._id.toString(),
+        id: order.id,
         name: order.customerName,
         phone: order.customerPhone,
         service: 'general' as const,
@@ -124,7 +122,7 @@ export const getQueue = async (
         type: 'order',
         itemCount: order.items?.length || 0,
         amount: order.totalAmount || 0,
-        items: order.items || [],
+        items: order.items.map(({ menuItem, ...item }) => ({ ...item, name: menuItem?.name })),
         orderStatus: order.status,
         paymentStatus: order.paymentStatus,
       };
@@ -170,38 +168,31 @@ export const getStations = async (
   try {
     const { type } = req.query;
 
-    const units = await ActivityUnitModel.find()
-      .populate('activityId')
-      .sort({ name: 1 });
+    const units = await prisma.activityUnit.findMany({
+      include: { activity: true },
+      orderBy: { name: 'asc' },
+    });
 
-    const activeSessions = await SessionModel.find({
-      status: 'active',
-    })
-      .populate('activityId')
-      .populate('unitId');
+    const activeSessions = await prisma.session.findMany({ where: { status: 'active' } });
 
-    const unitSessionMap = new Map();
+    const unitSessionMap = new Map<string, (typeof activeSessions)[number]>();
     activeSessions.forEach(session => {
-      const unitId = (session.unitId as any)?._id?.toString();
-      if (unitId) {
-        unitSessionMap.set(unitId, session);
-      }
+      unitSessionMap.set(session.unitId, session);
     });
 
     const stations = units
       .filter(unit => {
         if (!type || type === 'all') return true;
-        const activity = unit.activityId as any;
-        const serviceType = mapActivityTypeToServiceType(activity?.type || '');
+        const serviceType = mapActivityTypeToServiceType(unit.activity?.type || '');
         return serviceType === type;
       })
       .map(unit => {
-        const activity = unit.activityId as any;
-        const session = unitSessionMap.get(unit._id.toString());
+        const activity = unit.activity;
+        const session = unitSessionMap.get(unit.id);
         const serviceType = mapActivityTypeToServiceType(activity?.type || '');
 
         return {
-          id: unit._id.toString(),
+          id: unit.id,
           name: unit.name,
           type: serviceType,
           status: unit.status === 'occupied' ? 'occupied' : 'available',
@@ -230,25 +221,21 @@ export const getQueueStats = async (
   try {
     const businessDayStart = getStartOfBusinessDay();
 
-    const activeSessions = await SessionModel.countDocuments({
-      status: 'active',
+    const activeSessions = await prisma.session.count({ where: { status: 'active' } });
+
+    const pendingReservations = await prisma.reservation.count({ where: { status: 'pending_payment' } });
+
+    const pendingOrders = await prisma.foodOrder.count({
+      where: { status: { in: ['pending', 'preparing', 'ready'] } },
     });
 
-    const pendingReservations = await ReservationModel.countDocuments({
-      status: 'pending_payment',
+    const todaySessions = await prisma.session.findMany({
+      where: { createdAt: { gte: businessDayStart }, paymentStatus: { in: ['paid', 'offline'] } },
+      select: { finalAmount: true, amount: true, baseAmount: true },
     });
-
-    const pendingOrders = await FoodOrderModel.countDocuments({
-      status: { $in: ['pending', 'preparing', 'ready'] },
-    });
-
-    const todaySessions = await SessionModel.find({
-      createdAt: { $gte: businessDayStart },
-      paymentStatus: { $in: ['paid', 'offline'] },
-    });
-    const todayOrders = await FoodOrderModel.find({
-      createdAt: { $gte: businessDayStart },
-      paymentStatus: { $in: ['paid', 'offline'] },
+    const todayOrders = await prisma.foodOrder.findMany({
+      where: { createdAt: { gte: businessDayStart }, paymentStatus: { in: ['paid', 'offline'] } },
+      select: { totalAmount: true },
     });
 
     const sessionRevenue = todaySessions.reduce(
@@ -263,9 +250,8 @@ export const getQueueStats = async (
 
     const todayRevenue = sessionRevenue + orderRevenue;
 
-    const servedToday = await SessionModel.countDocuments({
-      status: 'ended',
-      actualEndTime: { $gte: businessDayStart },
+    const servedToday = await prisma.session.count({
+      where: { status: 'ended', actualEndTime: { gte: businessDayStart } },
     });
 
     const inQueue = pendingReservations + pendingOrders;
@@ -298,9 +284,10 @@ export const assignQueueEntry = async (
     let result: any = {};
 
     if (type === 'reservation') {
-      const reservation = await ReservationModel.findById(targetId)
-        .populate('activityId')
-        .populate('unitId');
+      const reservation = await prisma.reservation.findUnique({
+        where: { id: targetId },
+        include: { activity: true },
+      });
 
       if (!reservation) {
         throw new AppError('Reservation not found', 404);
@@ -310,9 +297,8 @@ export const assignQueueEntry = async (
         throw new AppError('Reservation is not in a valid state for assignment', 400);
       }
 
-      const existingSession = await SessionModel.findOne({
-        reservationId: reservation._id,
-        status: { $in: ['active', 'scheduled', 'paused'] },
+      const existingSession = await prisma.session.findFirst({
+        where: { reservationId: reservation.id, status: { in: ['active', 'scheduled', 'paused'] } },
       });
 
       if (existingSession) {
@@ -320,56 +306,40 @@ export const assignQueueEntry = async (
           res.json({
             success: true,
             message: 'Session is already active',
-            sessionId: existingSession._id.toString(),
-            reservationId: reservation._id.toString(),
+            sessionId: existingSession.id,
+            reservationId: reservation.id,
           });
           return;
         }
         throw new AppError('Session is already active for this reservation', 400);
       }
 
-      let activity: any;
-      let activityId: any;
-      let activityType: string;
-
-      const populatedActivity = reservation.activityId as any;
-      if (populatedActivity && populatedActivity._id) {
-        activityId = populatedActivity._id;
-        activityType = populatedActivity.type;
-        if (!activityType) {
-          activity = await ActivityModel.findById(activityId);
-          if (!activity) {
-            throw new AppError('Activity not found', 404);
-          }
-          activityType = activity.type;
-        } else {
-          activity = populatedActivity;
-        }
-      } else {
-        activityId = reservation.activityId;
-        activity = await ActivityModel.findById(activityId);
-        if (!activity) {
-          throw new AppError('Activity not found', 404);
-        }
-        activityType = activity.type;
-      }
+      const activityId = reservation.activityId;
+      const activityType = reservation.activity.type;
 
       if (!activityType) {
         throw new AppError('Activity type is required', 400);
       }
 
-      const unit = reservation.unitId as any;
-      const unitId = unit._id || unit;
+      // Queue reservations have no unit yet: pick any available one
+      let unitId = reservation.unitId;
+      if (!unitId) {
+        const { findAvailableUnit } = await import('../lib/queueManager.js');
+        const freeUnit = await findAvailableUnit(activityId);
+        if (!freeUnit) {
+          throw new AppError('No units available for this activity', 400);
+        }
+        unitId = freeUnit.id;
+      }
 
-      reservation.activityId = activityId;
-      reservation.unitId = unitId;
-      reservation.status = 'payment_confirmed';
-      reservation.paymentId = 'admin_assigned';
-      reservation.confirmedAt = new Date();
-      await reservation.save();
+      await prisma.reservation.update({
+        where: { id: reservation.id },
+        data: { unitId, status: 'payment_confirmed', paymentId: 'admin_assigned', confirmedAt: new Date() },
+      });
 
-      const session = await SessionModel.create({
-        reservationId: reservation._id,
+      const session = await prisma.session.create({
+        data: {
+        reservationId: reservation.id,
         activityId: activityId,
         activityType: activityType,
         unitId: unitId,
@@ -383,37 +353,29 @@ export const assignQueueEntry = async (
         actualStartTime: new Date(),
         customerName: reservation.customerName,
         customerPhone: reservation.customerPhone,
-        qrContext: reservation.qrContext,
+        qrContext: reservation.qrContext ?? {},
         paymentStatus: 'offline',
+        },
       });
 
       // Initialize Redis state immediately for sync
-      await redisUtils.setSessionState(session._id.toString(), {
+      await redisUtils.setSessionState(session.id, {
         status: 'active',
         started_at: session.actualStartTime!.getTime().toString(),
         elapsed_seconds: '0',
       });
 
-      await ActivityUnitModel.findByIdAndUpdate(unitId, {
-        status: 'occupied',
-      });
+      await prisma.activityUnit.update({ where: { id: unitId }, data: { status: 'occupied' } });
 
-      const queueEntry = await WaitingQueueModel.findOne({
-        reservationId: reservation._id,
-        status: 'waiting',
+      await prisma.waitingQueue.updateMany({
+        where: { reservationId: reservation.id, status: 'waiting' },
+        data: { status: 'assigned', assignedAt: new Date(), sessionId: session.id },
       });
-
-      if (queueEntry) {
-        queueEntry.status = 'assigned';
-        queueEntry.assignedAt = new Date();
-        queueEntry.sessionId = session._id;
-        await queueEntry.save();
-      }
 
       result = {
         type: 'reservation',
-        reservationId: reservation._id.toString(),
-        sessionId: session._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session.id,
         customerPhone: reservation.customerPhone,
         message: 'Reservation confirmed and session started',
       };
@@ -422,25 +384,25 @@ export const assignQueueEntry = async (
       const io = getIO();
 
       notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
-        session_id: session._id.toString(),
-        reservation_id: reservation._id.toString(),
-        activity_id: activityId.toString(),
+        session_id: session.id,
+        reservation_id: reservation.id,
+        activity_id: activityId,
         start_time: session.startTime.toISOString(),
       });
 
       notifyCustomerByPhone(reservation.customerPhone, 'booking_status_update', {
         type: 'reservation',
-        reservationId: reservation._id.toString(),
-        sessionId: session._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session.id,
         status: 'confirmed',
         message: 'Your booking has been confirmed! Your session has started.',
         timestamp: new Date().toISOString(),
       });
 
-      notifyCustomerById(reservation._id.toString(), 'reservation', 'booking_status_update', {
+      notifyCustomerById(reservation.id, 'reservation', 'booking_status_update', {
         type: 'reservation',
-        reservationId: reservation._id.toString(),
-        sessionId: session._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session.id,
         status: 'confirmed',
         message: 'Your booking has been confirmed! Your session has started.',
         timestamp: new Date().toISOString(),
@@ -451,11 +413,12 @@ export const assignQueueEntry = async (
       }
 
     } else if (type === 'order') {
-      const order = await FoodOrderModel.findById(targetId);
+      const existingOrder = await prisma.foodOrder.findUnique({ where: { id: targetId } });
 
-      if (!order) {
+      if (!existingOrder) {
         throw new AppError('Order not found', 404);
       }
+      const order = { ...existingOrder };
 
       if (order.status === 'cancelled' || order.status === 'served') {
         throw new AppError(`Order is already ${order.status}`, 400);
@@ -472,11 +435,11 @@ export const assignQueueEntry = async (
         order.status = 'served';
         statusMessage = 'Order has been served';
       }
-      await order.save();
+      await prisma.foodOrder.update({ where: { id: order.id }, data: { status: order.status } });
 
       result = {
         type: 'order',
-        orderId: order._id.toString(),
+        orderId: order.id,
         customerPhone: order.customerPhone,
         message: statusMessage || 'Order status updated',
         orderStatus: order.status,
@@ -493,15 +456,15 @@ export const assignQueueEntry = async (
 
       notifyCustomerByPhone(order.customerPhone, 'order_status_update', {
         type: 'order',
-        orderId: order._id.toString(),
+        orderId: order.id,
         status: order.status,
         message: customerMessage,
         timestamp: new Date().toISOString(),
       });
 
-      notifyCustomerById(order._id.toString(), 'order', 'order_status_update', {
+      notifyCustomerById(order.id, 'order', 'order_status_update', {
         type: 'order',
-        orderId: order._id.toString(),
+        orderId: order.id,
         status: order.status,
         message: customerMessage,
         timestamp: new Date().toISOString(),
@@ -512,41 +475,34 @@ export const assignQueueEntry = async (
       }
 
     } else if (type === 'session') {
-      const session = await SessionModel.findById(targetId);
+      const existing = await prisma.session.findUnique({ where: { id: targetId } });
 
-      if (!session) {
+      if (!existing) {
         throw new AppError('Session not found', 404);
       }
 
-      if (session.status === 'active') {
+      if (existing.status === 'active') {
         throw new AppError('Session is already active', 400);
       }
 
-      session.status = 'active';
-      session.actualStartTime = new Date();
-      await session.save();
-
-      await ActivityUnitModel.findByIdAndUpdate(session.unitId, {
-        status: 'occupied',
+      const session = await prisma.session.update({
+        where: { id: existing.id },
+        data: { status: 'active', actualStartTime: new Date() },
       });
+      const actualStartTime = session.actualStartTime!;
+
+      await prisma.activityUnit.update({ where: { id: session.unitId }, data: { status: 'occupied' } });
 
       if (session.reservationId) {
-        const queueEntry = await WaitingQueueModel.findOne({
-          reservationId: session.reservationId,
-          status: 'waiting',
+        await prisma.waitingQueue.updateMany({
+          where: { reservationId: session.reservationId, status: 'waiting' },
+          data: { status: 'assigned', assignedAt: new Date(), sessionId: session.id },
         });
-
-        if (queueEntry) {
-          queueEntry.status = 'assigned';
-          queueEntry.assignedAt = new Date();
-          queueEntry.sessionId = session._id;
-          await queueEntry.save();
-        }
       }
 
       result = {
         type: 'session',
-        sessionId: session._id.toString(),
+        sessionId: session.id,
         customerPhone: session.customerPhone,
         message: 'Session activated',
       };
@@ -555,23 +511,23 @@ export const assignQueueEntry = async (
       const io = getIO();
 
       notifyCustomerByPhone(session.customerPhone, 'session_started', {
-        session_id: session._id.toString(),
-        reservation_id: session.reservationId?.toString(),
-        activity_id: session.activityId.toString(),
-        start_time: session.actualStartTime.toISOString(),
+        session_id: session.id,
+        reservation_id: session.reservationId,
+        activity_id: session.activityId,
+        start_time: actualStartTime.toISOString(),
       });
 
       notifyCustomerByPhone(session.customerPhone, 'session_status_update', {
         type: 'session',
-        sessionId: session._id.toString(),
+        sessionId: session.id,
         status: 'active',
         message: 'Your session has started!',
         timestamp: new Date().toISOString(),
       });
 
-      notifyCustomerById(session._id.toString(), 'session', 'session_status_update', {
+      notifyCustomerById(session.id, 'session', 'session_status_update', {
         type: 'session',
-        sessionId: session._id.toString(),
+        sessionId: session.id,
         status: 'active',
         message: 'Your session has started!',
         timestamp: new Date().toISOString(),
@@ -606,28 +562,26 @@ export const removeQueueEntry = async (
     let result: any = {};
 
     if (type === 'reservation') {
-      const reservation = await ReservationModel.findById(targetId);
+      const reservation = await prisma.reservation.findUnique({ where: { id: targetId } });
 
       if (!reservation) {
         throw new AppError('Reservation not found', 404);
       }
 
-      reservation.status = 'cancelled';
-      await reservation.save();
+      await prisma.reservation.update({ where: { id: reservation.id }, data: { status: 'cancelled' } });
 
-      await redisUtils.delete(`reservation:${reservation._id}`);
+      await redisUtils.delete(`reservation:${reservation.id}`);
 
       if (reservation.unitId) {
-        const unit = await ActivityUnitModel.findById(reservation.unitId);
-        if (unit && unit.status === 'occupied') {
-          unit.status = 'available';
-          await unit.save();
-        }
+        await prisma.activityUnit.updateMany({
+          where: { id: reservation.unitId, status: 'occupied' },
+          data: { status: 'available' },
+        });
       }
 
       result = {
         type: 'reservation',
-        reservationId: reservation._id.toString(),
+        reservationId: reservation.id,
         customerPhone: reservation.customerPhone,
         message: 'Reservation cancelled',
       };
@@ -637,15 +591,15 @@ export const removeQueueEntry = async (
 
       notifyCustomerByPhone(reservation.customerPhone, 'booking_status_update', {
         type: 'reservation',
-        reservationId: reservation._id.toString(),
+        reservationId: reservation.id,
         status: 'cancelled',
         message: 'Your reservation has been cancelled.',
         timestamp: new Date().toISOString(),
       });
 
-      notifyCustomerById(reservation._id.toString(), 'reservation', 'booking_status_update', {
+      notifyCustomerById(reservation.id, 'reservation', 'booking_status_update', {
         type: 'reservation',
-        reservationId: reservation._id.toString(),
+        reservationId: reservation.id,
         status: 'cancelled',
         message: 'Your reservation has been cancelled.',
         timestamp: new Date().toISOString(),
@@ -656,18 +610,17 @@ export const removeQueueEntry = async (
       }
 
     } else if (type === 'order') {
-      const order = await FoodOrderModel.findById(targetId);
+      const order = await prisma.foodOrder.findUnique({ where: { id: targetId } });
 
       if (!order) {
         throw new AppError('Order not found', 404);
       }
 
-      order.status = 'cancelled';
-      await order.save();
+      await prisma.foodOrder.update({ where: { id: order.id }, data: { status: 'cancelled' } });
 
       result = {
         type: 'order',
-        orderId: order._id.toString(),
+        orderId: order.id,
         customerPhone: order.customerPhone,
         message: 'Order cancelled',
       };
@@ -677,15 +630,15 @@ export const removeQueueEntry = async (
 
       notifyCustomerByPhone(order.customerPhone, 'order_status_update', {
         type: 'order',
-        orderId: order._id.toString(),
+        orderId: order.id,
         status: 'cancelled',
         message: 'Your order has been cancelled.',
         timestamp: new Date().toISOString(),
       });
 
-      notifyCustomerById(order._id.toString(), 'order', 'order_status_update', {
+      notifyCustomerById(order.id, 'order', 'order_status_update', {
         type: 'order',
-        orderId: order._id.toString(),
+        orderId: order.id,
         status: 'cancelled',
         message: 'Your order has been cancelled.',
         timestamp: new Date().toISOString(),
@@ -696,28 +649,26 @@ export const removeQueueEntry = async (
       }
 
     } else if (type === 'session') {
-      const session = await SessionModel.findById(targetId);
+      const session = await prisma.session.findUnique({ where: { id: targetId } });
 
       if (!session) {
         throw new AppError('Session not found', 404);
       }
 
-      session.status = 'ended';
       const actualEndTime = new Date();
-      session.endTime = actualEndTime;
-      session.actualEndTime = actualEndTime;
-      await session.save();
+      await prisma.session.update({
+        where: { id: session.id },
+        data: { status: 'ended', endTime: actualEndTime, actualEndTime },
+      });
 
       const { redisUtils } = await import('../config/redis.js');
-      await redisUtils.delete(`session:${session._id}`);
+      await redisUtils.delete(`session:${session.id}`);
 
-      await ActivityUnitModel.findByIdAndUpdate(session.unitId, {
-        status: 'available',
-      });
+      await prisma.activityUnit.update({ where: { id: session.unitId }, data: { status: 'available' } });
 
       result = {
         type: 'session',
-        sessionId: session._id.toString(),
+        sessionId: session.id,
         customerPhone: session.customerPhone,
         message: 'Session ended',
       };
@@ -727,15 +678,15 @@ export const removeQueueEntry = async (
 
       notifyCustomerByPhone(session.customerPhone, 'session_status_update', {
         type: 'session',
-        sessionId: session._id.toString(),
+        sessionId: session.id,
         status: 'ended',
         message: 'Your session has been ended.',
         timestamp: new Date().toISOString(),
       });
 
-      notifyCustomerById(session._id.toString(), 'session', 'session_status_update', {
+      notifyCustomerById(session.id, 'session', 'session_status_update', {
         type: 'session',
-        sessionId: session._id.toString(),
+        sessionId: session.id,
         status: 'ended',
         message: 'Your session has been ended.',
         timestamp: new Date().toISOString(),

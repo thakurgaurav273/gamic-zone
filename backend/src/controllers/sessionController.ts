@@ -1,26 +1,25 @@
 import { Request, Response, NextFunction } from 'express';
-import mongoose from 'mongoose';
-import { SessionModel } from '../models/Session.js';
-import { ActivityModel, ActivityUnitModel } from '../models/Activity.js';
+import { Session } from '@prisma/client';
+import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { calculateActivityPrice, isPeakHour } from '../lib/pricing.js';
 import { processWaitingQueue } from '../lib/queueManager.js';
+import { findActivityByIdOrType, findUnitByIdOrName } from '../lib/lookups.js';
+import { asChallenge, asPauseHistory, toJson, ChallengeData } from '../types/domain.js';
 
-export const createSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+const sessionOr404 = async (id: string): Promise<Session> => {
+  const session = await prisma.session.findUnique({ where: { id } });
+  if (!session) {
+    throw new AppError('Session not found', 404);
+  }
+  return session;
+};
+
+export const createSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { activityId, unitId, customerName, customerPhone, duration, qrContext } = req.body;
 
-    let activity;
-    if (mongoose.Types.ObjectId.isValid(activityId)) {
-      activity = await ActivityModel.findById(activityId);
-    } else {
-      activity = await ActivityModel.findOne({ type: activityId });
-    }
-    
+    const activity = await findActivityByIdOrType(String(activityId));
     if (!activity) {
       throw new AppError('Activity not found', 404);
     }
@@ -28,16 +27,7 @@ export const createSession = async (
       throw new AppError('Activity is currently disabled', 400);
     }
 
-    let unit;
-    if (mongoose.Types.ObjectId.isValid(unitId)) {
-      unit = await ActivityUnitModel.findById(unitId);
-    } else {
-      unit = await ActivityUnitModel.findOne({
-        name: unitId,
-        activityId: activity._id,
-      });
-    }
-    
+    const unit = await findUnitByIdOrName(String(unitId), activity.id);
     if (!unit) {
       throw new AppError('Unit not found', 404);
     }
@@ -46,38 +36,36 @@ export const createSession = async (
     }
 
     if (duration < activity.minimumDuration) {
-      throw new AppError(
-        `Minimum duration is ${activity.minimumDuration} minutes`,
-        400
-      );
+      throw new AppError(`Minimum duration is ${activity.minimumDuration} minutes`, 400);
     }
 
-    const peak = isPeakHour();
-    const amount = calculateActivityPrice(activity, duration, peak);
-
+    const amount = calculateActivityPrice(activity, duration, isPeakHour());
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
-    const session = await SessionModel.create({
-      activityId: activity._id,
-      activityType: activity.type,
-      unitId: unit._id,
-      customerName,
-      customerPhone,
-      startTime,
-      endTime,
-      duration,
-      amount,
-      qrContext: qrContext || {},
+    const session = await prisma.session.create({
+      data: {
+        activityId: activity.id,
+        activityType: activity.type,
+        unitId: unit.id,
+        customerName,
+        customerPhone,
+        startTime,
+        endTime,
+        duration,
+        baseAmount: amount,
+        amount,
+        qrContext: qrContext || {},
+      },
     });
 
-    await ActivityUnitModel.findByIdAndUpdate(unit._id, { status: 'occupied' });
+    await prisma.activityUnit.update({ where: { id: unit.id }, data: { status: 'occupied' } });
 
     res.status(201).json({
-      id: session._id.toString(),
+      id: session.id,
       activityId: activity.type,
       activityType: session.activityType,
-      unitId: session.unitId.toString(),
+      unitId: session.unitId,
       customerName: session.customerName,
       customerPhone: session.customerPhone,
       startTime: session.startTime,
@@ -97,26 +85,22 @@ export const createSession = async (
   }
 };
 
-export const getSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const getSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { id } = req.params;
-    const session = await SessionModel.findById(id);
+    const session = await prisma.session.findUnique({
+      where: { id: req.params.id },
+      include: { activity: { select: { type: true } } },
+    });
 
     if (!session) {
       throw new AppError('Session not found', 404);
     }
 
-    const activity = await ActivityModel.findById(session.activityId);
-    
     res.json({
-      id: session._id.toString(),
-      activityId: activity?.type || session.activityType,
+      id: session.id,
+      activityId: session.activity?.type || session.activityType,
       activityType: session.activityType,
-      unitId: session.unitId.toString(),
+      unitId: session.unitId,
       customerName: session.customerName,
       customerPhone: session.customerPhone,
       startTime: session.startTime,
@@ -130,7 +114,7 @@ export const getSession = async (
       qrContext: session.qrContext,
       status: session.status,
       extended: session.extended,
-      pauseHistory: session.pauseHistory || [],
+      pauseHistory: asPauseHistory(session.pauseHistory),
       totalPausedDuration: session.totalPausedDuration || 0,
       currentPauseStart: session.currentPauseStart,
     });
@@ -139,30 +123,24 @@ export const getSession = async (
   }
 };
 
-export const getActiveSessions = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const getActiveSessions = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const limit = parseInt(req.query.limit as string) || 100;
-    const sessions = await SessionModel.find({ status: { $in: ['active', 'paused', 'scheduled'] } })
-      .populate('activityId')
-      .populate('unitId')
-      .sort({ startTime: -1 })
-      .limit(limit);
+    const sessions = await prisma.session.findMany({
+      where: { status: { in: ['active', 'paused', 'scheduled'] } },
+      include: { activity: true, unit: true },
+      orderBy: { startTime: 'desc' },
+      take: limit,
+    });
 
-    res.json(sessions.map(s => {
-      const activity = s.activityId as any;
-      const unit = s.unitId as any;
-      
-      return {
-        id: s._id.toString(),
-        activityId: activity?.type || activity?._id?.toString() || s.activityType,
+    res.json(
+      sessions.map((s) => ({
+        id: s.id,
+        activityId: s.activity?.type || s.activityId || s.activityType,
         activityType: s.activityType,
-        activityName: activity?.name,
-        unitId: unit?._id?.toString() || s.unitId.toString(),
-        unitName: unit?.name,
+        activityName: s.activity?.name,
+        unitId: s.unitId,
+        unitName: s.unit?.name,
         customerName: s.customerName,
         customerPhone: s.customerPhone,
         startTime: s.startTime,
@@ -177,53 +155,42 @@ export const getActiveSessions = async (
         qrContext: s.qrContext,
         status: s.status,
         extended: s.extended,
-        pauseHistory: s.pauseHistory || [],
+        pauseHistory: asPauseHistory(s.pauseHistory),
         totalPausedDuration: s.totalPausedDuration || 0,
         currentPauseStart: s.currentPauseStart,
-        reservationId: s.reservationId?.toString(),
-      };
-    }));
+        reservationId: s.reservationId,
+      }))
+    );
   } catch (error) {
     next(error);
   }
 };
 
-export const getAllSessions = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const getAllSessions = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const limit = parseInt(req.query.limit as string) || 100;
     const offset = parseInt(req.query.offset as string) || 0;
     const status = req.query.status as string;
-    
-    const query: any = {};
-    if (status) {
-      query.status = status;
-    } else {
-      query.status = { $nin: ['scheduled', 'cancelled'] };
-    }
 
-    const sessions = await SessionModel.find(query)
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .skip(offset);
+    const where = status ? { status } : { status: { notIn: ['scheduled', 'cancelled'] } };
 
-    const activityIds = [...new Set(sessions.map(s => s.activityId.toString()))];
-    const activities = await ActivityModel.find({
-      _id: { $in: activityIds.map(id => new mongoose.Types.ObjectId(id)) },
-    });
-    const activityMap = new Map(activities.map(a => [a._id.toString(), a.type]));
-
-    const total = await SessionModel.countDocuments(query);
+    const [sessions, total] = await Promise.all([
+      prisma.session.findMany({
+        where,
+        include: { activity: { select: { type: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset,
+      }),
+      prisma.session.count({ where }),
+    ]);
 
     res.json({
-      sessions: sessions.map(s => ({
-        id: s._id.toString(),
-        activityId: activityMap.get(s.activityId.toString()) || s.activityType,
+      sessions: sessions.map((s) => ({
+        id: s.id,
+        activityId: s.activity?.type || s.activityType,
         activityType: s.activityType,
-        unitId: s.unitId.toString(),
+        unitId: s.unitId,
         customerName: s.customerName,
         customerPhone: s.customerPhone,
         startTime: s.startTime,
@@ -240,7 +207,7 @@ export const getAllSessions = async (
         qrContext: s.qrContext,
         status: s.status,
         extended: s.extended,
-        pauseHistory: s.pauseHistory || [],
+        pauseHistory: asPauseHistory(s.pauseHistory),
         totalPausedDuration: s.totalPausedDuration || 0,
         currentPauseStart: s.currentPauseStart,
         createdAt: s.createdAt,
@@ -255,11 +222,7 @@ export const getAllSessions = async (
   }
 };
 
-export const extendSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const extendSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
     const { additionalMinutes } = req.body;
@@ -268,44 +231,33 @@ export const extendSession = async (
       throw new AppError('Additional minutes must be at least 1', 400);
     }
 
-    const session = await SessionModel.findById(id);
-    if (!session) {
-      throw new AppError('Session not found', 404);
-    }
-
+    const session = await sessionOr404(id);
     if (session.status !== 'active') {
       throw new AppError('Session is not active', 400);
     }
 
-    const activity = await ActivityModel.findById(session.activityId);
+    const activity = await prisma.activity.findUnique({ where: { id: session.activityId } });
     if (!activity) {
       throw new AppError('Activity not found', 404);
     }
 
-    const peak = isPeakHour();
-    const additionalAmount = calculateActivityPrice(activity, additionalMinutes, peak);
+    const additionalAmount = calculateActivityPrice(activity, additionalMinutes, isPeakHour());
 
-    const newEndTime = new Date(session.endTime.getTime() + additionalMinutes * 60 * 1000);
-    const newDuration = session.duration + additionalMinutes;
-
-    const extendedSession = await SessionModel.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          endTime: newEndTime,
-          duration: newDuration,
-          extended: true,
-        },
+    const extended = await prisma.session.update({
+      where: { id },
+      data: {
+        endTime: new Date(session.endTime.getTime() + additionalMinutes * 60 * 1000),
+        duration: session.duration + additionalMinutes,
+        extended: true,
       },
-      { new: true }
-    );
+    });
 
     res.json({
       session: {
-        id: extendedSession!._id.toString(),
-        endTime: extendedSession!.endTime,
-        duration: extendedSession!.duration,
-        extended: extendedSession!.extended,
+        id: extended.id,
+        endTime: extended.endTime,
+        duration: extended.duration,
+        extended: extended.extended,
       },
       additionalAmount,
     });
@@ -314,23 +266,15 @@ export const extendSession = async (
   }
 };
 
-export const endSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const endSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-    const session = await SessionModel.findById(id);
+    const session = await sessionOr404(id);
+    const challenge = asChallenge(session.challengeData);
 
-    if (!session) {
-      throw new AppError('Session not found', 404);
-    }
+    if (session.isChallengeSession && challenge && !challenge.winner) {
+      const updated = await prisma.session.update({ where: { id }, data: { status: 'ended' } });
 
-    if (session.isChallengeSession && session.challengeData && !session.challengeData.winner) {
-      session.status = 'ended';
-      await session.save();
-      
       const { getIO } = await import('../websocket/server.js');
       const io = getIO();
       if (io) {
@@ -338,31 +282,25 @@ export const endSession = async (
           session_id: id,
           message: 'Session ended. Please select the winner.',
         });
-        
         io.of('/admin').emit('challenge_session_ended', {
           session_id: id,
           message: 'Challenge session ended. Select the winner.',
         });
       }
 
-      res.json({
-        id: session._id.toString(),
-        status: session.status,
-        requiresWinnerSelection: true,
-      });
+      res.json({ id: updated.id, status: updated.status, requiresWinnerSelection: true });
       return;
     }
 
+    const pauseHistory = asPauseHistory(session.pauseHistory);
     let finalTotalPausedDuration = session.totalPausedDuration || 0;
     if (session.currentPauseStart && session.status === 'paused') {
       const pauseEnd = new Date();
-      const pauseDuration = Math.round(
-        (pauseEnd.getTime() - session.currentPauseStart.getTime()) / (1000 * 60)
-      );
+      const pauseDuration = Math.round((pauseEnd.getTime() - session.currentPauseStart.getTime()) / (1000 * 60));
       finalTotalPausedDuration += pauseDuration;
 
-      if (session.pauseHistory && session.pauseHistory.length > 0) {
-        const lastPause = session.pauseHistory[session.pauseHistory.length - 1];
+      if (pauseHistory.length > 0) {
+        const lastPause = pauseHistory[pauseHistory.length - 1];
         lastPause.endTime = pauseEnd;
         lastPause.duration = pauseDuration;
       }
@@ -370,46 +308,38 @@ export const endSession = async (
 
     const actualEndTime = new Date();
     const actualStartTime = session.actualStartTime || session.startTime;
-    const totalElapsedMinutes = Math.round(
-      (actualEndTime.getTime() - actualStartTime.getTime()) / (1000 * 60)
-    );
+    const totalElapsedMinutes = Math.round((actualEndTime.getTime() - actualStartTime.getTime()) / (1000 * 60));
     const actualUsageMinutes = totalElapsedMinutes - finalTotalPausedDuration;
 
     let finalAmount = session.amount || 0;
 
     if (!session.isChallengeSession) {
-      const activity = await ActivityModel.findById(session.activityId);
-      
+      const activity = await prisma.activity.findUnique({ where: { id: session.activityId } });
       if (activity && actualUsageMinutes < session.duration) {
-        const peak = isPeakHour(actualStartTime);
-        finalAmount = calculateActivityPrice(activity, actualUsageMinutes, peak);
-      } else {
-        finalAmount = session.amount || 0;
+        finalAmount = calculateActivityPrice(activity, actualUsageMinutes, isPeakHour(actualStartTime));
       }
     }
 
-    const endedSession = await SessionModel.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          status: 'ended',
-          endTime: actualEndTime,
-          actualEndTime: actualEndTime,
-          finalAmount: finalAmount,
-          totalPausedDuration: finalTotalPausedDuration,
-          currentPauseStart: undefined,
-        },
+    const endedSession = await prisma.session.update({
+      where: { id },
+      data: {
+        status: 'ended',
+        endTime: actualEndTime,
+        actualEndTime,
+        finalAmount,
+        totalPausedDuration: finalTotalPausedDuration,
+        currentPauseStart: null,
+        pauseHistory: toJson(pauseHistory),
       },
-      { new: true }
-    );
+    });
 
-    await ActivityUnitModel.findByIdAndUpdate(session.unitId, { status: 'available' });
+    await prisma.activityUnit.update({ where: { id: session.unitId }, data: { status: 'available' } });
 
     const { redisUtils } = await import('../config/redis.js');
     await redisUtils.delete(`session:${id}`);
 
     try {
-      await processWaitingQueue(session.activityId.toString());
+      await processWaitingQueue(session.activityId);
     } catch (error) {
       console.error('Error processing waiting queue:', error);
     }
@@ -419,25 +349,24 @@ export const endSession = async (
     if (io) {
       const sessionData = {
         session_id: id,
-        status: endedSession!.status,
-        finalAmount: endedSession!.finalAmount,
+        status: endedSession.status,
+        finalAmount: endedSession.finalAmount,
         totalAmount: session.amount,
-        totalPausedDuration: endedSession!.totalPausedDuration,
+        totalPausedDuration: endedSession.totalPausedDuration,
         actualUsageMinutes,
-        actualEndTime: endedSession!.actualEndTime,
+        actualEndTime: endedSession.actualEndTime,
         message: 'Session ended successfully',
       };
 
       notifyCustomerById(id, 'session', 'session_ended', sessionData);
-
       io.of('/admin').emit('session_ended', sessionData);
     }
 
     res.json({
-      id: endedSession!._id.toString(),
-      status: endedSession!.status,
-      finalAmount: endedSession!.finalAmount,
-      totalPausedDuration: endedSession!.totalPausedDuration,
+      id: endedSession.id,
+      status: endedSession.status,
+      finalAmount: endedSession.finalAmount,
+      totalPausedDuration: endedSession.totalPausedDuration,
       actualUsageMinutes,
     });
   } catch (error) {
@@ -445,185 +374,155 @@ export const endSession = async (
   }
 };
 
-export const getSessionsByPhone = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const getSessionsByPhone = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { phone } = req.params;
-    const sessions = await SessionModel.find({ customerPhone: phone })
-      .sort({ createdAt: -1 })
-      .limit(10);
+    const sessions = await prisma.session.findMany({
+      where: { customerPhone: req.params.phone },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
 
-    res.json(sessions.map(s => ({
-      id: s._id.toString(),
-      activityId: s.activityId.toString(),
-      activityType: s.activityType,
-      unitId: s.unitId.toString(),
-      customerName: s.customerName,
-      customerPhone: s.customerPhone,
-      startTime: s.startTime,
-      endTime: s.endTime,
-      duration: s.duration,
-      amount: s.amount,
-      paymentStatus: s.paymentStatus,
-      status: s.status,
-    })));
+    res.json(
+      sessions.map((s) => ({
+        id: s.id,
+        activityId: s.activityId,
+        activityType: s.activityType,
+        unitId: s.unitId,
+        customerName: s.customerName,
+        customerPhone: s.customerPhone,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        duration: s.duration,
+        amount: s.amount,
+        paymentStatus: s.paymentStatus,
+        status: s.status,
+      }))
+    );
   } catch (error) {
     next(error);
   }
 };
 
-export const createChallengeSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const createChallengeSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { players, activityId, activityType, duration, qrContext, customerName, customerPhone } = req.body;
 
     if (!players || players.length < 2) {
       throw new AppError('At least 2 players are required for a challenge', 400);
     }
-
     if (!activityId || !activityType) {
       throw new AppError('Activity ID and type are required', 400);
     }
-
     if (!duration || duration < 15 || duration > 480) {
       throw new AppError('Duration must be between 15 minutes and 8 hours', 400);
     }
 
-    let activity;
-    if (mongoose.Types.ObjectId.isValid(activityId)) {
-      activity = await ActivityModel.findById(activityId);
-    } else {
-      activity = await ActivityModel.findOne({ type: activityId });
-    }
-    
+    const activity = await findActivityByIdOrType(String(activityId));
     if (!activity) {
       throw new AppError('Activity not found', 404);
     }
 
-    const availableUnit = await ActivityUnitModel.findOne({
-      activityId: activity._id,
-      status: 'available',
+    const availableUnit = await prisma.activityUnit.findFirst({
+      where: { activityId: activity.id, status: 'available' },
+      orderBy: { name: 'asc' },
     });
-
     if (!availableUnit) {
       throw new AppError('No available units for this activity', 400);
     }
 
-    const peak = isPeakHour();
-    const amountPerPlayer = calculateActivityPrice(activity, duration, peak);
+    const amountPerPlayer = calculateActivityPrice(activity, duration, isPeakHour());
     const totalAmount = amountPerPlayer * players.length;
 
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
+    const starterName = customerName || players[0].name;
+    const starterPhone = customerPhone || players[0].phone || '0000000000';
 
-    const session = new SessionModel({
-      activityId: activity._id,
-      activityType: activityType,
-      unitId: availableUnit._id,
-      customerName: customerName || players[0].name,
-      customerPhone: customerPhone || players[0].phone || '0000000000',
-      startTime,
-      endTime,
-      actualStartTime: startTime,
-      duration,
-      baseAmount: totalAmount,
-      amount: totalAmount,
-      paymentStatus: 'pending',
-      qrContext: qrContext || {},
-      status: 'active',
-      extended: false,
-      isChallengeSession: true,
-      challengeData: {
-        sessionType: 'challenge',
-        players: players.map((p: any) => ({
-          name: p.name,
-          phone: p.phone,
-          isWinner: false,
-          hasVoted: false,
-        })),
-        totalPlayers: players.length,
-        challengeStartedBy: customerName || players[0].name,
-        challengeStartedByPhone: customerPhone || players[0].phone || '0000000000',
+    const challengeData: ChallengeData = {
+      sessionType: 'challenge',
+      players: players.map((p: any) => ({ name: String(p.name).trim(), phone: p.phone, isWinner: false, hasVoted: false })),
+      totalPlayers: players.length,
+      challengeStartedBy: starterName,
+      challengeStartedByPhone: starterPhone,
+    };
+
+    const session = await prisma.session.create({
+      data: {
+        activityId: activity.id,
+        activityType,
+        unitId: availableUnit.id,
+        customerName: starterName,
+        customerPhone: starterPhone,
+        startTime,
+        endTime,
+        actualStartTime: startTime,
+        duration,
+        baseAmount: totalAmount,
+        amount: totalAmount,
+        paymentStatus: 'pending',
+        qrContext: qrContext || {},
+        status: 'active',
+        extended: false,
+        isChallengeSession: true,
+        challengeData: toJson(challengeData),
       },
     });
 
-    await session.save();
+    await prisma.activityUnit.update({ where: { id: availableUnit.id }, data: { status: 'occupied' } });
 
-    await ActivityUnitModel.findByIdAndUpdate(availableUnit._id, { status: 'occupied' });
-
-    const { getIO, notifyCustomerById } = await import('../websocket/server.js');
+    const { getIO } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
-      io.of('/customer').to(`session:${session._id.toString()}`).emit('challenge_session_started', {
-        session_id: session._id.toString(),
+      const payload = {
+        session_id: session.id,
         players: players.map((p: any) => p.name),
         activity: activity.name,
         duration,
-      });
-      
-      io.of('/admin').emit('challenge_session_started', {
-        session_id: session._id.toString(),
-        players: players.map((p: any) => p.name),
-        activity: activity.name,
-        duration,
-      });
+      };
+      io.of('/customer').to(`session:${session.id}`).emit('challenge_session_started', payload);
+      io.of('/admin').emit('challenge_session_started', payload);
     }
 
-    res.status(201).json({
-      id: session._id.toString(),
-      ...session.toObject(),
-    });
+    res.status(201).json(session);
   } catch (error) {
     next(error);
   }
 };
 
-export const voteWinner = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+const loadChallenge = async (id: string, action: string) => {
+  const session = await sessionOr404(id);
+  const challengeData = asChallenge(session.challengeData);
+
+  if (!session.isChallengeSession || !challengeData) {
+    throw new AppError('This is not a challenge session', 400);
+  }
+  if (session.status !== 'ended' && session.status !== 'completed') {
+    throw new AppError(`Session must be ended before ${action}`, 400);
+  }
+  return { session, challengeData };
+};
+
+export const voteWinner = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
     const { winnerName, voterName } = req.body;
 
-    const session = await SessionModel.findById(id);
-    if (!session) {
-      throw new AppError('Session not found', 404);
-    }
+    const { challengeData } = await loadChallenge(id, 'voting');
 
-    if (!session.isChallengeSession || !session.challengeData) {
-      throw new AppError('This is not a challenge session', 400);
-    }
-
-    if (session.status !== 'ended' && session.status !== 'completed') {
-      throw new AppError('Session must be ended before voting', 400);
-    }
-
-    const challengeData = session.challengeData;
-    const playerIndex = challengeData.players.findIndex((p: any) => p.name === voterName);
-    
-    if (playerIndex === -1) {
+    const voter = challengeData.players.find((p) => p.name === voterName);
+    if (!voter) {
       throw new AppError('Voter not found in players list', 400);
     }
 
-    challengeData.players[playerIndex].hasVoted = true;
-    challengeData.players[playerIndex].voteFor = winnerName;
+    voter.hasVoted = true;
+    voter.voteFor = winnerName;
 
-    const allVoted = challengeData.players.every((p: any) => p.hasVoted);
-    
+    const allVoted = challengeData.players.every((p) => p.hasVoted);
+
     if (allVoted) {
       const voteCounts: Record<string, number> = {};
-      challengeData.players.forEach((p: any) => {
-        if (p.voteFor) {
-          voteCounts[p.voteFor] = (voteCounts[p.voteFor] || 0) + 1;
-        }
+      challengeData.players.forEach((p) => {
+        if (p.voteFor) voteCounts[p.voteFor] = (voteCounts[p.voteFor] || 0) + 1;
       });
 
       let maxVotes = 0;
@@ -639,311 +538,204 @@ export const voteWinner = async (
         challengeData.winner = winner;
         challengeData.winnerSelectedBy = 'players';
         challengeData.winnerSelectedAt = new Date();
-
-        challengeData.players.forEach((p: any) => {
+        challengeData.players.forEach((p) => {
           p.isWinner = p.name === winner;
         });
       }
     }
 
-    session.challengeData = challengeData;
-    await session.save();
+    const updated = await prisma.session.update({ where: { id }, data: { challengeData: toJson(challengeData) } });
 
     const { getIO } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
-      io.of('/customer').to(`session:${id}`).emit('winner_voted', {
-        session_id: id,
-        voter: voterName,
-        winner: winnerName,
-        allVoted,
-        selectedWinner: challengeData.winner,
-      });
-      
-      io.of('/admin').emit('winner_voted', {
-        session_id: id,
-        voter: voterName,
-        winner: winnerName,
-        allVoted,
-        selectedWinner: challengeData.winner,
-      });
+      const payload = { session_id: id, voter: voterName, winner: winnerName, allVoted, selectedWinner: challengeData.winner };
+      io.of('/customer').to(`session:${id}`).emit('winner_voted', payload);
+      io.of('/admin').emit('winner_voted', payload);
     }
 
-    res.json({
-      id: session._id.toString(),
-      challengeData: session.challengeData,
-      allVoted,
-      winner: challengeData.winner,
-    });
+    res.json({ id: updated.id, challengeData: updated.challengeData, allVoted, winner: challengeData.winner });
   } catch (error) {
     next(error);
   }
 };
 
-export const selectWinner = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const selectWinner = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
     const { winnerName, selectedBy = 'admin' } = req.body;
 
-    const session = await SessionModel.findById(id);
-    if (!session) {
-      throw new AppError('Session not found', 404);
-    }
+    const { challengeData } = await loadChallenge(id, 'selecting winner');
 
-    if (!session.isChallengeSession || !session.challengeData) {
-      throw new AppError('This is not a challenge session', 400);
-    }
-
-    if (session.status !== 'ended' && session.status !== 'completed') {
-      throw new AppError('Session must be ended before selecting winner', 400);
-    }
-
-    const challengeData = session.challengeData;
-    const winnerExists = challengeData.players.some((p: any) => p.name === winnerName);
-    
-    if (!winnerExists) {
+    if (!challengeData.players.some((p) => p.name === winnerName)) {
       throw new AppError('Winner not found in players list', 400);
     }
 
     challengeData.winner = winnerName;
     challengeData.winnerSelectedBy = selectedBy;
     challengeData.winnerSelectedAt = new Date();
-
-    challengeData.players.forEach((p: any) => {
+    challengeData.players.forEach((p) => {
       p.isWinner = p.name === winnerName;
     });
 
-    session.challengeData = challengeData;
-    await session.save();
+    const updated = await prisma.session.update({ where: { id }, data: { challengeData: toJson(challengeData) } });
 
     const { getIO } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
-      io.of('/customer').to(`session:${id}`).emit('winner_selected', {
-        session_id: id,
-        winner: winnerName,
-        selectedBy,
-      });
-      
-      io.of('/admin').emit('winner_selected', {
-        session_id: id,
-        winner: winnerName,
-        selectedBy,
-      });
+      const payload = { session_id: id, winner: winnerName, selectedBy };
+      io.of('/customer').to(`session:${id}`).emit('winner_selected', payload);
+      io.of('/admin').emit('winner_selected', payload);
     }
 
-    res.json({
-      id: session._id.toString(),
-      challengeData: session.challengeData,
-      winner: winnerName,
-    });
+    res.json({ id: updated.id, challengeData: updated.challengeData, winner: winnerName });
   } catch (error) {
     next(error);
   }
 };
 
-export const pauseSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const pauseSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
     const { reason, pausedBy = 'customer' } = req.body;
 
-    const session = await SessionModel.findById(id);
-    if (!session) {
-      throw new AppError('Session not found', 404);
-    }
+    const session = await sessionOr404(id);
 
     if (session.status !== 'active') {
       throw new AppError('Session must be active to pause', 400);
     }
-
     if (session.currentPauseStart) {
       throw new AppError('Session is already paused', 400);
     }
 
     const pauseStart = new Date();
-    session.currentPauseStart = pauseStart;
-    session.status = 'paused';
-    
-    if (!session.pauseHistory) {
-      session.pauseHistory = [];
-    }
-    session.pauseHistory.push({
-      startTime: pauseStart,
-      reason,
-      pausedBy: pausedBy === 'admin' ? 'admin' : 'customer',
+    const pauseHistory = asPauseHistory(session.pauseHistory);
+    pauseHistory.push({ startTime: pauseStart, reason, pausedBy: pausedBy === 'admin' ? 'admin' : 'customer' });
+
+    const updated = await prisma.session.update({
+      where: { id },
+      data: { currentPauseStart: pauseStart, status: 'paused', pauseHistory: toJson(pauseHistory) },
     });
 
-    const updatedSession = await session.save();
+    const payload = {
+      session_id: id,
+      status: updated.status,
+      currentPauseStart: updated.currentPauseStart,
+      pauseHistory: updated.pauseHistory,
+      pausedBy,
+      reason,
+      timestamp: new Date().toISOString(),
+    };
 
     const { getIO, notifyCustomerById } = await import('../websocket/server.js');
-    notifyCustomerById(id, 'session', 'session_paused', {
-      session_id: id,
-      status: updatedSession.status,
-      currentPauseStart: updatedSession.currentPauseStart,
-      pauseHistory: updatedSession.pauseHistory,
-      pausedBy: pausedBy,
-      reason: reason,
-      timestamp: new Date().toISOString(),
-    });
-
-    const io = getIO();
-    if (io) {
-      io.of('/admin').emit('session_paused', {
-        session_id: id,
-        status: updatedSession.status,
-        currentPauseStart: updatedSession.currentPauseStart,
-        pauseHistory: updatedSession.pauseHistory,
-        pausedBy: pausedBy,
-        reason: reason,
-        timestamp: new Date().toISOString(),
-      });
-    }
+    notifyCustomerById(id, 'session', 'session_paused', payload);
+    getIO()?.of('/admin').emit('session_paused', payload);
 
     res.json({
-      id: updatedSession._id.toString(),
-      status: updatedSession.status,
-      currentPauseStart: updatedSession.currentPauseStart,
-      pauseHistory: updatedSession.pauseHistory,
+      id: updated.id,
+      status: updated.status,
+      currentPauseStart: updated.currentPauseStart,
+      pauseHistory: updated.pauseHistory,
     });
   } catch (error) {
     next(error);
   }
 };
 
-export const resumeSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const resumeSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
     const { resumedBy = 'customer' } = req.body;
 
-    const session = await SessionModel.findById(id);
-    if (!session) {
-      throw new AppError('Session not found', 404);
-    }
+    const session = await sessionOr404(id);
 
     if (session.status !== 'paused') {
       throw new AppError('Session is not paused', 400);
     }
-
     if (!session.currentPauseStart) {
       throw new AppError('No active pause found', 400);
     }
 
     const pauseEnd = new Date();
-    const pauseDuration = Math.round(
-      (pauseEnd.getTime() - session.currentPauseStart.getTime())       / (1000 * 60)
-    );
+    const pauseDuration = Math.round((pauseEnd.getTime() - session.currentPauseStart.getTime()) / (1000 * 60));
 
-    const lastPauseIndex = session.pauseHistory.length - 1;
-    if (lastPauseIndex >= 0) {
-      session.pauseHistory[lastPauseIndex].endTime = pauseEnd;
-      session.pauseHistory[lastPauseIndex].duration = pauseDuration;
-      if (!session.pauseHistory[lastPauseIndex].pausedBy) {
-        session.pauseHistory[lastPauseIndex].pausedBy = resumedBy === 'admin' ? 'admin' : 'customer';
+    const pauseHistory = asPauseHistory(session.pauseHistory);
+    const lastPause = pauseHistory[pauseHistory.length - 1];
+    if (lastPause) {
+      lastPause.endTime = pauseEnd;
+      lastPause.duration = pauseDuration;
+      if (!lastPause.pausedBy) {
+        lastPause.pausedBy = resumedBy === 'admin' ? 'admin' : 'customer';
       }
     }
 
-    session.totalPausedDuration = (session.totalPausedDuration || 0) + pauseDuration;
+    const updated = await prisma.session.update({
+      where: { id },
+      data: {
+        status: 'active',
+        currentPauseStart: null,
+        totalPausedDuration: (session.totalPausedDuration || 0) + pauseDuration,
+        endTime: new Date(session.endTime.getTime() + pauseDuration * 60 * 1000),
+        pauseHistory: toJson(pauseHistory),
+      },
+    });
 
-    const newEndTime = new Date(session.endTime.getTime() + pauseDuration * 60 * 1000);
-    
-    session.status = 'active';
-    session.currentPauseStart = undefined;
-    session.endTime = newEndTime;
-
-    const updatedSession = await session.save();
+    const payload = {
+      session_id: id,
+      status: updated.status,
+      endTime: updated.endTime,
+      totalPausedDuration: updated.totalPausedDuration,
+      pauseHistory: updated.pauseHistory,
+      resumedBy,
+      pauseDuration,
+      timestamp: new Date().toISOString(),
+    };
 
     const { getIO, notifyCustomerById } = await import('../websocket/server.js');
-    notifyCustomerById(id, 'session', 'session_resumed', {
-      session_id: id,
-      status: updatedSession.status,
-      endTime: updatedSession.endTime,
-      totalPausedDuration: updatedSession.totalPausedDuration,
-      pauseHistory: updatedSession.pauseHistory,
-      resumedBy: resumedBy,
-      pauseDuration: pauseDuration,
-      timestamp: new Date().toISOString(),
-    });
+    notifyCustomerById(id, 'session', 'session_resumed', payload);
 
     const io = getIO();
     if (io) {
-      io.of('/admin').emit('session_resumed', {
-        session_id: id,
-        status: updatedSession.status,
-        endTime: updatedSession.endTime,
-        totalPausedDuration: updatedSession.totalPausedDuration,
-        pauseHistory: updatedSession.pauseHistory,
-        resumedBy: resumedBy,
-        pauseDuration: pauseDuration,
-        timestamp: new Date().toISOString(),
-      });
+      io.of('/admin').emit('session_resumed', payload);
 
-      const remaining = Math.max(0, Math.floor((updatedSession.endTime.getTime() - Date.now()) / 1000));
-      const elapsed = Math.floor((Date.now() - new Date(updatedSession.startTime).getTime()) / 1000) - (updatedSession.totalPausedDuration * 60);
+      const remaining = Math.max(0, Math.floor((updated.endTime.getTime() - Date.now()) / 1000));
+      const elapsed =
+        Math.floor((Date.now() - updated.startTime.getTime()) / 1000) - updated.totalPausedDuration * 60;
       io.of('/customer').to(`session:${id}`).emit('timer_update', {
         session_id: id,
         elapsed_seconds: elapsed,
         remaining_seconds: remaining,
-        new_end_time: updatedSession.endTime.toISOString(),
+        new_end_time: updated.endTime.toISOString(),
         timestamp: Date.now(),
       });
     }
 
     res.json({
-      id: updatedSession._id.toString(),
-      status: updatedSession.status,
-      endTime: updatedSession.endTime,
-      totalPausedDuration: updatedSession.totalPausedDuration,
-      pauseHistory: updatedSession.pauseHistory,
+      id: updated.id,
+      status: updated.status,
+      endTime: updated.endTime,
+      totalPausedDuration: updated.totalPausedDuration,
+      pauseHistory: updated.pauseHistory,
     });
   } catch (error) {
     next(error);
   }
 };
 
-export const deleteSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const deleteSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-    const session = await SessionModel.findById(id);
+    await sessionOr404(id);
 
-    if (!session) {
-      throw new AppError('Session not found', 404);
-    }
-
-    await SessionModel.findByIdAndDelete(id);
+    await prisma.session.delete({ where: { id } });
 
     const { redisUtils } = await import('../config/redis.js');
     await redisUtils.delete(`session:${id}`);
 
     const { getIO } = await import('../websocket/server.js');
-    const io = getIO();
-    if (io) {
-      io.of('/admin').emit('session_deleted', {
-        session_id: id,
-        timestamp: new Date().toISOString(),
-      });
-    }
+    getIO()?.of('/admin').emit('session_deleted', { session_id: id, timestamp: new Date().toISOString() });
 
-    res.json({
-      success: true,
-      message: 'Session deleted successfully',
-      id: id,
-    });
+    res.json({ success: true, message: 'Session deleted successfully', id });
   } catch (error) {
     next(error);
   }

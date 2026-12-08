@@ -55,7 +55,7 @@ export default function SessionTimer() {
       if (sessionData) {
         try {
           const parsed = typeof sessionData === 'string' ? JSON.parse(sessionData) : sessionData;
-          const sessionId = parsed.id || parsed._id;
+          const sessionId = parsed.id;
           
           if (sessionId) {
             try {

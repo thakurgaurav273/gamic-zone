@@ -1,8 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { ReservationModel } from '../models/Reservation.js';
-import { WaitingQueueModel } from '../models/WaitingQueue.js';
-import { ActivityModel, ActivityUnitModel } from '../models/Activity.js';
-import { SessionModel } from '../models/Session.js';
+import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { findAvailableUnit, processWaitingQueue, getQueueStatus } from '../lib/queueManager.js';
@@ -14,17 +11,21 @@ export const getPendingApprovals = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const reservations = await ReservationModel.find({
-      status: 'pending_approval',
-    })
-      .populate('activityId', 'name type')
-      .populate('unitId', 'name status')
-      .sort({ createdAt: -1 });
+    const reservations = await prisma.reservation.findMany({
+      where: { status: 'pending_approval' },
+      include: {
+        activity: { select: { id: true, name: true, type: true } },
+        unit: { select: { id: true, name: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
 
     res.json(reservations.map(r => ({
-      id: r._id.toString(),
+      id: r.id,
       activityId: r.activityId,
+      activity: r.activity,
       unitId: r.unitId,
+      unit: r.unit,
       customerName: r.customerName,
       customerPhone: r.customerPhone,
       amount: r.amount,
@@ -51,25 +52,25 @@ export const approveCashPayment = async (
       throw new AppError('Reservation ID is required', 400);
     }
 
-    const reservation = await ReservationModel.findById(reservationId)
-      .populate('activityId')
-      .populate('unitId');
+    const reservation = await prisma.reservation.findUnique({
+      where: { id: reservationId },
+      include: { activity: true },
+    });
 
     if (!reservation) {
       throw new AppError('Reservation not found', 404);
     }
 
-    const existingSession = await SessionModel.findOne({
-      reservationId: reservation._id,
-      status: { $in: ['active', 'scheduled', 'paused'] },
+    const existingSession = await prisma.session.findFirst({
+      where: { reservationId: reservation.id, status: { in: ['active', 'scheduled', 'paused'] } },
     });
 
     if (existingSession) {
       res.json({
         success: true,
         message: 'Reservation already approved and session is active',
-        reservationId: reservation._id.toString(),
-        sessionId: existingSession._id.toString(),
+        reservationId: reservation.id,
+        sessionId: existingSession.id,
       });
       return;
     }
@@ -78,10 +79,10 @@ export const approveCashPayment = async (
       throw new AppError('Reservation is not pending approval', 400);
     }
 
-    let assignedUnitId = unitId || reservation.unitId;
-    
+    let assignedUnitId: string | null = unitId || reservation.unitId;
+
     if (unitId) {
-      const unit = await ActivityUnitModel.findById(unitId);
+      const unit = await prisma.activityUnit.findUnique({ where: { id: unitId } });
       if (!unit) {
         throw new AppError('Unit not found', 404);
       }
@@ -89,50 +90,22 @@ export const approveCashPayment = async (
         throw new AppError('Unit is not available', 400);
       }
     } else {
-      const activityIdForSearch = (reservation.activityId as any)?._id?.toString() || reservation.activityId?.toString();
-      const availableUnit = await findAvailableUnit(activityIdForSearch);
+      const availableUnit = await findAvailableUnit(reservation.activityId);
       if (!availableUnit) {
         throw new AppError('No units available for this activity', 400);
       }
-      assignedUnitId = availableUnit._id;
+      assignedUnitId = availableUnit.id;
     }
 
-    const activityIdForReservation = (reservation.activityId as any)?._id || reservation.activityId;
-    
-    reservation.activityId = activityIdForReservation;
-    reservation.status = 'payment_confirmed';
-    reservation.unitId = assignedUnitId;
-    reservation.paymentId = 'offline';
-    reservation.confirmedAt = new Date();
-    await reservation.save();
+    await prisma.reservation.update({
+      where: { id: reservation.id },
+      data: { status: 'payment_confirmed', unitId: assignedUnitId, paymentId: 'offline', confirmedAt: new Date() },
+    });
 
-    await redisUtils.delete(`reservation:${reservation._id}`);
+    await redisUtils.delete(`reservation:${reservation.id}`);
 
-    let activity: any;
-    let activityId: any;
-    let activityType: string;
-    
-    const populatedActivity = reservation.activityId as any;
-    if (populatedActivity && populatedActivity._id) {
-      activityId = populatedActivity._id;
-      activityType = populatedActivity.type;
-      if (!activityType) {
-        activity = await ActivityModel.findById(activityId);
-        if (!activity) {
-          throw new AppError('Activity not found', 404);
-        }
-        activityType = activity.type;
-      } else {
-        activity = populatedActivity;
-      }
-    } else {
-      activityId = reservation.activityId;
-      activity = await ActivityModel.findById(activityId);
-      if (!activity) {
-        throw new AppError('Activity not found', 404);
-      }
-      activityType = activity.type;
-    }
+    const activityId = reservation.activityId;
+    const activityType = reservation.activity.type;
 
     if (!activityType) {
       throw new AppError('Activity type is required', 400);
@@ -141,11 +114,12 @@ export const approveCashPayment = async (
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + reservation.durationMinutes * 60 * 1000);
 
-    const session = await SessionModel.create({
-      reservationId: reservation._id,
+    const session = await prisma.session.create({
+      data: {
+      reservationId: reservation.id,
       activityId: activityId,
       activityType: activityType,
-      unitId: assignedUnitId,
+      unitId: assignedUnitId!,
       startTime,
       endTime,
       durationMinutes: reservation.durationMinutes,
@@ -156,84 +130,76 @@ export const approveCashPayment = async (
       actualStartTime: startTime,
       customerName: reservation.customerName,
       customerPhone: reservation.customerPhone,
-      qrContext: reservation.qrContext,
+      qrContext: reservation.qrContext ?? {},
       paymentStatus: 'offline',
+      },
     });
 
-    await ActivityUnitModel.findByIdAndUpdate(assignedUnitId, {
-      status: 'occupied',
+    await prisma.activityUnit.update({ where: { id: assignedUnitId! }, data: { status: 'occupied' } });
+
+    await prisma.waitingQueue.updateMany({
+      where: { reservationId: reservation.id, status: 'waiting' },
+      data: { status: 'assigned', assignedAt: new Date(), sessionId: session.id },
     });
 
-    const queueEntry = await WaitingQueueModel.findOne({
-      reservationId: reservation._id,
-      status: 'waiting',
-    });
-
-    if (queueEntry) {
-      queueEntry.status = 'assigned';
-      queueEntry.assignedAt = new Date();
-      queueEntry.sessionId = session._id;
-      await queueEntry.save();
-    }
-
-    await redisUtils.setSessionState(session._id.toString(), {
+    await redisUtils.setSessionState(session.id, {
       status: 'active',
       started_at: startTime.getTime().toString(),
       elapsed_seconds: '0',
     });
 
     broadcastSessionEvent('booking_confirmed', {
-      reservation_id: reservation._id.toString(),
-      session_id: session._id.toString(),
+      reservation_id: reservation.id,
+      session_id: session.id,
     });
 
-    broadcastAvailabilityChange(reservation.activityId.toString(), 'occupied');
+    broadcastAvailabilityChange(reservation.activityId, 'occupied');
 
     const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
-        session_id: session._id.toString(),
-        reservation_id: reservation._id.toString(),
-        activity_id: activityId.toString(),
+        session_id: session.id,
+        reservation_id: reservation.id,
+        activity_id: activityId,
         start_time: startTime.toISOString(),
       });
 
       notifyCustomerByPhone(reservation.customerPhone, 'booking_approved', {
-        reservationId: reservation._id.toString(),
-        sessionId: session._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session.id,
         status: 'payment_confirmed',
         message: 'Your booking has been approved! Your session has started.',
         timestamp: new Date().toISOString(),
       });
 
       notifyCustomerByPhone(reservation.customerPhone, 'booking_status_update', {
-        reservationId: reservation._id.toString(),
-        sessionId: session._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session.id,
         status: 'payment_confirmed',
         message: 'Your booking has been approved and session has started.',
         timestamp: new Date().toISOString(),
       });
 
       io.of('/admin').emit('approval_processed', {
-        reservationId: reservation._id.toString(),
-        sessionId: session._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session.id,
         status: 'payment_confirmed',
         action: 'approved',
       });
 
       io.of('/admin').emit('queue_updated', {
         action: 'approved',
-        reservationId: reservation._id.toString(),
-        sessionId: session._id.toString(),
+        reservationId: reservation.id,
+        sessionId: session.id,
       });
     }
 
     res.json({
       success: true,
       message: 'Payment approved and session started',
-      reservationId: reservation._id.toString(),
-      sessionId: session._id.toString(),
+      reservationId: reservation.id,
+      sessionId: session.id,
     });
   } catch (error) {
     next(error);
@@ -252,7 +218,7 @@ export const rejectCashPayment = async (
       throw new AppError('Reservation ID is required', 400);
     }
 
-    const reservation = await ReservationModel.findById(reservationId);
+    const reservation = await prisma.reservation.findUnique({ where: { id: reservationId } });
 
     if (!reservation) {
       throw new AppError('Reservation not found', 404);
@@ -262,23 +228,27 @@ export const rejectCashPayment = async (
       throw new AppError('Reservation is not pending approval', 400);
     }
 
-    reservation.status = 'cancelled';
-    await reservation.save();
+    await prisma.reservation.update({ where: { id: reservation.id }, data: { status: 'cancelled' } });
+    // Also drop any waiting-queue entry tied to this reservation
+    await prisma.waitingQueue.updateMany({
+      where: { reservationId: reservation.id, status: 'waiting' },
+      data: { status: 'cancelled' },
+    });
 
-    await redisUtils.delete(`reservation:${reservation._id}`);
+    await redisUtils.delete(`reservation:${reservation.id}`);
 
     const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       notifyCustomerByPhone(reservation.customerPhone, 'booking_rejected', {
-        reservationId: reservation._id.toString(),
+        reservationId: reservation.id,
         status: 'rejected',
         message: 'Your booking request has been rejected. Please contact support.',
         timestamp: new Date().toISOString(),
       });
 
       io.of('/admin').emit('approval_processed', {
-        reservationId: reservation._id.toString(),
+        reservationId: reservation.id,
         action: 'rejected',
       });
     }
@@ -286,7 +256,7 @@ export const rejectCashPayment = async (
     res.json({
       success: true,
       message: 'Payment rejected',
-      reservationId: reservation._id.toString(),
+      reservationId: reservation.id,
     });
   } catch (error) {
     next(error);
@@ -301,23 +271,17 @@ export const getWaitingQueue = async (
   try {
     const { activityId } = req.query;
 
-    const query: any = {
-      status: 'waiting',
-    };
-
-    if (activityId) {
-      query.activityId = activityId;
-    }
-
-    const queue = await WaitingQueueModel.find(query)
-      .populate('activityId', 'name type')
-      .populate('reservationId')
-      .sort({ position: 1 });
+    const queue = await prisma.waitingQueue.findMany({
+      where: { status: 'waiting', ...(activityId ? { activityId: String(activityId) } : {}) },
+      include: { activity: { select: { id: true, name: true, type: true } } },
+      orderBy: { position: 'asc' },
+    });
 
     res.json(queue.map(q => ({
-      id: q._id.toString(),
-      reservationId: q.reservationId.toString(),
+      id: q.id,
+      reservationId: q.reservationId,
       activityId: q.activityId,
+      activity: q.activity,
       customerName: q.customerName,
       customerPhone: q.customerPhone,
       durationMinutes: q.durationMinutes,

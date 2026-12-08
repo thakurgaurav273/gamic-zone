@@ -1,78 +1,50 @@
-# a3houseoffriends Backend API
+# A3 House of Friends — Backend (v2)
 
-Complete backend API for the a3houseoffriends queue and booking system.
+Express + TypeScript API for queue, booking, food ordering and inventory.
 
-## Features
-
-- ✅ RESTful API with Express.js
-- ✅ MongoDB database with Mongoose ODM
-- ✅ JWT authentication
-- ✅ Role-based access control (Admin/Staff)
-- ✅ Razorpay payment integration
-- ✅ Session management
-- ✅ Food ordering system
-- ✅ Activity and unit management
-
-## Setup
-
-### Prerequisites
-
-- Node.js 18+ 
-- MongoDB 6+ (or MongoDB Atlas account)
-- Razorpay account (for payments)
-
-### Installation
-
-1. Install dependencies:
-```bash
-cd backend
-npm install
-```
-
-2. Set up environment variables:
-```bash
-cp .env.example .env
-# Edit .env with your configuration
-```
-
-3. Set up MongoDB:
-```bash
-# MongoDB creates databases automatically, no need to create manually
-# Just ensure MongoDB is running
-```
-
-4. Verify connection:
-```bash
-npm run check-db
-```
-
-5. Seed initial data:
-```bash
-npm run seed
-```
-
-### Environment Variables
-
-See `.env.example` for all required variables:
-
-- `MONGODB_URI` - MongoDB connection string (or use DB_HOST, DB_PORT, DB_NAME)
-- `JWT_SECRET` - Secret key for JWT tokens
-- `RAZORPAY_KEY_ID` - Razorpay API key
-- `RAZORPAY_KEY_SECRET` - Razorpay API secret
-- `FRONTEND_URL` - Frontend URL for CORS
+- ✅ PostgreSQL with Prisma ORM (`prisma/schema.prisma`)
+- ✅ Redis for locks, session timer state and the Socket.io adapter
+- ✅ Socket.io real-time updates
+- ✅ JWT auth with admin / staff / chef roles
+- ✅ Razorpay payments + webhooks
+- ✅ Cron jobs for session start/end, reservation expiry and timer broadcasts
 
 ## Running
 
-### Development
+The easiest way is Docker from the repo root (`docker compose up --build`), see the root
+[README](../README.md). To run the API directly on your machine:
+
 ```bash
-npm run dev
+docker compose up -d postgres redis   # from repo root, or use your own Postgres/Redis
+cp .env.example .env
+npm install                           # also runs prisma generate
+npm run db:push                       # create tables from schema.prisma
+npm run db:seed                       # admin user + sample data
+npm run dev                           # http://localhost:3001
 ```
 
-### Production
-```bash
-npm run build
-npm start
-```
+### Database scripts
+
+| Script | What it does |
+|--------|--------------|
+| `npm run db:generate` | Regenerate the Prisma client after editing the schema |
+| `npm run db:push` | Sync the schema to the database without migration files |
+| `npm run db:migrate -- --name <name>` | Create + apply a migration (development) |
+| `npm run db:deploy` | Apply committed migrations (production) |
+| `npm run db:seed` | Idempotent seed: admin/staff/chef users, sample activities, menu, inventory |
+| `npm run db:studio` | Prisma Studio DB browser |
+
+### Environment variables
+
+See `.env.example`. The important ones:
+
+- `DATABASE_URL` – Postgres connection string
+- `REDIS_URL` – Redis connection string
+- `JWT_SECRET` – secret for signing tokens
+- `FRONTEND_URL` – allowed CORS origin
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SEED_SAMPLE_DATA` – used by the seed
+- `SEED_ON_START` – Docker only: run the seed every time the container starts
 
 ## API Endpoints
 
@@ -109,54 +81,38 @@ npm start
 
 ## Database Schema
 
-MongoDB uses collections (similar to tables). See model files in `src/models/` for schemas.
+Tables (see `prisma/schema.prisma`): `users`, `activities`, `activity_units`, `reservations`,
+`waiting_queue`, `sessions`, `menu_categories`, `menu_items`, `food_orders`,
+`food_order_items`, `payment_events`, `inventory_categories`, `inventory_items`,
+`equipment_assignments`, `maintenance_logs`, `stock_transactions`.
 
-Main collections:
-- `users` - Admin and staff users
-- `activities` - Activity types and pricing
-- `activityunits` - Individual units (tables, stations, etc.)
-- `sessions` - Active and past sessions
-- `menuitems` - Food menu items
-- `foodorders` - Food orders
-
-**Note:** MongoDB creates collections automatically when first document is inserted. No migrations needed!
-
-## Default Credentials
-
-After seeding:
-- Username: `admin`
-- Password: `admin123`
-
-**Change these immediately in production!**
+All primary keys are UUIDs. Status/type columns are text holding the same values as v1
+(e.g. `per-minute`, `pending_approval`). `qrContext`, `pauseHistory`, `challengeData` and
+payment payloads are `jsonb`.
 
 ## Project Structure
 
 ```
 backend/
+├── prisma/
+│   ├── schema.prisma    # Database schema
+│   └── seed.ts          # Seed script
+├── docker/
+│   └── entrypoint.sh    # Container start: generate, migrate/push, seed
 ├── src/
-│   ├── config/         # Configuration files
+│   ├── config/          # Prisma client, Redis
 │   ├── controllers/     # Request handlers
-│   ├── database/        # Migrations and seeds
-│   ├── lib/             # Utility functions
-│   ├── middleware/      # Express middleware
-│   ├── models/          # Database models
+│   ├── jobs/            # Cron jobs
+│   ├── lib/             # Pricing, queue manager, lookups
+│   ├── middleware/      # Auth, validation, error handling
 │   ├── routes/          # API routes
-│   └── server.ts        # Main server file
-├── .env.example        # Environment template
-├── package.json
-└── tsconfig.json
+│   ├── types/           # Shared domain types
+│   ├── websocket/       # Socket.io server
+│   └── server.ts        # Entry point
+├── Dockerfile
+└── .env.example
 ```
-
-## Security
-
-- JWT tokens for authentication
-- Password hashing with bcrypt
-- Input validation with Zod
-- SQL injection protection with parameterized queries
-- CORS configuration
-- Rate limiting (can be added)
 
 ## License
 
 ISC
-

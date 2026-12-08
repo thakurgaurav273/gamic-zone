@@ -1,0 +1,426 @@
+// A3 House of Friends — v2 (PostgreSQL)
+// String-valued "enums" (status, type, ...) are kept as text columns so the
+// API keeps the exact values the frontend already uses (e.g. "per-minute",
+// "in-progress"). Allowed values are enforced in TypeScript (src/types/domain.ts)
+// and by the zod validators.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  username  String   @unique @db.VarChar(50)
+  email     String?  @unique
+  password  String
+  role      String // admin | staff | chef
+  name      String
+  branchId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  equipmentAssigned   EquipmentAssignment[] @relation("AssignedBy")
+  equipmentUnassigned EquipmentAssignment[] @relation("UnassignedBy")
+  maintenanceLogs     MaintenanceLog[]
+  stockTransactions   StockTransaction[]
+
+  @@map("users")
+}
+
+// ─── Activities ─────────────────────────────────────────────
+
+model Activity {
+  id              String   @id @default(uuid()) @db.Uuid
+  type            String
+  name            String
+  description     String?
+  pricingType     String // per-minute | per-hour | fixed-duration
+  baseRate        Float
+  duration        Int? // for fixed-duration activities
+  minimumDuration Int      @default(30)
+  peakMultiplier  Float?
+  bufferTime      Int      @default(5)
+  enabled         Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  units        ActivityUnit[]
+  reservations Reservation[]
+  sessions     Session[]
+  queueEntries WaitingQueue[]
+
+  @@index([enabled])
+  @@map("activities")
+}
+
+model ActivityUnit {
+  id         String   @id @default(uuid()) @db.Uuid
+  activityId String   @db.Uuid
+  name       String
+  status     String   @default("available") // available | occupied | maintenance
+  location   String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  activity             Activity              @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  reservations         Reservation[]
+  sessions             Session[]
+  equipmentAssignments EquipmentAssignment[]
+  maintenanceLogs      MaintenanceLog[]
+
+  @@unique([activityId, name])
+  @@index([activityId])
+  @@index([status])
+  @@map("activity_units")
+}
+
+// ─── Reservations / queue / sessions ────────────────────────
+
+model Reservation {
+  id              String    @id @default(uuid()) @db.Uuid
+  activityId      String    @db.Uuid
+  unitId          String?   @db.Uuid
+  startTime       DateTime
+  endTime         DateTime
+  durationMinutes Int
+  amount          Float
+  // pending_payment | pending_approval | payment_confirmed | expired | cancelled | payment_failed
+  status          String    @default("pending_payment")
+  paymentIntentId String?
+  paymentId       String?
+  customerName    String
+  customerPhone   String
+  qrContext       Json      @default("{}")
+  expiresAt       DateTime
+  confirmedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  activity     Activity       @relation(fields: [activityId], references: [id])
+  unit         ActivityUnit?  @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  sessions     Session[]
+  queueEntries WaitingQueue[]
+
+  @@index([activityId, startTime, endTime])
+  @@index([status])
+  @@index([expiresAt])
+  @@index([paymentIntentId])
+  @@map("reservations")
+}
+
+model WaitingQueue {
+  id              String    @id @default(uuid()) @db.Uuid
+  reservationId   String    @db.Uuid
+  activityId      String    @db.Uuid
+  customerName    String
+  customerPhone   String
+  durationMinutes Int
+  amount          Float
+  paymentId       String
+  paymentStatus   String // paid | offline
+  position        Int
+  status          String    @default("waiting") // waiting | processing | assigned | cancelled | expired
+  qrContext       Json      @default("{}")
+  assignedAt      DateTime?
+  sessionId       String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  activity    Activity    @relation(fields: [activityId], references: [id])
+  session     Session?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([activityId, status, position])
+  @@index([reservationId])
+  @@index([customerPhone])
+  @@index([status, position])
+  @@map("waiting_queue")
+}
+
+model Session {
+  id                  String    @id @default(uuid()) @db.Uuid
+  reservationId       String?   @db.Uuid
+  activityId          String    @db.Uuid
+  activityType        String
+  unitId              String    @db.Uuid
+  customerName        String
+  customerPhone       String
+  startTime           DateTime  @default(now())
+  endTime             DateTime
+  actualStartTime     DateTime?
+  actualEndTime       DateTime?
+  duration            Int // minutes
+  durationMinutes     Int? // alias for duration
+  baseAmount          Float
+  amount              Float? // alias for baseAmount
+  finalAmount         Float?
+  paymentStatus       String    @default("pending") // pending | paid | failed | offline
+  paymentId           String?
+  razorpayOrderId     String?
+  qrContext           Json      @default("{}")
+  // scheduled | active | completed | ended | paused | cancelled
+  status              String    @default("scheduled")
+  extended            Boolean   @default(false)
+  // [{ startTime, endTime?, duration?, reason?, pausedBy? }]
+  pauseHistory        Json      @default("[]")
+  totalPausedDuration Float     @default(0)
+  currentPauseStart   DateTime?
+  isChallengeSession  Boolean   @default(false)
+  // { sessionType, players[], winner?, winnerSelectedBy, ... }
+  challengeData       Json?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  activity     Activity       @relation(fields: [activityId], references: [id])
+  reservation  Reservation?   @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  unit         ActivityUnit   @relation(fields: [unitId], references: [id])
+  foodOrders   FoodOrder[]
+  queueEntries WaitingQueue[]
+
+  @@index([activityId])
+  @@index([unitId])
+  @@index([status])
+  @@index([customerPhone])
+  @@index([paymentStatus])
+  @@index([startTime])
+  @@index([createdAt(sort: Desc)])
+  @@map("sessions")
+}
+
+// ─── Food ordering ──────────────────────────────────────────
+
+model MenuCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  order       Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([order])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  category    String // MenuCategory.slug
+  description String?
+  price       Float
+  available   Boolean  @default(true)
+  imageUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orderItems FoodOrderItem[]
+
+  @@index([category])
+  @@index([available])
+  @@map("menu_items")
+}
+
+model FoodOrder {
+  id                 String    @id @default(uuid()) @db.Uuid
+  totalAmount        Float
+  customerName       String
+  customerPhone      String
+  qrContext          Json      @default("{}")
+  sessionId          String?   @db.Uuid
+  status             String    @default("pending") // pending | preparing | ready | served | cancelled
+  paymentStatus      String    @default("pending") // pending | paid | failed | offline
+  paymentId          String?
+  razorpayOrderId    String?
+  estimatedReadyTime DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  items   FoodOrderItem[]
+  session Session?        @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([customerPhone])
+  @@index([sessionId])
+  @@index([createdAt(sort: Desc)])
+  @@map("food_orders")
+}
+
+model FoodOrderItem {
+  id         String  @id @default(uuid()) @db.Uuid
+  orderId    String  @db.Uuid
+  menuItemId String  @db.Uuid
+  quantity   Int
+  price      Float
+  notes      String?
+
+  order    FoodOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem  @relation(fields: [menuItemId], references: [id])
+
+  @@index([orderId])
+  @@map("food_order_items")
+}
+
+// ─── Payments ───────────────────────────────────────────────
+
+model PaymentEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  provider   String   @default("razorpay")
+  event      String
+  entityType String? // reservation | session | order
+  entityId   String?
+  orderId    String?
+  paymentId  String?
+  status     String?
+  amount     Float?
+  currency   String?
+  notes      Json?
+  rawPayload Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([event])
+  @@index([entityId])
+  @@index([orderId])
+  @@index([paymentId])
+  @@index([createdAt(sort: Desc)])
+  @@map("payment_events")
+}
+
+// ─── Inventory ──────────────────────────────────────────────
+
+model InventoryCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  // gaming-equipment | furniture | consumables | electronics | food-beverages | maintenance-supplies | other
+  type        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items InventoryItem[]
+
+  @@map("inventory_categories")
+}
+
+model InventoryItem {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String
+  sku            String    @unique
+  categoryId     String    @db.Uuid
+  type           String // equipment | consumable | furniture | electronics | other
+  description    String?
+  brand          String?
+  itemModel      String?
+  status         String    @default("active") // active | inactive | maintenance | retired
+  stockTracking  String    @default("none") // none | quantity | serialized
+  currentStock   Float?
+  minStockLevel  Float?
+  maxStockLevel  Float?
+  unit           String?   @default("pieces")
+  costPrice      Float?
+  sellingPrice   Float?
+  location       String?
+  purchaseDate   DateTime?
+  warrantyExpiry DateTime?
+  serialNumber   String?
+  barcode        String?
+  imageUrl       String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  category          InventoryCategory     @relation(fields: [categoryId], references: [id])
+  assignments       EquipmentAssignment[]
+  maintenanceLogs   MaintenanceLog[]
+  stockTransactions StockTransaction[]
+
+  @@index([categoryId])
+  @@index([status])
+  @@index([location])
+  @@index([currentStock])
+  @@map("inventory_items")
+}
+
+model EquipmentAssignment {
+  id                String    @id @default(uuid()) @db.Uuid
+  inventoryItemId   String    @db.Uuid
+  serviceInstanceId String    @db.Uuid // ActivityUnit.id
+  assignedAt        DateTime  @default(now())
+  assignedById      String?   @db.Uuid
+  unassignedAt      DateTime?
+  unassignedById    String?   @db.Uuid
+  isActive          Boolean   @default(true)
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  serviceInstance ActivityUnit  @relation(fields: [serviceInstanceId], references: [id], onDelete: Cascade)
+  assignedBy      User?         @relation("AssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  unassignedBy    User?         @relation("UnassignedBy", fields: [unassignedById], references: [id], onDelete: SetNull)
+
+  @@index([inventoryItemId])
+  @@index([serviceInstanceId])
+  @@index([isActive])
+  @@map("equipment_assignments")
+}
+
+model MaintenanceLog {
+  id                  String    @id @default(uuid()) @db.Uuid
+  inventoryItemId     String?   @db.Uuid
+  serviceInstanceId   String?   @db.Uuid
+  type                String // routine | repair | inspection | upgrade | cleaning
+  status              String    @default("scheduled") // scheduled | in-progress | completed | cancelled
+  title               String
+  description         String?
+  scheduledDate       DateTime?
+  completedDate       DateTime?
+  performedById       String?   @db.Uuid
+  cost                Float?
+  partsReplaced       String[]  @default([])
+  notes               String?
+  nextMaintenanceDate DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  serviceInstance ActivityUnit?  @relation(fields: [serviceInstanceId], references: [id], onDelete: Cascade)
+  performedBy     User?          @relation(fields: [performedById], references: [id], onDelete: SetNull)
+
+  @@index([inventoryItemId])
+  @@index([serviceInstanceId])
+  @@index([status])
+  @@index([scheduledDate])
+  @@map("maintenance_logs")
+}
+
+model StockTransaction {
+  id              String   @id @default(uuid()) @db.Uuid
+  inventoryItemId String   @db.Uuid
+  type            String // purchase | sale | adjustment | transfer | waste | return
+  reason          String
+  quantity        Float // positive = in, negative = out
+  unitPrice       Float?
+  totalAmount     Float?
+  referenceNumber String?
+  performedById   String?  @db.Uuid
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  performedBy   User?         @relation(fields: [performedById], references: [id], onDelete: SetNull)
+
+  @@index([inventoryItemId])
+  @@index([type])
+  @@index([createdAt(sort: Desc)])
+  @@map("stock_transactions")
+}

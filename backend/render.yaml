@@ -4,10 +4,21 @@ services:
     env: node
     plan: free
     buildCommand: cd backend && npm install && npm run build
-    startCommand: cd backend && npm start
+    # Applies migrations (or pushes the schema if none exist yet), then starts the API
+    startCommand: cd backend && sh docker/entrypoint.sh node dist/server.js
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 10000
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: SEED_ON_START
+        value: "true"
+      - key: SEED_SAMPLE_DATA
+        value: "false"
     healthCheckPath: /health

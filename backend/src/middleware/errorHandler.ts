@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { Prisma } from '@prisma/client';
 
 export class AppError extends Error {
   statusCode: number;
@@ -12,17 +13,38 @@ export class AppError extends Error {
   }
 }
 
+/** Map Prisma errors to HTTP status codes (replaces Mongoose CastError / duplicate key handling). */
+const fromPrisma = (err: unknown): { status: number; message: string } | null => {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    switch (err.code) {
+      case 'P2002':
+        return { status: 409, message: `Duplicate value for ${(err.meta?.target as string[] | undefined)?.join(', ') || 'unique field'}` };
+      case 'P2025':
+        return { status: 404, message: 'Record not found' };
+      case 'P2003':
+        return { status: 400, message: 'Related record not found' };
+      case 'P2023':
+        return { status: 400, message: 'Invalid id' };
+    }
+  }
+  if (err instanceof Prisma.PrismaClientValidationError) {
+    return { status: 400, message: 'Invalid request data' };
+  }
+  return null;
+};
+
 export const errorHandler = (
   err: Error | AppError,
   req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction
 ): void => {
-  const statusCode = err instanceof AppError ? err.statusCode : 500;
-  const message = err.message || 'Internal server error';
+  const mapped = fromPrisma(err);
+  const statusCode = err instanceof AppError ? err.statusCode : mapped?.status ?? 500;
+  const message = mapped?.message || err.message || 'Internal server error';
 
   console.error('Error:', {
-    message,
+    message: err.message,
     stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
     url: req.url,
     method: req.method,
@@ -37,4 +59,3 @@ export const errorHandler = (
 export const notFoundHandler = (req: Request, res: Response): void => {
   res.status(404).json({ error: 'Route not found' });
 };
-

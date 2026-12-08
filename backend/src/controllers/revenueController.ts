@@ -1,118 +1,81 @@
 import { Request, Response, NextFunction } from 'express';
-import { SessionModel } from '../models/Session.js';
-import { FoodOrderModel } from '../models/Order.js';
-import { ActivityModel } from '../models/Activity.js';
+import { Prisma } from '@prisma/client';
 import { stringify } from 'csv-stringify/sync';
+import { prisma } from '../config/database.js';
 
-export const exportRevenueData = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+const PAID = ['paid', 'offline'];
+
+/** Inclusive local-day range from YYYY-MM-DD query params (same semantics as the Mongo version). */
+const parseRange = (startDate?: unknown, endDate?: unknown) => {
+  if (!startDate || !endDate) return null;
+  return {
+    start: new Date(`${startDate}T00:00:00`),
+    end: new Date(`${endDate}T23:59:59.999`),
+  };
+};
+
+/** SQL condition for one half of the revenue UNION; `alias` is the table alias (s = sessions, o = food_orders). */
+const paidWhere = (alias: 's' | 'o', range: ReturnType<typeof parseRange>) => {
+  const t = Prisma.raw(alias);
+  return range
+    ? Prisma.sql`${t}."paymentStatus" IN ('paid', 'offline') AND ${t}."createdAt" >= ${range.start}::timestamp AND ${t}."createdAt" <= ${range.end}::timestamp`
+    : Prisma.sql`${t}."paymentStatus" IN ('paid', 'offline')`;
+};
+
+const SESSION_AMOUNT = Prisma.sql`COALESCE(s."finalAmount", s."amount", s."baseAmount", 0)`;
+
+export const exportRevenueData = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { startDate: startDateParam, endDate: endDateParam } = req.query;
+    const { startDate, endDate } = req.query;
+    const range = parseRange(startDate, endDate);
+    const createdAt = range ? { gte: range.start, lte: range.end } : undefined;
 
-    const sessionQuery: any = {
-      paymentStatus: { $in: ['paid', 'offline'] },
-    };
+    const [sessions, orders] = await Promise.all([
+      prisma.session.findMany({
+        where: { paymentStatus: { in: PAID }, createdAt },
+        include: { activity: { select: { type: true, name: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.foodOrder.findMany({
+        where: { paymentStatus: { in: PAID }, createdAt },
+        include: { items: { include: { menuItem: { select: { name: true } } } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
 
-    const orderQuery: any = {
-      paymentStatus: { $in: ['paid', 'offline'] },
-    };
-
-    let start = startDateParam ? new Date(startDateParam as string) : new Date(0);
-    let end = endDateParam ? new Date(endDateParam as string) : new Date();
-
-    if (startDateParam && endDateParam) {
-      const start = new Date(`${startDateParam}T00:00:00`);
-      const end = new Date(`${endDateParam}T23:59:59.999`);
-
-      sessionQuery.createdAt = { $gte: start, $lte: end };
-      orderQuery.createdAt = { $gte: start, $lte: end };
-    }
-
-    const pageSize = 100;
-    let allSessions: any[] = [];
-    let allOrders: any[] = [];
-
-    const sessionCount = await SessionModel.countDocuments(sessionQuery);
-    const orderCount = await FoodOrderModel.countDocuments(orderQuery);
-
-    const sessionPages = Math.ceil(sessionCount / pageSize);
-    const orderPages = Math.ceil(orderCount / pageSize);
-
-    for (let page = 0; page < sessionPages; page++) {
-      const sessions = await SessionModel.find(sessionQuery)
-        .populate('activityId', 'type name')
-        .sort({ createdAt: 1 })
-        .skip(page * pageSize)
-        .limit(pageSize);
-
-      allSessions = allSessions.concat(sessions);
-    }
-
-    for (let page = 0; page < orderPages; page++) {
-      const orders = await FoodOrderModel.find(orderQuery)
-        .sort({ createdAt: 1 })
-        .skip(page * pageSize)
-        .limit(pageSize);
-
-      allOrders = allOrders.concat(orders);
-    }
-
-    const activityMap = new Map();
-    const activityIds = [...new Set(allSessions.map(s => s.activityId?.toString()))];
-    const activities = await ActivityModel.find({
-      _id: { $in: activityIds.filter(id => id).map(id => id as any) },
-    });
-    activities.forEach(a => activityMap.set(a._id.toString(), a.type || a.name));
-
-    const csvData: any[] = [];
-
-    allSessions.forEach((session: any) => {
-      csvData.push({
-        date: new Date(session.createdAt).toISOString().split('T')[0],
+    const csvData = [
+      ...sessions.map((session) => ({
+        date: session.createdAt.toISOString().split('T')[0],
         type: 'Session',
-        category: activityMap.get(session.activityId?.toString()) || session.activityType || 'Unknown',
+        category: session.activity?.type || session.activity?.name || session.activityType || 'Unknown',
         customerName: session.customerName || '',
         customerPhone: session.customerPhone || '',
         description: `${session.duration || 0} minutes`,
         paymentMethod: session.paymentStatus === 'offline' ? 'Offline' : 'Online',
         amount: session.finalAmount || session.amount || 0,
         paymentStatus: session.paymentStatus || '',
-      });
-    });
-
-    allOrders.forEach((order: any) => {
-      const itemsList = order.items?.map((item: any) =>
-        `${item.menuItemId?.name || 'Unknown'} x${item.quantity || 1}`
-      ).join(', ') || '';
-
-      csvData.push({
-        date: new Date(order.createdAt).toISOString().split('T')[0],
+      })),
+      ...orders.map((order) => ({
+        date: order.createdAt.toISOString().split('T')[0],
         type: 'Food & Beverages',
         category: 'Food & Beverages',
         customerName: order.customerName || '',
         customerPhone: order.customerPhone || '',
-        description: itemsList,
+        description: order.items.map((item) => `${item.menuItem?.name || 'Unknown'} x${item.quantity || 1}`).join(', '),
         paymentMethod: order.paymentStatus === 'offline' ? 'Offline' : 'Online',
         amount: order.totalAmount || 0,
         paymentStatus: order.paymentStatus || '',
-      });
-    });
-
-    csvData.sort((a, b) => {
-      const dateA = new Date(a.date);
-      const dateB = new Date(b.date);
-      return dateA.getTime() - dateB.getTime();
-    });
+      })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
 
     const csv = stringify(csvData, {
       header: true,
       columns: ['date', 'type', 'category', 'customerName', 'customerPhone', 'description', 'paymentMethod', 'amount', 'paymentStatus'],
     });
 
-    const filename = `revenue-export-${start.toISOString().split('T')[0]}-to-${end.toISOString().split('T')[0]}.csv`;
+    const startLabel = (startDate as string) || new Date(0).toISOString().split('T')[0];
+    const endLabel = (endDate as string) || new Date().toISOString().split('T')[0];
+    const filename = `revenue-export-${startLabel}-to-${endLabel}.csv`;
 
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -122,217 +85,91 @@ export const exportRevenueData = async (
   }
 };
 
-export const getRevenueData = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+interface RevenueRow {
+  id: string;
+  date: Date;
+  type: 'session' | 'order';
+  category: string;
+  customerName: string;
+  customerPhone: string;
+  description: string;
+  amount: number;
+  paymentStatus: string;
+  paymentMethod: string;
+  activityId: string | null;
+}
+
+export const getRevenueData = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { startDate, endDate, page = '1', limit = '50' } = req.query;
 
-    const pageNum = parseInt(page as string, 10);
-    const limitNum = parseInt(limit as string, 10);
+    const pageNum = parseInt(page as string, 10) || 1;
+    const limitNum = parseInt(limit as string, 10) || 50;
     const skip = (pageNum - 1) * limitNum;
 
-    // Build filters
-    const sessionMatch: any = { paymentStatus: { $in: ['paid', 'offline'] } };
-    const orderMatch: any = { paymentStatus: { $in: ['paid', 'offline'] } };
+    const range = parseRange(startDate, endDate);
 
-    if (startDate && endDate) {
-      const start = new Date(`${startDate}T00:00:00`);
-      const end = new Date(`${endDate}T23:59:59.999`);
-      sessionMatch.createdAt = { $gte: start, $lte: end };
-      orderMatch.createdAt = { $gte: start, $lte: end };
-    }
+    // One row per paid session or order. Session category = activity type (falls back to stored activityType).
+    const revenueUnion = Prisma.sql`
+      SELECT s."id"::text AS "id", s."createdAt" AS "date", 'session' AS "type",
+             COALESCE(a."type", s."activityType", 'Unknown') AS "category",
+             s."customerName", s."customerPhone",
+             COALESCE(s."duration", 0)::text || ' minutes' AS "description",
+             ${SESSION_AMOUNT}::float8 AS "amount",
+             s."paymentStatus",
+             CASE WHEN s."paymentStatus" = 'offline' THEN 'Offline' ELSE 'Online' END AS "paymentMethod",
+             s."activityId"::text AS "activityId"
+      FROM "sessions" s
+      LEFT JOIN "activities" a ON a."id" = s."activityId"
+      WHERE ${paidWhere('s', range)}
+      UNION ALL
+      SELECT o."id"::text, o."createdAt", 'order', 'Food & Beverages',
+             o."customerName", o."customerPhone",
+             (SELECT COUNT(*) FROM "food_order_items" i WHERE i."orderId" = o."id")::text || ' items',
+             COALESCE(o."totalAmount", 0)::float8,
+             o."paymentStatus",
+             CASE WHEN o."paymentStatus" = 'offline' THEN 'Offline' ELSE 'Online' END,
+             NULL
+      FROM "food_orders" o
+      WHERE ${paidWhere('o', range)}
+    `;
 
-    // Pipeline for paginated data
-    const pipeline: any[] = [
-      { $match: sessionMatch },
-      {
-        $project: {
-          id: { $toString: '$_id' },
-          date: '$createdAt',
-          type: { $literal: 'session' },
-          category: { $ifNull: ['$activityType', 'Unknown'] },
-          customerName: '$customerName',
-          customerPhone: '$customerPhone',
-          description: { $concat: [{ $toString: { $ifNull: ['$duration', 0] } }, ' minutes'] },
-          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] },
-          paymentStatus: '$paymentStatus',
-          paymentMethod: { $cond: [{ $eq: ['$paymentStatus', 'offline'] }, 'Offline', 'Online'] },
-          activityId: 1
-        }
-      },
-      {
-        $unionWith: {
-          coll: 'foodorders',
-          pipeline: [
-            { $match: orderMatch },
-            {
-              $project: {
-                id: { $toString: '$_id' },
-                date: '$createdAt',
-                type: { $literal: 'order' },
-                category: { $literal: 'Food & Beverages' },
-                customerName: '$customerName',
-                customerPhone: '$customerPhone',
-                description: { $concat: [{ $toString: { $size: { $ifNull: ['$items', []] } } }, ' items'] },
-                amount: { $ifNull: ['$totalAmount', 0] },
-                paymentStatus: '$paymentStatus',
-                paymentMethod: { $cond: [{ $eq: ['$paymentStatus', 'offline'] }, 'Offline', 'Online'] }
-              }
-            }
-          ]
-        }
-      },
-      { $sort: { date: -1 } }
-    ];
+    const [data, summaryRows, breakdown, trend] = await Promise.all([
+      prisma.$queryRaw<RevenueRow[]>`
+        SELECT * FROM (${revenueUnion}) r
+        ORDER BY r."date" DESC
+        OFFSET ${skip} LIMIT ${limitNum}
+      `,
+      prisma.$queryRaw<
+        { totalRevenue: number; sessionRevenue: number; orderRevenue: number; sessionCount: number; orderCount: number }[]
+      >`
+        SELECT
+          COALESCE(SUM(r."amount"), 0)::float8 AS "totalRevenue",
+          COALESCE(SUM(r."amount") FILTER (WHERE r."type" = 'session'), 0)::float8 AS "sessionRevenue",
+          COALESCE(SUM(r."amount") FILTER (WHERE r."type" = 'order'), 0)::float8 AS "orderRevenue",
+          COUNT(*) FILTER (WHERE r."type" = 'session')::int AS "sessionCount",
+          COUNT(*) FILTER (WHERE r."type" = 'order')::int AS "orderCount"
+        FROM (${revenueUnion}) r
+      `,
+      prisma.$queryRaw<{ label: string; amount: number }[]>`
+        SELECT r."category" AS "label", SUM(r."amount")::float8 AS "amount"
+        FROM (${revenueUnion}) r
+        GROUP BY r."category"
+        ORDER BY "amount" DESC
+      `,
+      prisma.$queryRaw<{ date: string; revenue: number }[]>`
+        SELECT to_char(r."date" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "date", SUM(r."amount")::float8 AS "revenue"
+        FROM (${revenueUnion}) r
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `,
+    ]);
 
-    // Data execution
-    const dataPipeline = [...pipeline, { $skip: skip }, { $limit: limitNum }];
-    const allData = await SessionModel.aggregate(dataPipeline);
-
-    // Populate activity names for session types (aggregation doesn't populate automatically)
-    const activityIds = allData.filter(d => d.type === 'session' && d.activityId).map(d => d.activityId);
-    const activities = await ActivityModel.find({ _id: { $in: activityIds } });
-    const activityMap = new Map(activities.map(a => [a._id.toString(), a.type || a.name]));
-
-    const formattedData = allData.map(d => ({
-      ...d,
-      category: d.type === 'session' ? (activityMap.get(d.activityId?.toString()) || d.category) : d.category
-    }));
-
-    // Summary/Stats execution
-    const summaryPipeline: any[] = [
-      { $match: sessionMatch },
-      {
-        $project: {
-          type: { $literal: 'session' },
-          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] }
-        }
-      },
-      {
-        $unionWith: {
-          coll: 'foodorders',
-          pipeline: [
-            { $match: orderMatch },
-            {
-              $project: {
-                type: { $literal: 'order' },
-                amount: { $ifNull: ['$totalAmount', 0] }
-              }
-            }
-          ]
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          totalRevenue: { $sum: '$amount' },
-          sessionRevenue: { $sum: { $cond: [{ $eq: ['$type', 'session'] }, '$amount', 0] } },
-          orderRevenue: { $sum: { $cond: [{ $eq: ['$type', 'order'] }, '$amount', 0] } },
-          sessionCount: { $sum: { $cond: [{ $eq: ['$type', 'session'] }, 1, 0] } },
-          orderCount: { $sum: { $cond: [{ $eq: ['$type', 'order'] }, 1, 0] } }
-        }
-      }
-    ];
-
-    const summaryResults = await SessionModel.aggregate(summaryPipeline);
-    const summary = summaryResults[0] || {
-      totalRevenue: 0, sessionRevenue: 0, orderRevenue: 0, sessionCount: 0, orderCount: 0
-    };
-    if (summary._id) delete summary._id;
-
-    // Breakdown aggregation
-    const breakdownPipeline: any[] = [
-      { $match: sessionMatch },
-      {
-        $project: {
-          category: { $ifNull: ['$activityType', 'Unknown'] },
-          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] },
-          activityId: 1
-        }
-      },
-      {
-        $unionWith: {
-          coll: 'foodorders',
-          pipeline: [
-            { $match: orderMatch },
-            {
-              $project: {
-                category: { $literal: 'Food & Beverages' },
-                amount: { $ifNull: ['$totalAmount', 0] }
-              }
-            }
-          ]
-        }
-      },
-      {
-        $group: {
-          _id: '$category',
-          amount: { $sum: '$amount' },
-          activityId: { $first: '$activityId' }
-        }
-      }
-    ];
-
-    const breakdownData = await SessionModel.aggregate(breakdownPipeline);
-
-    // Resolve activity names for breakdown
-    const breakdownActivityIds = breakdownData.filter(d => d.activityId).map(d => d.activityId);
-    const breakdownActivities = await ActivityModel.find({ _id: { $in: breakdownActivityIds } });
-    const breakdownActivityMap = new Map(breakdownActivities.map(a => [a._id.toString(), a.type || a.name]));
-
-    const formattedBreakdown = breakdownData.map(d => ({
-      label: d._id === 'Unknown' && d.activityId ? (breakdownActivityMap.get(d.activityId.toString()) || 'Unknown') : d._id,
-      amount: d.amount
-    })).sort((a, b) => b.amount - a.amount);
-
-    // Daily trend aggregation
-    const trendPipeline: any[] = [
-      { $match: sessionMatch },
-      {
-        $project: {
-          date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-          amount: { $ifNull: ['$finalAmount', { $ifNull: ['$amount', { $ifNull: ['$baseAmount', 0] }] }] }
-        }
-      },
-      {
-        $unionWith: {
-          coll: 'foodorders',
-          pipeline: [
-            { $match: orderMatch },
-            {
-              $project: {
-                date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-                amount: { $ifNull: ['$totalAmount', 0] }
-              }
-            }
-          ]
-        }
-      },
-      {
-        $group: {
-          _id: '$date',
-          revenue: { $sum: '$amount' }
-        }
-      },
-      { $sort: { _id: 1 } },
-      {
-        $project: {
-          date: '$_id',
-          revenue: 1,
-          _id: 0
-        }
-      }
-    ];
-
-    const trendData = await SessionModel.aggregate(trendPipeline);
-
+    const summary = summaryRows[0] || { totalRevenue: 0, sessionRevenue: 0, orderRevenue: 0, sessionCount: 0, orderCount: 0 };
     const totalRecords = summary.sessionCount + summary.orderCount;
 
     res.json({
-      data: formattedData,
+      data,
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -341,9 +178,9 @@ export const getRevenueData = async (
       },
       summary: {
         ...summary,
-        breakdown: formattedBreakdown,
-        trend: trendData
-      }
+        breakdown,
+        trend,
+      },
     });
   } catch (error) {
     next(error);

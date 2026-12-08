@@ -1,0 +1,163 @@
+/**
+ * Seed script — idempotent, safe to run on every container start.
+ *   - Admin user (ADMIN_USERNAME / ADMIN_PASSWORD, defaults admin / admin123)
+ *   - Sample activities + units, menu categories + items, inventory categories
+ *     (only inserted when the respective table is empty)
+ */
+import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+
+const prisma = new PrismaClient();
+
+async function seedUsers() {
+  const username = process.env.ADMIN_USERNAME || 'admin';
+  const password = process.env.ADMIN_PASSWORD || 'admin123';
+
+  const existing = await prisma.user.findUnique({ where: { username } });
+  if (existing) {
+    console.log(`👤 Admin user "${username}" already exists`);
+    return;
+  }
+
+  await prisma.user.create({
+    data: {
+      username,
+      password: await bcrypt.hash(password, 10),
+      name: 'Administrator',
+      role: 'admin',
+      email: 'admin@a3house.local',
+    },
+  });
+  await prisma.user.createMany({
+    data: [
+      { username: 'staff', password: await bcrypt.hash('staff123', 10), name: 'Front Desk', role: 'staff' },
+      { username: 'chef', password: await bcrypt.hash('chef123', 10), name: 'Kitchen', role: 'chef' },
+    ],
+    skipDuplicates: true,
+  });
+  console.log(`👤 Created users: ${username}/${password}, staff/staff123, chef/chef123`);
+}
+
+async function seedActivities() {
+  if ((await prisma.activity.count()) > 0) {
+    console.log('🎮 Activities already present, skipping');
+    return;
+  }
+
+  const activities = [
+    {
+      type: 'playstation',
+      name: 'PlayStation 5',
+      description: 'PS5 consoles with the latest titles, 2 controllers per station',
+      pricingType: 'per-hour',
+      baseRate: 150,
+      minimumDuration: 30,
+      peakMultiplier: 1.2,
+      bufferTime: 5,
+      units: ['PS5-1', 'PS5-2', 'PS5-3', 'PS5-4'],
+    },
+    {
+      type: 'snooker',
+      name: 'Snooker',
+      description: 'Full-size snooker tables',
+      pricingType: 'per-hour',
+      baseRate: 300,
+      minimumDuration: 30,
+      peakMultiplier: 1.25,
+      bufferTime: 10,
+      units: ['Table 1', 'Table 2'],
+    },
+    {
+      type: 'racing',
+      name: 'Racing Simulator',
+      description: 'Cockpit racing rigs with wheel and pedals',
+      pricingType: 'fixed-duration',
+      baseRate: 100,
+      duration: 15,
+      minimumDuration: 15,
+      bufferTime: 5,
+      units: ['Rig 1', 'Rig 2'],
+    },
+  ];
+
+  for (const { units, ...activity } of activities) {
+    await prisma.activity.create({
+      data: { ...activity, units: { create: units.map((name) => ({ name })) } },
+    });
+  }
+  console.log(`🎮 Created ${activities.length} activities with units`);
+}
+
+async function seedMenu() {
+  if ((await prisma.menuItem.count()) > 0) {
+    console.log('🍜 Menu already present, skipping');
+    return;
+  }
+
+  await prisma.menuCategory.createMany({
+    data: [
+      { name: 'Chinese', slug: 'chinese', order: 1 },
+      { name: 'Sandwiches', slug: 'sandwiches', order: 2 },
+      { name: 'Pasta', slug: 'pasta', order: 3 },
+      { name: 'Beverages', slug: 'beverages', order: 4 },
+    ],
+    skipDuplicates: true,
+  });
+
+  await prisma.menuItem.createMany({
+    data: [
+      { name: 'Veg Hakka Noodles', category: 'chinese', price: 160, description: 'Wok-tossed noodles with vegetables' },
+      { name: 'Chilli Paneer', category: 'chinese', price: 220 },
+      { name: 'Veg Manchurian', category: 'chinese', price: 180 },
+      { name: 'Grilled Cheese Sandwich', category: 'sandwiches', price: 140 },
+      { name: 'Club Sandwich', category: 'sandwiches', price: 190 },
+      { name: 'Penne Arrabbiata', category: 'pasta', price: 230 },
+      { name: 'White Sauce Pasta', category: 'pasta', price: 240 },
+      { name: 'Cold Coffee', category: 'beverages', price: 120 },
+      { name: 'Fresh Lime Soda', category: 'beverages', price: 80 },
+      { name: 'Masala Chai', category: 'beverages', price: 40 },
+    ],
+  });
+  console.log('🍜 Created menu categories and items');
+}
+
+async function seedInventory() {
+  if ((await prisma.inventoryCategory.count()) > 0) {
+    console.log('📦 Inventory categories already present, skipping');
+    return;
+  }
+
+  const gaming = await prisma.inventoryCategory.create({
+    data: { name: 'Gaming Equipment', type: 'gaming-equipment', description: 'Consoles, controllers, wheels' },
+  });
+  const consumables = await prisma.inventoryCategory.create({
+    data: { name: 'Kitchen Consumables', type: 'food-beverages' },
+  });
+  await prisma.inventoryCategory.create({ data: { name: 'Furniture', type: 'furniture' } });
+
+  await prisma.inventoryItem.createMany({
+    data: [
+      { name: 'DualSense Controller', sku: 'DUA-0001', categoryId: gaming.id, type: 'equipment', brand: 'Sony', stockTracking: 'quantity', currentStock: 10, minStockLevel: 4 },
+      { name: 'Snooker Cue', sku: 'CUE-0001', categoryId: gaming.id, type: 'equipment', stockTracking: 'quantity', currentStock: 8, minStockLevel: 4 },
+      { name: 'Coffee Beans (1kg)', sku: 'COF-0001', categoryId: consumables.id, type: 'consumable', unit: 'kg', stockTracking: 'quantity', currentStock: 2, minStockLevel: 3 },
+    ],
+  });
+  console.log('📦 Created inventory categories and items');
+}
+
+async function main() {
+  await seedUsers();
+  if (process.env.SEED_SAMPLE_DATA !== 'false') {
+    await seedActivities();
+    await seedMenu();
+    await seedInventory();
+  }
+}
+
+main()
+  .then(() => console.log('✅ Seed complete'))
+  .catch((err) => {
+    console.error('❌ Seed failed:', err);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

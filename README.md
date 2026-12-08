@@ -1,315 +1,138 @@
-# A3 House of Friends - Monorepo
+# A3 House of Friends — v2
 
-A comprehensive queue and booking system for managing customer sessions, activities, and food orders. This monorepo contains both the frontend React application and the backend Express API.
+Queue, booking, food ordering and inventory system for A3 House of Friends.
+This monorepo contains the React frontend and the Express API.
+
+**v2 stack:** PostgreSQL (Prisma) + Redis, everything runnable with Docker.
 
 ## 📁 Project Structure
 
 ```
-a3-house/
-├── frontend/          # React + TypeScript + Vite frontend
-├── backend/           # Express + TypeScript + MongoDB backend
-├── package.json       # Root package.json with workspace configuration
-└── README.md          # This file
+a3-house-of-friends/
+├── frontend/                 # React + TypeScript + Vite
+│   ├── Dockerfile            # dev (Vite) and prod (nginx) targets
+│   └── nginx.conf
+├── backend/                  # Express + TypeScript + Prisma
+│   ├── prisma/
+│   │   ├── schema.prisma     # Database schema
+│   │   └── seed.ts           # Admin user + sample data
+│   ├── docker/entrypoint.sh  # Runs migrations / seed, then the server
+│   ├── Dockerfile            # dev (tsx watch) and prod targets
+│   └── src/
+├── docker-compose.yml        # Local dev stack (hot reload)
+└── docker-compose.prod.yml   # Production-style stack
 ```
 
-## 🚀 Quick Start
+## 🚀 Quick Start (Docker — recommended)
 
-### Prerequisites
+Prerequisite: [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
-- **Node.js** (v18 or higher)
-- **MongoDB** (v6 or higher) - [Setup Guide](./backend/MONGODB_SETUP.md)
-- **Redis** (v7 or higher) - For session management and real-time features
-- **npm** (v9 or higher)
+```bash
+docker compose up --build
+```
 
-### Installation
+That starts four containers:
 
-1. **Clone the repository**
-   ```bash
-   git clone <your-repo-url>
-   cd a3-house
-   ```
+| Service   | URL / port                     | Notes |
+|-----------|--------------------------------|-------|
+| frontend  | http://localhost:8081          | Vite dev server, hot reload from `./frontend` |
+| backend   | http://localhost:3001/api      | `tsx watch`, hot reload from `./backend` |
+| postgres  | `localhost:5433`               | user / password / db: `a3house` / `a3house` / `a3houseoffriends` |
+| redis     | `localhost:6380`               | AOF persistence enabled |
 
-2. **Install all dependencies**
-   ```bash
-   npm install
-   ```
-   
-   This will install dependencies for both frontend and backend workspaces.
+On every start the backend container generates the Prisma client, syncs the schema
+(or applies migrations once `backend/prisma/migrations/` exists) and runs the
+idempotent seed.
 
-3. **Set up environment variables**
+**Logins created by the seed**
 
-   **Backend** (`backend/.env`):
-   ```env
-   PORT=3000
-   NODE_ENV=development
-   FRONTEND_URL=http://localhost:5173
-   MONGODB_URI=mongodb://localhost:27017/a3houseoffriends
-   REDIS_URL=redis://localhost:6379
-   JWT_SECRET=your_super_secret_jwt_key_change_in_production_12345
-   JWT_EXPIRES_IN=7d
-   RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxxx
-   RAZORPAY_KEY_SECRET=your_secret_key
-   ```
+| Role  | Username | Password   |
+|-------|----------|------------|
+| admin | `admin`  | `admin123` |
+| staff | `staff`  | `staff123` |
+| chef  | `chef`   | `chef123`  |
 
-   **Frontend** (`frontend/.env`):
-   ```env
-   VITE_API_URL=http://localhost:3000/api
-   VITE_WS_URL=http://localhost:3000
-   ```
+Admin dashboard: http://localhost:8081/admin/login
 
-4. **Start MongoDB and Redis**
-   ```bash
-   # macOS
-   brew services start mongodb-community
-   brew services start redis
-   
-   # Linux
-   sudo systemctl start mongod
-   sudo systemctl start redis-server
-   ```
+### Useful commands
 
-5. **Seed the database**
-   ```bash
-   cd backend
-   npm run seed
-   ```
-   
-   Default admin credentials:
-   - Username: `admin`
-   - Password: `admin123`
+```bash
+docker compose logs -f backend                          # follow API logs
+docker compose exec backend npx prisma studio           # DB browser (port 5555, add -p if needed)
+docker compose exec backend npm run db:seed             # re-run seed
+docker compose exec postgres psql -U a3house a3houseoffriends
+docker compose down                                     # stop
+docker compose down -v                                  # stop and wipe Postgres/Redis data
+```
 
-6. **Start development servers**
+Postgres and Redis use host ports 5433/6380 so they don't clash with a local install; change them with
+`POSTGRES_HOST_PORT` / `REDIS_HOST_PORT`.
 
-   **Option 1: Start both together**
-   ```bash
-   npm run dev
-   ```
+Razorpay keys are optional for local work; set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`
+and `RAZORPAY_WEBHOOK_SECRET` in a root `.env` file and compose will pass them through.
 
-   **Option 2: Start separately**
-   ```bash
-   # Terminal 1 - Backend
-   npm run dev:backend
-   
-   # Terminal 2 - Frontend
-   npm run dev:frontend
-   ```
+### After changing `schema.prisma`
 
-7. **Access the application**
-   - Frontend: http://localhost:5173
-   - Admin Dashboard: http://localhost:5173/admin/login
-   - Backend API: http://localhost:3000/api
+During early v2 development the container uses `prisma db push`. When you want versioned
+migrations, create the first one and commit it:
 
-## 📜 Available Scripts
+```bash
+docker compose exec backend npx prisma migrate dev --name init
+```
 
-### Root Level (Monorepo)
+From then on the entrypoint runs `prisma migrate deploy` instead of `db push`.
 
-| Script | Description |
-|--------|-------------|
-| `npm run dev` | Start both frontend and backend in development mode |
-| `npm run dev:frontend` | Start only frontend development server |
-| `npm run dev:backend` | Start only backend development server |
-| `npm run build` | Build both frontend and backend |
-| `npm run build:frontend` | Build only frontend |
-| `npm run build:backend` | Build only backend |
-| `npm run lint` | Run linters for all workspaces |
-| `npm install` | Install dependencies for all workspaces |
+## 🖥️ Running without Docker for the app
 
-### Frontend Workspace
+You can still run only the databases in Docker and the app on your machine:
 
-See [frontend/README.md](./frontend/QUICK_START.md) for frontend-specific scripts.
+```bash
+docker compose up -d postgres redis
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+npm install
+npm run db:push --workspace=backend
+npm run db:seed --workspace=backend
+npm run dev
+```
 
-| Script | Description |
-|--------|-------------|
-| `npm run dev --workspace=frontend` | Start Vite dev server |
-| `npm run build --workspace=frontend` | Build for production |
-| `npm run preview --workspace=frontend` | Preview production build |
+## 🏭 Production-style stack
 
-### Backend Workspace
+```bash
+JWT_SECRET=$(openssl rand -hex 32) ADMIN_PASSWORD=change-me \
+  docker compose -f docker-compose.prod.yml up --build -d
+```
 
-See [backend/README.md](./backend/README.md) for backend-specific scripts.
-
-| Script | Description |
-|--------|-------------|
-| `npm run dev --workspace=backend` | Start backend with hot reload |
-| `npm run build --workspace=backend` | Compile TypeScript |
-| `npm start --workspace=backend` | Start production server |
-| `npm run seed --workspace=backend` | Seed database with initial data |
-| `npm run migrate --workspace=backend` | Run database migrations |
+Frontend on http://localhost:8080 (nginx), API on http://localhost:3001. Set
+`PUBLIC_API_URL` / `PUBLIC_WS_URL` to the public API address before building for a real host.
 
 ## 🏗️ Technology Stack
 
-### Frontend
-- **React 18** - UI library
-- **TypeScript** - Type safety
-- **Vite** - Build tool and dev server
-- **React Router** - Client-side routing
-- **TanStack Query** - Data fetching and caching
-- **Socket.io Client** - Real-time updates
-- **Radix UI** - Accessible component primitives
-- **Tailwind CSS** - Styling
-- **Zod** - Schema validation
-- **React Hook Form** - Form management
+**Frontend:** React 18, TypeScript, Vite, React Router, TanStack Query, Socket.io client,
+Radix UI, Tailwind CSS, Zod, React Hook Form
 
-### Backend
-- **Express.js** - Web framework
-- **TypeScript** - Type safety
-- **MongoDB + Mongoose** - Database and ODM
-- **Redis + ioredis** - Caching and session storage
-- **Socket.io** - WebSocket server
-- **JWT** - Authentication
-- **Razorpay** - Payment gateway
-- **bcryptjs** - Password hashing
-- **Zod** - Schema validation
-- **Node-cron** - Scheduled tasks
+**Backend:** Express, TypeScript, PostgreSQL + Prisma, Redis (ioredis, Socket.io adapter),
+Socket.io, JWT, Razorpay, bcryptjs, Zod, node-cron
 
-## 📦 Workspace Management
+## 🔄 What changed from v1 (MongoDB)
 
-This monorepo uses npm workspaces. The root `package.json` defines workspaces for `frontend` and `backend`.
+- Mongoose models → `backend/prisma/schema.prisma`. IDs are UUIDs; API responses use `id`
+  only (no more `_id`).
+- Order items are a real table (`food_order_items`); responses include each item's `name`.
+- Related records are returned as nested objects next to the foreign key instead of replacing it,
+  e.g. inventory items have `categoryId` **and** `category: { id, name, type }`; queue/approval
+  entries have `activityId` **and** `activity`; assignments have `inventoryItem` / `serviceInstance`.
+- Flexible fields (`qrContext`, `pauseHistory`, `challengeData`, payment `rawPayload`) are `jsonb`.
+- Revenue reports use SQL `UNION` queries instead of aggregation pipelines.
+- Deleting a menu item or unit that has history now retires it (unavailable / maintenance)
+  instead of leaving dangling references.
 
-### Installing Dependencies
+## 🔌 API
 
-**Add to a specific workspace:**
-```bash
-npm install <package> --workspace=frontend
-npm install <package> --workspace=backend
-```
-
-**Add to root (development tools):**
-```bash
-npm install -D <package> -w
-```
-
-**Install all workspace dependencies:**
-```bash
-npm install
-```
-
-### Running Scripts in Workspaces
-
-```bash
-# Run script in specific workspace
-npm run <script> --workspace=frontend
-npm run <script> --workspace=backend
-
-# Run script in all workspaces
-npm run <script> --workspaces
-```
-
-## 🗂️ Directory Structure
-
-```
-a3-house/
-├── frontend/
-│   ├── src/
-│   │   ├── components/     # React components
-│   │   ├── pages/          # Page components
-│   │   ├── hooks/          # Custom React hooks
-│   │   ├── lib/            # Utilities and helpers
-│   │   └── ...
-│   ├── public/             # Static assets
-│   ├── package.json
-│   └── vite.config.ts
-│
-├── backend/
-│   ├── src/
-│   │   ├── config/         # Configuration files
-│   │   ├── controllers/    # Route controllers
-│   │   ├── middleware/     # Express middleware
-│   │   ├── models/         # Mongoose models
-│   │   ├── routes/         # API routes
-│   │   ├── database/       # Migrations and seeds
-│   │   ├── jobs/           # Scheduled jobs
-│   │   ├── lib/            # Utility functions
-│   │   ├── websocket/      # WebSocket server
-│   │   └── server.ts       # Entry point
-│   ├── dist/               # Compiled JavaScript (generated)
-│   ├── package.json
-│   └── tsconfig.json
-│
-├── package.json            # Root workspace configuration
-├── .gitignore             # Git ignore rules
-└── README.md              # This file
-```
-
-## 🔐 Default Credentials
-
-After running the seed script:
-
-- **Admin Account:**
-  - Username: `admin`
-  - Password: `admin123`
-
-⚠️ **Important:** Change these credentials in production!
-
-## 🔌 API Documentation
-
-The backend API is documented in [backend/README.md](./backend/README.md).
-
-Main endpoints:
-- `POST /api/auth/login` - User authentication
-- `GET /api/activities` - List all activities
-- `POST /api/sessions` - Create new session
-- `GET /api/orders/menu` - Get menu items
-- `POST /api/orders` - Create food order
-- `POST /api/payments/create-order` - Create payment order
-
-## 🧪 Development
-
-### Running Tests
-
-Tests can be added to each workspace:
-```bash
-npm test --workspace=frontend
-npm test --workspace=backend
-```
-
-### Code Quality
-
-```bash
-# Lint all workspaces
-npm run lint
-
-# Lint specific workspace
-npm run lint --workspace=frontend
-```
-
-## 🚢 Deployment
-
-### Frontend Deployment
-
-```bash
-npm run build:frontend
-```
-
-The built files will be in `frontend/dist/` and can be served by any static file server or CDN.
-
-### Backend Deployment
-
-```bash
-npm run build:backend
-npm start --workspace=backend
-```
-
-Ensure environment variables are set in production.
-
-## 📝 Environment Variables
-
-See [frontend/QUICK_START.md](./frontend/QUICK_START.md) for detailed environment variable setup.
-
-## 🤝 Contributing
-
-1. Create a feature branch
-2. Make your changes
-3. Test locally
-4. Submit a pull request
+Base URL `http://localhost:3001/api`. Main routes: `/auth`, `/activities`, `/sessions`,
+`/reservations`, `/queue`, `/orders`, `/payments`, `/inventory`, `/revenue`. See
+[backend/README.md](./backend/README.md).
 
 ## 📄 License
 
 ISC
-
-## 📞 Support
-
-For detailed setup instructions, see:
-- Frontend: [frontend/QUICK_START.md](./frontend/QUICK_START.md)
-- Backend: [backend/README.md](./backend/README.md)
-- MongoDB Setup: [backend/MONGODB_SETUP.md](./backend/MONGODB_SETUP.md)

@@ -82,7 +82,7 @@ export function WalkInModal({ isOpen, onClose, onSuccess }: WalkInModalProps) {
     };
 
     const handleActivityChange = (activityId: string) => {
-        const activity = activities.find(a => a.id === activityId || a._id === activityId);
+        const activity = activities.find(a => a.id === activityId);
         setSelectedActivity(activity);
         setFormData(prev => ({ ...prev, activityId, unitId: "auto" }));
     };
@@ -173,7 +173,7 @@ export function WalkInModal({ isOpen, onClose, onSuccess }: WalkInModalProps) {
                     items: cart.map(i => ({ menuItemId: i.id, quantity: i.quantity, price: i.price })),
                     paymentStatus: "offline",
                     status: "confirmed",
-                    sessionId: gameResponse?.id || gameResponse?.sessionId || gameResponse?._id // Link to session if created
+                    sessionId: gameResponse?.id || gameResponse?.sessionId // Link to session if created
                 });
             }
 
@@ -275,7 +275,7 @@ export function WalkInModal({ isOpen, onClose, onSuccess }: WalkInModalProps) {
                                     </SelectTrigger>
                                     <SelectContent>
                                         {activities.map(activity => (
-                                            <SelectItem key={activity.id || activity._id} value={activity.id || activity._id}>
+                                            <SelectItem key={activity.id} value={activity.id}>
                                                 {activity.name}
                                             </SelectItem>
                                         ))}

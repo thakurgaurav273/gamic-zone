@@ -12,14 +12,18 @@
    - **Name:** `a3-house-backend`
    - **Environment:** `Node`
    - **Build Command:** `cd backend && npm install && npm run build`
-   - **Start Command:** `cd backend && npm start`
+   - **Start Command:** `cd backend && sh docker/entrypoint.sh node dist/server.js`
+     (applies Prisma migrations, or pushes the schema if there are none yet, and seeds the admin user)
    - **Root Directory:** Leave empty (build command handles the directory change)
 
 3. **Set Environment Variables in Render Dashboard:**
    ```
    NODE_ENV=production
    PORT=10000
-   MONGODB_URI=your_mongodb_connection_string
+   DATABASE_URL=your_postgres_connection_string   # e.g. a Render PostgreSQL instance
+   SEED_ON_START=true
+   SEED_SAMPLE_DATA=false
+   ADMIN_PASSWORD=choose_a_strong_password
    REDIS_URL=your_redis_connection_string
    FRONTEND_URL=https://your-frontend-url.vercel.app
    JWT_SECRET=your_jwt_secret

@@ -155,7 +155,7 @@ export default function ApprovalsAndQueue() {
               <SelectContent>
                 <SelectItem value="all">All Activities</SelectItem>
                 {activities.map((activity) => (
-                  <SelectItem key={activity._id || activity.id} value={activity._id || activity.id}>
+                  <SelectItem key={activity.id} value={activity.id}>
                     {activity.name}
                   </SelectItem>
                 ))}
@@ -196,7 +196,7 @@ export default function ApprovalsAndQueue() {
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm text-muted-foreground">
                             <div>
                               <span className="font-medium">Activity:</span>{" "}
-                              {approval.activityId?.name || "N/A"}
+                              {approval.activity?.name || "N/A"}
                             </div>
                             <div>
                               <span className="font-medium">Duration:</span>{" "}
@@ -280,7 +280,7 @@ export default function ApprovalsAndQueue() {
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm text-muted-foreground">
                             <div>
                               <span className="font-medium">Activity:</span>{" "}
-                              {entry.activityId?.name || "N/A"}
+                              {entry.activity?.name || "N/A"}
                             </div>
                             <div>
                               <span className="font-medium">Duration:</span>{" "}
@@ -298,7 +298,7 @@ export default function ApprovalsAndQueue() {
                         </div>
                         {entry.activityId && (
                           <Button
-                            onClick={() => handleProcessQueue(entry.activityId._id || entry.activityId.id)}
+                            onClick={() => handleProcessQueue(entry.activityId)}
                             size="sm"
                             variant="outline"
                           >

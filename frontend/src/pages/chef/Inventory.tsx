@@ -67,7 +67,7 @@ export default function ChefInventory() {
   const handleUpdateItem = async (itemData: any) => {
     try {
       if (editingItem) {
-        await inventoryAPI.updateItem(editingItem._id || editingItem.id, { currentStock: itemData.currentStock });
+        await inventoryAPI.updateItem(editingItem.id, { currentStock: itemData.currentStock });
         toast({
           title: "Success",
           description: "Stock quantity updated successfully.",
@@ -162,7 +162,7 @@ export default function ChefInventory() {
                 <SelectContent>
                   <SelectItem value="all">All Categories</SelectItem>
                   {categories.map((cat) => (
-                    <SelectItem key={cat._id || cat.id} value={cat._id || cat.id}>
+                    <SelectItem key={cat.id} value={cat.id}>
                       {cat.name}
                     </SelectItem>
                   ))}
@@ -236,13 +236,13 @@ export default function ChefInventory() {
                 </TableHeader>
                 <TableBody>
                   {items.map((item) => {
-                    const itemId = item._id || item.id;
+                    const itemId = item.id;
                     return (
                       <TableRow key={itemId}>
                         <TableCell className="font-mono text-sm">{item.sku}</TableCell>
                         <TableCell className="font-medium">{item.name}</TableCell>
                         <TableCell>
-                          {item.categoryId?.name || "N/A"}
+                          {item.category?.name || "N/A"}
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline">{item.type}</Badge>
@@ -377,7 +377,7 @@ function ItemForm({ item, categories, onSubmit, onCancel, isChef = false }: any)
   const [formData, setFormData] = useState({
     name: item?.name || "",
     sku: item?.sku || "",
-    categoryId: item?.categoryId?._id || item?.categoryId || "",
+    categoryId: item?.categoryId || "",
     type: item?.type || "equipment",
     description: item?.description || "",
     brand: item?.brand || "",
@@ -456,7 +456,7 @@ function ItemForm({ item, categories, onSubmit, onCancel, isChef = false }: any)
             </SelectTrigger>
             <SelectContent>
               {categories.map((cat: any) => (
-                <SelectItem key={cat._id || cat.id} value={cat._id || cat.id}>
+                <SelectItem key={cat.id} value={cat.id}>
                   {cat.name}
                 </SelectItem>
               ))}

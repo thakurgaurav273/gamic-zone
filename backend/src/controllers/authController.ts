@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { UserModel } from '../models/User.js';
+import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { AuthRequest } from '../middleware/auth.js';
 
@@ -17,7 +17,7 @@ export const login = async (
       throw new AppError('Username and password are required', 400);
     }
 
-    const user = await UserModel.findOne({ username });
+    const user = await prisma.user.findUnique({ where: { username } });
     if (!user) {
       throw new AppError('Invalid credentials', 401);
     }
@@ -33,7 +33,7 @@ export const login = async (
     }
 
     const token = jwt.sign(
-      { userId: user._id.toString(), username: user.username, role: user.role },
+      { userId: user.id, username: user.username, role: user.role },
       secret,
       { expiresIn: '7d' }
     );
@@ -41,7 +41,7 @@ export const login = async (
     res.json({
       token,
       user: {
-        id: user._id.toString(),
+        id: user.id,
         username: user.username,
         email: user.email,
         role: user.role,
@@ -62,8 +62,8 @@ export const register = async (
   try {
     const { username, email, password, name, role } = req.body;
 
-    const existingUser = await UserModel.findOne({
-      $or: [{ username }, { email }],
+    const existingUser = await prisma.user.findFirst({
+      where: { OR: [{ username }, ...(email ? [{ email: String(email).toLowerCase() }] : [])] },
     });
 
     if (existingUser) {
@@ -72,12 +72,14 @@ export const register = async (
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = await UserModel.create({
+    const user = await prisma.user.create({
+      data: {
       username,
-      email,
+      email: email ? String(email).trim().toLowerCase() : null,
       password: hashedPassword,
       name: name || username,
       role: role || 'staff',
+      },
     });
     const secret = process.env.JWT_SECRET;
     if (!secret) {
@@ -85,7 +87,7 @@ export const register = async (
     }
 
     const token = jwt.sign(
-      { userId: user._id.toString(), username: user.username, role: user.role },
+      { userId: user.id, username: user.username, role: user.role },
       secret,
       { expiresIn: '7d' }
     );
@@ -93,7 +95,7 @@ export const register = async (
     res.status(201).json({
       token,
       user: {
-        id: user._id.toString(),
+        id: user.id,
         username: user.username,
         email: user.email,
         role: user.role,
@@ -116,13 +118,13 @@ export const getProfile = async (
       throw new AppError('Not authenticated', 401);
     }
 
-    const user = await UserModel.findById(req.user.id);
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
     if (!user) {
       throw new AppError('User not found', 404);
     }
 
     res.json({
-      id: user._id.toString(),
+      id: user.id,
       username: user.username,
       email: user.email,
       role: user.role,

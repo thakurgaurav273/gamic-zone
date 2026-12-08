@@ -1,300 +1,230 @@
 import { Request, Response, NextFunction } from 'express';
-import { AuthRequest } from '../middleware/auth.js';
-import mongoose from 'mongoose';
-import {
-  InventoryCategoryModel,
-  InventoryItemModel,
-  EquipmentAssignmentModel,
-  MaintenanceLogModel,
-  StockTransactionModel,
-} from '../models/Inventory.js';
-import { ActivityUnitModel } from '../models/Activity.js';
-import { AppError } from '../middleware/errorHandler.js';
+import { Prisma } from '@prisma/client';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
+import { AuthRequest } from '../middleware/auth.js';
+import { prisma } from '../config/database.js';
+import { AppError } from '../middleware/errorHandler.js';
+import { isUuid } from '../types/domain.js';
 
+// ─── Shared helpers ─────────────────────────────────────────
 
-export const getAllCategories = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+const userSelect = { select: { id: true, name: true, username: true } } as const;
+const categorySelect = { select: { id: true, name: true, type: true } } as const;
+
+const ITEM_STRING_FIELDS = [
+  'name', 'sku', 'categoryId', 'type', 'description', 'brand', 'itemModel', 'status',
+  'stockTracking', 'unit', 'location', 'serialNumber', 'barcode', 'imageUrl', 'notes',
+] as const;
+const ITEM_NUMBER_FIELDS = ['currentStock', 'minStockLevel', 'maxStockLevel', 'costPrice', 'sellingPrice'] as const;
+const ITEM_DATE_FIELDS = ['purchaseDate', 'warrantyExpiry'] as const;
+
+const toNumber = (v: unknown): number | null => {
+  if (v === null || v === '' || v === undefined) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const toDate = (v: unknown): Date | null => {
+  if (!v) return null;
+  const d = new Date(v as string);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * Whitelist + coerce request bodies (Mongoose used to cast "12" -> 12 and "2024-01-01" -> Date,
+ * and silently drop unknown keys; Prisma rejects all of those).
+ */
+const normalizeItemData = (body: any) => {
+  const data: any = {};
+  for (const key of ITEM_STRING_FIELDS) if (body[key] !== undefined) data[key] = body[key] === null ? null : String(body[key]).trim();
+  for (const key of ITEM_NUMBER_FIELDS) if (body[key] !== undefined) data[key] = toNumber(body[key]);
+  for (const key of ITEM_DATE_FIELDS) if (body[key] !== undefined) data[key] = toDate(body[key]);
+  if (data.sku) data.sku = data.sku.toUpperCase();
+  if (data.serialNumber) data.serialNumber = data.serialNumber.toUpperCase();
+  return data;
+};
+
+const normalizeMaintenanceData = (body: any) => {
+  const data: any = {};
+  for (const key of ['inventoryItemId', 'serviceInstanceId', 'type', 'status', 'title', 'description', 'notes']) {
+    if (body[key] !== undefined) data[key] = body[key] === '' ? null : body[key];
+  }
+  for (const key of ['scheduledDate', 'completedDate', 'nextMaintenanceDate']) {
+    if (body[key] !== undefined) data[key] = toDate(body[key]);
+  }
+  if (body.cost !== undefined) data.cost = toNumber(body.cost);
+  if (body.partsReplaced !== undefined) {
+    data.partsReplaced = Array.isArray(body.partsReplaced) ? body.partsReplaced.map((p: any) => String(p).trim()) : [];
+  }
+  return data;
+};
+
+/** Shared search/filter for item listing and stats. */
+const itemWhere = (q: Record<string, unknown>): Prisma.InventoryItemWhereInput => {
+  const where: Prisma.InventoryItemWhereInput = {};
+  if (q.categoryId) where.categoryId = String(q.categoryId);
+  if (q.type) where.type = String(q.type);
+  if (q.status) where.status = String(q.status);
+  if (q.search) {
+    const contains = String(q.search);
+    where.OR = [
+      { name: { contains, mode: 'insensitive' } },
+      { sku: { contains, mode: 'insensitive' } },
+      { description: { contains, mode: 'insensitive' } },
+    ];
+  }
+  return where;
+};
+
+/** currentStock <= minStockLevel (column-to-column comparison). */
+const lowStockWhere: Prisma.InventoryItemWhereInput = {
+  stockTracking: 'quantity',
+  currentStock: { lte: prisma.inventoryItem.fields.minStockLevel },
+};
+
+const assignmentInclude = {
+  inventoryItem: { select: { id: true, name: true, sku: true, type: true, status: true } },
+  serviceInstance: { select: { id: true, name: true, status: true } },
+  assignedBy: userSelect,
+  unassignedBy: userSelect,
+} as const;
+
+const maintenanceInclude = {
+  inventoryItem: { select: { id: true, name: true, sku: true } },
+  serviceInstance: { select: { id: true, name: true } },
+  performedBy: userSelect,
+} as const;
+
+const paginate = (page: unknown, limit: unknown) => {
+  const pageNum = parseInt(String(page ?? '1'), 10) || 1;
+  const limitNum = parseInt(String(limit ?? '50'), 10) || 50;
+  return { pageNum, limitNum, skip: (pageNum - 1) * limitNum };
+};
+
+// ─── Categories ─────────────────────────────────────────────
+
+export const getAllCategories = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const categories = await InventoryCategoryModel.find().sort({ name: 1 });
-    res.json(categories);
+    res.json(await prisma.inventoryCategory.findMany({ orderBy: { name: 'asc' } }));
   } catch (error) {
     next(error);
   }
 };
 
-export const createCategory = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const createCategory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const category = await InventoryCategoryModel.create(req.body);
+    const { name, type, description } = req.body;
+    const category = await prisma.inventoryCategory.create({ data: { name: String(name).trim(), type, description } });
     res.status(201).json(category);
   } catch (error) {
     next(error);
   }
 };
 
-export const updateCategory = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const updateCategory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-    const category = await InventoryCategoryModel.findByIdAndUpdate(
-      id,
-      { $set: req.body },
-      { new: true, runValidators: true }
-    );
-
-    if (!category) {
+    const existing = await prisma.inventoryCategory.findUnique({ where: { id } });
+    if (!existing) {
       throw new AppError('Category not found', 404);
     }
-
+    const { name, type, description } = req.body;
+    const category = await prisma.inventoryCategory.update({ where: { id }, data: { name, type, description } });
     res.json(category);
   } catch (error) {
     next(error);
   }
 };
 
-export const deleteCategory = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const deleteCategory = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-    
-    const itemsCount = await InventoryItemModel.countDocuments({ categoryId: id });
+
+    const itemsCount = await prisma.inventoryItem.count({ where: { categoryId: id } });
     if (itemsCount > 0) {
-      throw new AppError(
-        `Cannot delete category: ${itemsCount} item(s) are using this category`,
-        400
-      );
+      throw new AppError(`Cannot delete category: ${itemsCount} item(s) are using this category`, 400);
     }
 
-    const category = await InventoryCategoryModel.findByIdAndDelete(id);
-    if (!category) {
+    const existing = await prisma.inventoryCategory.findUnique({ where: { id } });
+    if (!existing) {
       throw new AppError('Category not found', 404);
     }
 
+    await prisma.inventoryCategory.delete({ where: { id } });
     res.json({ message: 'Category deleted successfully' });
   } catch (error) {
     next(error);
   }
 };
 
-export const getInventoryStats = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+// ─── Items ──────────────────────────────────────────────────
+
+export const getInventoryStats = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const {
-      categoryId,
-      type,
-      status,
-      search,
-    } = req.query;
+    const where = itemWhere(req.query);
 
-    const query: any = {};
+    const [totalItems, equipment, consumables, lowStock] = await Promise.all([
+      prisma.inventoryItem.count({ where }),
+      prisma.inventoryItem.count({ where: { ...where, type: 'equipment' } }),
+      prisma.inventoryItem.count({ where: { ...where, type: 'consumable' } }),
+      prisma.inventoryItem.count({ where: { AND: [where, lowStockWhere] } }),
+    ]);
 
-    if (categoryId) query.categoryId = categoryId;
-    if (type) query.type = type;
-    if (status) query.status = status;
-    if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { sku: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-      ];
-    }
+    res.json({ totalItems, equipment, consumables, lowStock });
+  } catch (error) {
+    next(error);
+  }
+};
 
-    const [totalItems, equipmentCount, consumablesCount, lowStockCount] = await Promise.all([
-      InventoryItemModel.countDocuments(query),
-      InventoryItemModel.countDocuments({ ...query, type: 'equipment' }),
-      InventoryItemModel.countDocuments({ ...query, type: 'consumable' }),
-      InventoryItemModel.countDocuments({
-        ...query,
-        stockTracking: 'quantity',
-        $expr: {
-          $lte: ['$currentStock', '$minStockLevel'],
-        },
+export const getAllInventoryItems = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { lowStock, page, limit } = req.query;
+    const where = itemWhere(req.query);
+    const { pageNum, limitNum, skip } = paginate(page, limit);
+
+    const [items, total, lowStockItems] = await Promise.all([
+      prisma.inventoryItem.findMany({
+        where,
+        include: { category: categorySelect },
+        orderBy: { name: 'asc' },
+        skip,
+        take: limitNum,
       }),
+      prisma.inventoryItem.count({ where }),
+      lowStock === 'true'
+        ? prisma.inventoryItem.findMany({
+            where: lowStockWhere,
+            include: { category: categorySelect },
+            orderBy: { currentStock: 'asc' },
+          })
+        : Promise.resolve(undefined),
     ]);
 
     res.json({
-      totalItems,
-      equipment: equipmentCount,
-      consumables: consumablesCount,
-      lowStock: lowStockCount,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const getAllInventoryItems = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const {
-      categoryId,
-      type,
-      status,
-      lowStock,
-      search,
-      page = '1',
-      limit = '50',
-    } = req.query;
-
-    const query: any = {};
-
-    if (categoryId) query.categoryId = categoryId;
-    if (type) query.type = type;
-    if (status) query.status = status;
-    if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { sku: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-      ];
-    }
-
-    const pageNum = parseInt(page as string, 10);
-    const limitNum = parseInt(limit as string, 10);
-    const skip = (pageNum - 1) * limitNum;
-
-    const items = await InventoryItemModel.find(query)
-      .populate('categoryId', 'name type')
-      .sort({ name: 1 })
-      .skip(skip)
-      .limit(limitNum);
-
-    const total = await InventoryItemModel.countDocuments(query);
-
-    let lowStockItems: any[] = [];
-    if (lowStock === 'true') {
-      lowStockItems = await InventoryItemModel.find({
-        stockTracking: 'quantity',
-        $expr: {
-          $lte: ['$currentStock', '$minStockLevel'],
-        },
-      })
-        .populate('categoryId', 'name type')
-        .sort({ currentStock: 1 });
-    }
-
-    res.json({
       items,
-      pagination: {
-        page: pageNum,
-        limit: limitNum,
-        total,
-        pages: Math.ceil(total / limitNum),
+      pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) },
+      lowStockItems,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getInventoryItemById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const item = await prisma.inventoryItem.findUnique({
+      where: { id },
+      include: {
+        category: categorySelect,
+        assignments: {
+          where: { isActive: true },
+          include: { serviceInstance: { select: { id: true, name: true, status: true } } },
+        },
+        maintenanceLogs: { orderBy: { createdAt: 'desc' }, take: 10, include: { performedBy: userSelect } },
+        stockTransactions: { orderBy: { createdAt: 'desc' }, take: 20, include: { performedBy: userSelect } },
       },
-      lowStockItems: lowStock === 'true' ? lowStockItems : undefined,
     });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const getInventoryItemById = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-    const item = await InventoryItemModel.findById(id).populate('categoryId', 'name type');
-
-    if (!item) {
-      throw new AppError('Inventory item not found', 404);
-    }
-
-    const assignments = await EquipmentAssignmentModel.find({
-      inventoryItemId: id,
-      isActive: true,
-    }).populate('serviceInstanceId', 'name status');
-
-    const maintenanceLogs = await MaintenanceLogModel.find({
-      inventoryItemId: id,
-    })
-      .sort({ createdAt: -1 })
-      .limit(10)
-      .populate('performedBy', 'name username');
-
-    const stockTransactions = await StockTransactionModel.find({
-      inventoryItemId: id,
-    })
-      .sort({ createdAt: -1 })
-      .limit(20)
-      .populate('performedBy', 'name username');
-
-    res.json({
-      ...item.toObject(),
-      assignments,
-      maintenanceLogs,
-      stockTransactions,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const createInventoryItem = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    if (!req.body.sku) {
-      const prefix = req.body.name.substring(0, 3).toUpperCase().replace(/\s/g, '');
-      const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
-      req.body.sku = `${prefix}-${random}`;
-    }
-
-    const item = await InventoryItemModel.create(req.body);
-    const populated = await InventoryItemModel.findById(item._id).populate('categoryId', 'name type');
-    
-    res.status(201).json(populated);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const updateInventoryItem = async (
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const { id } = req.params;
-    const userRole = req.user?.role;
-
-    let updateData = req.body;
-
-    if (userRole === 'chef') {
-      if (Object.keys(req.body).length > 1 || !('currentStock' in req.body)) {
-        throw new AppError('Chefs can only update currentStock field', 403);
-      }
-      updateData = { currentStock: req.body.currentStock };
-    }
-
-    const item = await InventoryItemModel.findByIdAndUpdate(
-      id,
-      { $set: updateData },
-      { new: true, runValidators: true }
-    ).populate('categoryId', 'name type');
 
     if (!item) {
       throw new AppError('Inventory item not found', 404);
@@ -306,43 +236,79 @@ export const updateInventoryItem = async (
   }
 };
 
-export const deleteInventoryItem = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const createInventoryItem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const data = normalizeItemData(req.body);
+    if (!data.name) {
+      throw new AppError('Name is required', 400);
+    }
+    if (!data.sku) {
+      const prefix = data.name.substring(0, 3).toUpperCase().replace(/\s/g, '');
+      const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+      data.sku = `${prefix}-${random}`;
+    }
+
+    const item = await prisma.inventoryItem.create({
+      data: data as Prisma.InventoryItemUncheckedCreateInput,
+      include: { category: categorySelect },
+    });
+    res.status(201).json(item);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateInventoryItem = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
 
-    // Check if item has active assignments
-    const activeAssignments = await EquipmentAssignmentModel.countDocuments({
-      inventoryItemId: id,
-      isActive: true,
-    });
-
-    if (activeAssignments > 0) {
-      throw new AppError(
-        'Cannot delete item: It has active equipment assignments',
-        400
-      );
+    let data: any = normalizeItemData(req.body);
+    if (req.user?.role === 'chef') {
+      if (Object.keys(req.body).length > 1 || !('currentStock' in req.body)) {
+        throw new AppError('Chefs can only update currentStock field', 403);
+      }
+      data = { currentStock: toNumber(req.body.currentStock) };
     }
 
-    const item = await InventoryItemModel.findByIdAndDelete(id);
-    if (!item) {
+    const existing = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (!existing) {
       throw new AppError('Inventory item not found', 404);
     }
 
+    const item = await prisma.inventoryItem.update({
+      where: { id },
+      data,
+      include: { category: categorySelect },
+    });
+    res.json(item);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteInventoryItem = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    const activeAssignments = await prisma.equipmentAssignment.count({ where: { inventoryItemId: id, isActive: true } });
+    if (activeAssignments > 0) {
+      throw new AppError('Cannot delete item: It has active equipment assignments', 400);
+    }
+
+    const existing = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (!existing) {
+      throw new AppError('Inventory item not found', 404);
+    }
+
+    // Assignment history, maintenance logs and stock transactions cascade with the item
+    await prisma.inventoryItem.delete({ where: { id } });
     res.json({ message: 'Inventory item deleted successfully' });
   } catch (error) {
     next(error);
   }
 };
 
-export const bulkDeleteItems = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const bulkDeleteItems = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { ids } = req.body;
 
@@ -350,55 +316,41 @@ export const bulkDeleteItems = async (
       throw new AppError('Array of item IDs is required', 400);
     }
 
-    const validIds = ids.filter((id: string) => id && typeof id === 'string');
+    const validIds = ids.filter(isUuid);
     if (validIds.length === 0) {
       throw new AppError('No valid item IDs provided', 400);
     }
 
-    const activeAssignments = await EquipmentAssignmentModel.countDocuments({
-      inventoryItemId: { $in: validIds },
-      isActive: true,
+    const activeAssignments = await prisma.equipmentAssignment.count({
+      where: { inventoryItemId: { in: validIds }, isActive: true },
     });
-
     if (activeAssignments > 0) {
-      throw new AppError(
-        `Cannot delete ${activeAssignments} item(s): They have active equipment assignments`,
-        400
-      );
+      throw new AppError(`Cannot delete ${activeAssignments} item(s): They have active equipment assignments`, 400);
     }
 
-    const result = await InventoryItemModel.deleteMany({
-      _id: { $in: validIds },
-    });
+    const result = await prisma.inventoryItem.deleteMany({ where: { id: { in: validIds } } });
 
-    res.json({
-      message: `${result.deletedCount} item(s) deleted successfully`,
-      deletedCount: result.deletedCount,
-    });
+    res.json({ message: `${result.count} item(s) deleted successfully`, deletedCount: result.count });
   } catch (error) {
     next(error);
   }
 };
 
-export const getEquipmentAssignments = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+// ─── Equipment assignments ──────────────────────────────────
+
+export const getEquipmentAssignments = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { serviceInstanceId, inventoryItemId, active } = req.query;
 
-    const query: any = {};
-    if (serviceInstanceId) query.serviceInstanceId = serviceInstanceId;
-    if (inventoryItemId) query.inventoryItemId = inventoryItemId;
-    if (active !== undefined) query.isActive = active === 'true';
-
-    const assignments = await EquipmentAssignmentModel.find(query)
-      .populate('inventoryItemId', 'name sku type status')
-      .populate('serviceInstanceId', 'name status')
-      .populate('assignedBy', 'name username')
-      .populate('unassignedBy', 'name username')
-      .sort({ assignedAt: -1 });
+    const assignments = await prisma.equipmentAssignment.findMany({
+      where: {
+        ...(serviceInstanceId ? { serviceInstanceId: String(serviceInstanceId) } : {}),
+        ...(inventoryItemId ? { inventoryItemId: String(inventoryItemId) } : {}),
+        ...(active !== undefined ? { isActive: active === 'true' } : {}),
+      },
+      include: assignmentInclude,
+      orderBy: { assignedAt: 'desc' },
+    });
 
     res.json(assignments);
   } catch (error) {
@@ -406,11 +358,7 @@ export const getEquipmentAssignments = async (
   }
 };
 
-export const assignEquipment = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const assignEquipment = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { inventoryItemId, serviceInstanceId, notes } = req.body;
 
@@ -418,383 +366,314 @@ export const assignEquipment = async (
       throw new AppError('inventoryItemId and serviceInstanceId are required', 400);
     }
 
-    const item = await InventoryItemModel.findById(inventoryItemId);
+    const item = await prisma.inventoryItem.findUnique({ where: { id: inventoryItemId } });
     if (!item) {
       throw new AppError('Inventory item not found', 404);
     }
-
     if (item.status === 'retired' || item.status === 'maintenance') {
       throw new AppError(`Cannot assign item: Item status is ${item.status}`, 400);
     }
 
-    const serviceInstance = await ActivityUnitModel.findById(serviceInstanceId);
+    const serviceInstance = await prisma.activityUnit.findUnique({ where: { id: serviceInstanceId } });
     if (!serviceInstance) {
       throw new AppError('Service instance not found', 404);
     }
 
-    const existingAssignment = await EquipmentAssignmentModel.findOne({
-      inventoryItemId,
-      isActive: true,
+    const existingAssignment = await prisma.equipmentAssignment.findFirst({
+      where: { inventoryItemId, isActive: true },
     });
-
     if (existingAssignment) {
-      throw new AppError(
-        'Item is already assigned to another service instance',
-        400
-      );
+      throw new AppError('Item is already assigned to another service instance', 400);
     }
 
-    const assignment = await EquipmentAssignmentModel.create({
-      inventoryItemId,
-      serviceInstanceId,
-      assignedBy: (req as any).user?._id,
-      notes,
+    const assignment = await prisma.equipmentAssignment.create({
+      data: { inventoryItemId, serviceInstanceId, assignedById: req.user?.id ?? null, notes },
+      include: assignmentInclude,
     });
 
-    const populated = await EquipmentAssignmentModel.findById(assignment._id)
-      .populate('inventoryItemId', 'name sku type status')
-      .populate('serviceInstanceId', 'name status')
-      .populate('assignedBy', 'name username');
-
-    res.status(201).json(populated);
+    res.status(201).json(assignment);
   } catch (error) {
     next(error);
   }
 };
 
-export const unassignEquipment = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const unassignEquipment = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
 
-    const assignment = await EquipmentAssignmentModel.findById(id);
+    const assignment = await prisma.equipmentAssignment.findUnique({ where: { id } });
     if (!assignment) {
       throw new AppError('Assignment not found', 404);
     }
-
     if (!assignment.isActive) {
       throw new AppError('Assignment is already inactive', 400);
     }
 
-    assignment.isActive = false;
-    assignment.unassignedAt = new Date();
-    assignment.unassignedBy = (req as any).user?._id;
-    await assignment.save();
+    const updated = await prisma.equipmentAssignment.update({
+      where: { id },
+      data: { isActive: false, unassignedAt: new Date(), unassignedById: req.user?.id ?? null },
+      include: assignmentInclude,
+    });
 
-    const populated = await EquipmentAssignmentModel.findById(assignment._id)
-      .populate('inventoryItemId', 'name sku type status')
-      .populate('serviceInstanceId', 'name status')
-      .populate('unassignedBy', 'name username');
-
-    res.json(populated);
+    res.json(updated);
   } catch (error) {
     next(error);
   }
 };
 
+// ─── Maintenance ────────────────────────────────────────────
 
-export const getMaintenanceLogs = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const getMaintenanceLogs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const {
-      inventoryItemId,
-      serviceInstanceId,
-      status,
-      type,
-      page = '1',
-      limit = '50',
-    } = req.query;
+    const { inventoryItemId, serviceInstanceId, status, type, page, limit } = req.query;
+    const { pageNum, limitNum, skip } = paginate(page, limit);
 
-    const query: any = {};
-    if (inventoryItemId) query.inventoryItemId = inventoryItemId;
-    if (serviceInstanceId) query.serviceInstanceId = serviceInstanceId;
-    if (status) query.status = status;
-    if (type) query.type = type;
+    const where: Prisma.MaintenanceLogWhereInput = {
+      ...(inventoryItemId ? { inventoryItemId: String(inventoryItemId) } : {}),
+      ...(serviceInstanceId ? { serviceInstanceId: String(serviceInstanceId) } : {}),
+      ...(status ? { status: String(status) } : {}),
+      ...(type ? { type: String(type) } : {}),
+    };
 
-    const pageNum = parseInt(page as string, 10);
-    const limitNum = parseInt(limit as string, 10);
-    const skip = (pageNum - 1) * limitNum;
-
-    const logs = await MaintenanceLogModel.find(query)
-      .populate('inventoryItemId', 'name sku')
-      .populate('serviceInstanceId', 'name')
-      .populate('performedBy', 'name username')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNum);
-
-    const total = await MaintenanceLogModel.countDocuments(query);
+    const [logs, total] = await Promise.all([
+      prisma.maintenanceLog.findMany({
+        where,
+        include: maintenanceInclude,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limitNum,
+      }),
+      prisma.maintenanceLog.count({ where }),
+    ]);
 
     res.json({
       logs,
-      pagination: {
-        page: pageNum,
-        limit: limitNum,
-        total,
-        pages: Math.ceil(total / limitNum),
-      },
+      pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) },
     });
   } catch (error) {
     next(error);
   }
 };
 
-export const createMaintenanceLog = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const createMaintenanceLog = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const log = await MaintenanceLogModel.create({
-      ...req.body,
-      performedBy: (req as any).user?._id,
+    const log = await prisma.maintenanceLog.create({
+      data: { ...normalizeMaintenanceData(req.body), performedById: req.user?.id ?? null } as Prisma.MaintenanceLogUncheckedCreateInput,
+      include: maintenanceInclude,
     });
-
-    const populated = await MaintenanceLogModel.findById(log._id)
-      .populate('inventoryItemId', 'name sku')
-      .populate('serviceInstanceId', 'name')
-      .populate('performedBy', 'name username');
-
-    res.status(201).json(populated);
+    res.status(201).json(log);
   } catch (error) {
     next(error);
   }
 };
 
-export const updateMaintenanceLog = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const updateMaintenanceLog = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-    const log = await MaintenanceLogModel.findByIdAndUpdate(
-      id,
-      { $set: req.body },
-      { new: true, runValidators: true }
-    )
-      .populate('inventoryItemId', 'name sku')
-      .populate('serviceInstanceId', 'name')
-      .populate('performedBy', 'name username');
-
-    if (!log) {
+    const existing = await prisma.maintenanceLog.findUnique({ where: { id } });
+    if (!existing) {
       throw new AppError('Maintenance log not found', 404);
     }
 
+    const log = await prisma.maintenanceLog.update({
+      where: { id },
+      data: normalizeMaintenanceData(req.body),
+      include: maintenanceInclude,
+    });
     res.json(log);
   } catch (error) {
     next(error);
   }
 };
 
+// ─── Stock transactions ─────────────────────────────────────
 
-export const getStockTransactions = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const getStockTransactions = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const {
-      inventoryItemId,
-      type,
-      reason,
-      startDate,
-      endDate,
-      page = '1',
-      limit = '50',
-    } = req.query;
+    const { inventoryItemId, type, reason, startDate, endDate, page, limit } = req.query;
+    const { pageNum, limitNum, skip } = paginate(page, limit);
 
-    const query: any = {};
-    if (inventoryItemId) query.inventoryItemId = inventoryItemId;
-    if (type) query.type = type;
-    if (reason) query.reason = reason;
+    const where: Prisma.StockTransactionWhereInput = {
+      ...(inventoryItemId ? { inventoryItemId: String(inventoryItemId) } : {}),
+      ...(type ? { type: String(type) } : {}),
+      ...(reason ? { reason: String(reason) } : {}),
+      ...(startDate || endDate
+        ? {
+            createdAt: {
+              ...(startDate ? { gte: new Date(startDate as string) } : {}),
+              ...(endDate ? { lte: new Date(endDate as string) } : {}),
+            },
+          }
+        : {}),
+    };
 
-    if (startDate || endDate) {
-      query.createdAt = {};
-      if (startDate) query.createdAt.$gte = new Date(startDate as string);
-      if (endDate) query.createdAt.$lte = new Date(endDate as string);
-    }
-
-    const pageNum = parseInt(page as string, 10);
-    const limitNum = parseInt(limit as string, 10);
-    const skip = (pageNum - 1) * limitNum;
-
-    const transactions = await StockTransactionModel.find(query)
-      .populate('inventoryItemId', 'name sku unit')
-      .populate('performedBy', 'name username')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNum);
-
-    const total = await StockTransactionModel.countDocuments(query);
+    const [transactions, total] = await Promise.all([
+      prisma.stockTransaction.findMany({
+        where,
+        include: {
+          inventoryItem: { select: { id: true, name: true, sku: true, unit: true } },
+          performedBy: userSelect,
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limitNum,
+      }),
+      prisma.stockTransaction.count({ where }),
+    ]);
 
     res.json({
       transactions,
-      pagination: {
-        page: pageNum,
-        limit: limitNum,
-        total,
-        pages: Math.ceil(total / limitNum),
-      },
+      pagination: { page: pageNum, limit: limitNum, total, pages: Math.ceil(total / limitNum) },
     });
   } catch (error) {
     next(error);
   }
 };
 
-export const createStockTransaction = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const createStockTransaction = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { inventoryItemId, quantity, type, reason, unitPrice, notes } = req.body;
+    const { inventoryItemId, type, reason, notes } = req.body;
+    const quantity = toNumber(req.body.quantity);
+    const unitPrice = toNumber(req.body.unitPrice);
 
     if (!inventoryItemId || !quantity || !type || !reason) {
       throw new AppError('inventoryItemId, quantity, type, and reason are required', 400);
     }
 
-    const item = await InventoryItemModel.findById(inventoryItemId);
-    if (!item) {
-      throw new AppError('Inventory item not found', 404);
-    }
-
-    const totalAmount = unitPrice ? unitPrice * Math.abs(quantity) : undefined;
-
-    const transaction = await StockTransactionModel.create({
-      inventoryItemId,
-      quantity,
-      type,
-      reason,
-      unitPrice,
-      totalAmount,
-      performedBy: (req as any).user?._id,
-      notes,
-    });
-
-    if (item.stockTracking === 'quantity' && item.currentStock !== undefined) {
-      const newStock = item.currentStock + quantity;
-      if (newStock < 0) {
-        throw new AppError('Insufficient stock', 400);
+    // Stock check + transaction + stock update are atomic (the Mongo version could log a
+    // transaction and then fail the stock check, leaving the two out of sync).
+    const transaction = await prisma.$transaction(async (tx) => {
+      const item = await tx.inventoryItem.findUnique({ where: { id: inventoryItemId } });
+      if (!item) {
+        throw new AppError('Inventory item not found', 404);
       }
-      item.currentStock = newStock;
-      await item.save();
-    }
 
-    const populated = await StockTransactionModel.findById(transaction._id)
-      .populate('inventoryItemId', 'name sku unit currentStock')
-      .populate('performedBy', 'name username');
+      if (item.stockTracking === 'quantity' && item.currentStock != null) {
+        const newStock = item.currentStock + quantity;
+        if (newStock < 0) {
+          throw new AppError('Insufficient stock', 400);
+        }
+        await tx.inventoryItem.update({ where: { id: item.id }, data: { currentStock: newStock } });
+      }
 
-    res.status(201).json(populated);
+      return tx.stockTransaction.create({
+        data: {
+          inventoryItemId,
+          quantity,
+          type,
+          reason,
+          unitPrice,
+          totalAmount: unitPrice ? unitPrice * Math.abs(quantity) : null,
+          performedById: req.user?.id ?? null,
+          notes,
+        },
+        include: {
+          inventoryItem: { select: { id: true, name: true, sku: true, unit: true, currentStock: true } },
+          performedBy: userSelect,
+        },
+      });
+    });
+
+    res.status(201).json(transaction);
   } catch (error) {
     next(error);
   }
 };
 
+// ─── Service instances (activity units) ─────────────────────
 
-export const updateServiceInstance = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const updateServiceInstance = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
-    const unit = await ActivityUnitModel.findByIdAndUpdate(
-      id,
-      { $set: req.body },
-      { new: true, runValidators: true }
-    ).populate('activityId', 'name type');
+    const existing = await prisma.activityUnit.findUnique({ where: { id } });
+    if (!existing) {
+      throw new AppError('Service instance not found', 404);
+    }
+
+    const data: any = {};
+    for (const key of ['name', 'status', 'location', 'notes']) {
+      if (req.body[key] !== undefined) data[key] = req.body[key];
+    }
+
+    const unit = await prisma.activityUnit.update({
+      where: { id },
+      data,
+      include: {
+        activity: { select: { id: true, name: true, type: true } },
+        equipmentAssignments: {
+          where: { isActive: true },
+          include: { inventoryItem: { select: { id: true, name: true, sku: true, type: true, status: true } } },
+        },
+      },
+    });
+
+    const { equipmentAssignments, ...rest } = unit;
+    res.json({ ...rest, assignedEquipment: equipmentAssignments.map((a) => a.inventoryItem) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getServiceInstanceDetails = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const unit = await prisma.activityUnit.findUnique({
+      where: { id: req.params.id },
+      include: {
+        activity: { select: { id: true, name: true, type: true } },
+        equipmentAssignments: {
+          where: { isActive: true },
+          include: {
+            inventoryItem: {
+              select: { id: true, name: true, sku: true, type: true, status: true, brand: true, itemModel: true },
+            },
+            assignedBy: userSelect,
+          },
+        },
+        maintenanceLogs: { orderBy: { createdAt: 'desc' }, take: 10, include: { performedBy: userSelect } },
+      },
+    });
 
     if (!unit) {
       throw new AppError('Service instance not found', 404);
     }
 
-    const assignments = await EquipmentAssignmentModel.find({
-      serviceInstanceId: id,
-      isActive: true,
-    }).populate('inventoryItemId', 'name sku type status');
-
-    res.json({
-      ...unit.toObject(),
-      assignedEquipment: assignments.map(a => a.inventoryItemId),
-    });
+    const { equipmentAssignments, ...rest } = unit;
+    res.json({ ...rest, assignedEquipment: equipmentAssignments });
   } catch (error) {
     next(error);
   }
 };
 
-export const getServiceInstanceDetails = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+// ─── CSV import / export ────────────────────────────────────
+
+const isoDate = (d: Date | null) => (d ? d.toISOString().split('T')[0] : '');
+
+export const exportInventoryItems = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { id } = req.params;
-    const unit = await ActivityUnitModel.findById(id).populate('activityId', 'name type');
-
-    if (!unit) {
-      throw new AppError('Service instance not found', 404);
-    }
-
-    const assignments = await EquipmentAssignmentModel.find({
-      serviceInstanceId: id,
-      isActive: true,
-    })
-      .populate('inventoryItemId', 'name sku type status brand itemModel')
-      .populate('assignedBy', 'name username');
-
-    const maintenanceLogs = await MaintenanceLogModel.find({
-      serviceInstanceId: id,
-    })
-      .sort({ createdAt: -1 })
-      .limit(10)
-      .populate('performedBy', 'name username');
-
-    res.json({
-      ...unit.toObject(),
-      assignedEquipment: assignments,
-      maintenanceLogs,
+    const items = await prisma.inventoryItem.findMany({
+      include: { category: { select: { name: true } } },
+      orderBy: { name: 'asc' },
     });
-  } catch (error) {
-    next(error);
-  }
-};
 
-export const exportInventoryItems = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    const items = await InventoryItemModel.find()
-      .populate('categoryId', 'name')
-      .sort({ name: 1 });
-
-    const csvData = items.map((item: any) => ({
+    const csvData = items.map((item) => ({
       name: item.name || '',
       sku: item.sku || '',
-      category: item.categoryId?.name || '',
+      category: item.category?.name || '',
       type: item.type || '',
       description: item.description || '',
       brand: item.brand || '',
       itemModel: item.itemModel || '',
       status: item.status || '',
       stockTracking: item.stockTracking || '',
-      currentStock: item.currentStock || '',
-      minStockLevel: item.minStockLevel || '',
-      maxStockLevel: item.maxStockLevel || '',
+      currentStock: item.currentStock ?? '',
+      minStockLevel: item.minStockLevel ?? '',
+      maxStockLevel: item.maxStockLevel ?? '',
       unit: item.unit || '',
       location: item.location || '',
-      costPrice: item.costPrice || '',
-      sellingPrice: item.sellingPrice || '',
-      purchaseDate: item.purchaseDate ? new Date(item.purchaseDate).toISOString().split('T')[0] : '',
-      warrantyExpiry: item.warrantyExpiry ? new Date(item.warrantyExpiry).toISOString().split('T')[0] : '',
+      costPrice: item.costPrice ?? '',
+      sellingPrice: item.sellingPrice ?? '',
+      purchaseDate: isoDate(item.purchaseDate),
+      warrantyExpiry: isoDate(item.warrantyExpiry),
       serialNumber: item.serialNumber || '',
       barcode: item.barcode || '',
       notes: item.notes || '',
@@ -806,7 +685,7 @@ export const exportInventoryItems = async (
         'name', 'sku', 'category', 'type', 'description', 'brand', 'itemModel',
         'status', 'stockTracking', 'currentStock', 'minStockLevel', 'maxStockLevel',
         'unit', 'location', 'costPrice', 'sellingPrice', 'purchaseDate',
-        'warrantyExpiry', 'serialNumber', 'barcode', 'notes'
+        'warrantyExpiry', 'serialNumber', 'barcode', 'notes',
       ],
     });
 
@@ -818,28 +697,19 @@ export const exportInventoryItems = async (
   }
 };
 
-export const importInventoryItems = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
+export const importInventoryItems = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     if (!req.file) {
       throw new AppError('No file uploaded', 400);
     }
 
-    const csvContent = req.file.buffer.toString('utf-8');
-    const records = parse(csvContent, {
+    const records = parse(req.file.buffer.toString('utf-8'), {
       columns: true,
       skip_empty_lines: true,
       trim: true,
     }) as any[];
 
-    const results = {
-      success: 0,
-      failed: 0,
-      errors: [] as string[],
-    };
+    const results = { success: 0, failed: 0, errors: [] as string[] };
 
     for (let i = 0; i < records.length; i++) {
       const record = records[i];
@@ -850,11 +720,12 @@ export const importInventoryItems = async (
           continue;
         }
 
-        let category = await InventoryCategoryModel.findOne({ name: record.category });
+        let category = record.category
+          ? await prisma.inventoryCategory.findUnique({ where: { name: record.category } })
+          : null;
         if (!category && record.category) {
-          category = await InventoryCategoryModel.create({
-            name: record.category,
-            type: record.type === 'equipment' ? 'gaming-equipment' : 'other',
+          category = await prisma.inventoryCategory.create({
+            data: { name: record.category, type: record.type === 'equipment' ? 'gaming-equipment' : 'other' },
           });
         }
 
@@ -864,10 +735,10 @@ export const importInventoryItems = async (
           continue;
         }
 
-        const itemData: any = {
+        const itemData = normalizeItemData({
           name: record.name,
-          sku: record.sku.toUpperCase(),
-          categoryId: category._id,
+          sku: record.sku,
+          categoryId: category.id,
           type: record.type || 'other',
           description: record.description || '',
           brand: record.brand || '',
@@ -877,24 +748,22 @@ export const importInventoryItems = async (
           location: record.location || '',
           unit: record.unit || 'pieces',
           notes: record.notes || '',
-        };
+          ...(record.currentStock ? { currentStock: record.currentStock } : {}),
+          ...(record.minStockLevel ? { minStockLevel: record.minStockLevel } : {}),
+          ...(record.maxStockLevel ? { maxStockLevel: record.maxStockLevel } : {}),
+          ...(record.costPrice ? { costPrice: record.costPrice } : {}),
+          ...(record.sellingPrice ? { sellingPrice: record.sellingPrice } : {}),
+          ...(record.purchaseDate ? { purchaseDate: record.purchaseDate } : {}),
+          ...(record.warrantyExpiry ? { warrantyExpiry: record.warrantyExpiry } : {}),
+          ...(record.serialNumber ? { serialNumber: record.serialNumber } : {}),
+          ...(record.barcode ? { barcode: record.barcode } : {}),
+        });
 
-        if (record.currentStock) itemData.currentStock = parseFloat(record.currentStock);
-        if (record.minStockLevel) itemData.minStockLevel = parseFloat(record.minStockLevel);
-        if (record.maxStockLevel) itemData.maxStockLevel = parseFloat(record.maxStockLevel);
-        if (record.costPrice) itemData.costPrice = parseFloat(record.costPrice);
-        if (record.sellingPrice) itemData.sellingPrice = parseFloat(record.sellingPrice);
-        if (record.purchaseDate) itemData.purchaseDate = new Date(record.purchaseDate);
-        if (record.warrantyExpiry) itemData.warrantyExpiry = new Date(record.warrantyExpiry);
-        if (record.serialNumber) itemData.serialNumber = record.serialNumber.toUpperCase();
-        if (record.barcode) itemData.barcode = record.barcode;
-
-        const existingItem = await InventoryItemModel.findOne({ sku: itemData.sku });
-        if (existingItem) {
-          await InventoryItemModel.findByIdAndUpdate(existingItem._id, { $set: itemData });
-        } else {
-          await InventoryItemModel.create(itemData);
-        }
+        await prisma.inventoryItem.upsert({
+          where: { sku: itemData.sku },
+          update: itemData,
+          create: itemData as Prisma.InventoryItemUncheckedCreateInput,
+        });
 
         results.success++;
       } catch (error: any) {
@@ -903,10 +772,7 @@ export const importInventoryItems = async (
       }
     }
 
-    res.json({
-      message: `Import completed: ${results.success} succeeded, ${results.failed} failed`,
-      results,
-    });
+    res.json({ message: `Import completed: ${results.success} succeeded, ${results.failed} failed`, results });
   } catch (error) {
     next(error);
   }

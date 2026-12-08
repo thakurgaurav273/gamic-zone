@@ -62,7 +62,7 @@ export default function Services() {
   const handleSaveService = async (serviceData: any) => {
     try {
       const url = editingService
-        ? `${API_BASE_URL}/activities/${editingService._id || editingService.id}`
+        ? `${API_BASE_URL}/activities/${editingService.id}`
         : `${API_BASE_URL}/activities`;
 
       const method = editingService ? 'PUT' : 'POST';
@@ -284,7 +284,7 @@ export default function Services() {
             <div className="col-span-full text-center py-8 text-muted-foreground">No services found</div>
           ) : (
             activities.map((activity) => (
-              <Card key={activity.id || activity._id} className="hover:shadow-lg transition-shadow flex flex-col">
+              <Card key={activity.id} className="hover:shadow-lg transition-shadow flex flex-col">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle>{activity.name}</CardTitle>
@@ -329,7 +329,7 @@ export default function Services() {
                       size="sm"
                       className="flex-1 shrink-0"
                       onClick={() => {
-                        setSelectedService(activity._id || activity.id);
+                        setSelectedService(activity.id);
                         setIsInstanceDialogOpen(true);
                         setEditingInstance(null);
                       }}
@@ -341,7 +341,7 @@ export default function Services() {
                       variant="outline"
                       size="icon"
                       className="text-destructive hover:bg-destructive/10 shrink-0"
-                      onClick={() => handleDeleteService(activity._id || activity.id)}
+                      onClick={() => handleDeleteService(activity.id)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -390,7 +390,7 @@ export default function Services() {
                     (activity.units || []).map((unit: any) => ({
                       ...unit,
                       activityName: activity.name,
-                      parentActivityId: activity._id || activity.id
+                      parentActivityId: activity.id
                     }))
                   );
 
@@ -756,9 +756,9 @@ function InstanceForm({ instance, serviceId, equipmentAssignments, onSubmit, onC
           <Label>Assigned Equipment</Label>
           <div className="border rounded-lg p-3 space-y-2">
             {equipmentAssignments.map((assignment: any) => (
-              <div key={assignment._id || assignment.id} className="flex items-center justify-between text-sm">
-                <span>{assignment.inventoryItemId?.name || 'N/A'}</span>
-                <Badge variant="outline">{assignment.inventoryItemId?.sku || 'N/A'}</Badge>
+              <div key={assignment.id} className="flex items-center justify-between text-sm">
+                <span>{assignment.inventoryItem?.name || 'N/A'}</span>
+                <Badge variant="outline">{assignment.inventoryItem?.sku || 'N/A'}</Badge>
               </div>
             ))}
           </div>

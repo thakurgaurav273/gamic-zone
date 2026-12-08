@@ -53,6 +53,8 @@ services:
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       SEED_ON_START: "true"
+      # Dev only: adopt a database created by `db push` when switching to migrations
+      BASELINE_EXISTING_DB: "true"
     ports:
       - "3001:3001"
     volumes:

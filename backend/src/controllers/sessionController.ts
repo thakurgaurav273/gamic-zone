@@ -343,6 +343,15 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
 
     await prisma.activityUnit.update({ where: { id: session.unitId }, data: { status: 'available' } });
 
+    // Close the booking too, so its original time window stops blocking new bookings of this
+    // station (previously an early-ended session kept the station "booked" until its planned end).
+    if (session.reservationId) {
+      await prisma.reservation.updateMany({
+        where: { id: session.reservationId, status: 'payment_confirmed' },
+        data: { status: 'completed' },
+      });
+    }
+
     const { redisUtils } = await import('../config/redis.js');
     await redisUtils.delete(`session:${id}`);
 

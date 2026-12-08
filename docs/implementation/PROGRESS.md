@@ -1,5 +1,31 @@
 # Progress Log
 
+## 2026-12-08 — Phase 0.5, batch 3: versioned migrations + database guard
+
+**What changed**
+- `npm run db:baseline --workspace=backend` (new, `backend/scripts/baseline-migrations.mjs`): generates
+  `prisma/migrations/0_init` from the schema with `prisma migrate diff` (no database needed) and adds the raw-SQL
+  guard migration from `prisma/sql/`. Must be run once on a machine with npm access, then committed.
+- Guard `sessions_one_active_per_unit`: partial unique index — at most one active/paused session per station.
+  The migration refuses to run (clear error) if duplicates already exist instead of deleting anything.
+- Entrypoint: runs `migrate deploy` when migrations exist; for a database created by `db push` (Prisma P3005) and
+  `BASELINE_EXISTING_DB=true` (dev compose only) it syncs the schema, marks `0_init` applied, then deploys.
+  Any other migration failure stops the container instead of starting on a half-migrated database.
+- `withClaimedUnit` turns the guard's unique violation into a clear 409.
+- Ending a session (customer/staff end, queue end) now marks its booking `completed`; before, an early-ended session
+  kept the station "booked" until the original end time, blocking new bookings.
+
+**Why not a booking exclusion constraint yet:** queue bookings get their station later with their original time
+window, so a `tstzrange` exclusion on today's `reservations` table could reject valid queue assignments. It belongs to
+the Phase 2 booking engine (holds with real windows). Double-booking is covered now by the per-unit lock, atomic unit
+claim and this guard.
+
+**Tests actually executed:** `sh -n` on the entrypoint and `node --check` on the baseline script (syntax only).
+Nothing else executed. The SQL has not run against Postgres yet.
+
+**Owner steps:** `npm run db:baseline --workspace=backend` → commit `backend/prisma/migrations` → restart the stack.
+
+
 ## 2026-12-08 — Phase 0.5, batch 2: guest access tokens
 
 **What changed**

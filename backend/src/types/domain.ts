@@ -7,7 +7,8 @@ export type UnitStatus = 'available' | 'occupied' | 'maintenance';
 
 export type ReservationStatus =
   | 'pending_payment' | 'pending_approval' | 'payment_confirmed'
-  | 'expired' | 'cancelled' | 'payment_failed';
+  | 'expired' | 'cancelled' | 'payment_failed'
+  | 'completed'; // its session has ended
 
 export type SessionStatus = 'scheduled' | 'active' | 'completed' | 'ended' | 'paused' | 'cancelled';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'offline';

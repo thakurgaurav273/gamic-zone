@@ -665,6 +665,12 @@ export const removeQueueEntry = async (
       await redisUtils.delete(`session:${session.id}`);
 
       await prisma.activityUnit.update({ where: { id: session.unitId }, data: { status: 'available' } });
+      if (session.reservationId) {
+        await prisma.reservation.updateMany({
+          where: { id: session.reservationId, status: 'payment_confirmed' },
+          data: { status: 'completed' },
+        });
+      }
 
       result = {
         type: 'session',

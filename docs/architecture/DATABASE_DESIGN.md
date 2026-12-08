@@ -73,4 +73,6 @@ Composite indexes lead with `tenant_id` (and `branch_id`) for every list query; 
 - Prisma Migrate for schema; raw SQL blocks inside migrations for RLS, exclusion constraints, triggers, grants.
 - Every migration reviewed for: locks on large tables (add columns nullable, backfill in batches, then constrain),
   down-migration written, backup before destructive steps.
-- First action of Phase 0.5: generate the **baseline migration** from the current `v2-postgres` schema.
+- Baseline: `npm run db:baseline --workspace=backend` generates `0_init` + raw-SQL guards (`prisma/sql/`).
+  Raw SQL objects Prisma can't model (partial indexes, exclusion constraints, RLS) must be re-checked in every
+  generated migration so Prisma doesn't drop them.

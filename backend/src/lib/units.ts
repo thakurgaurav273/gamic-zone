@@ -32,8 +32,13 @@ export const withClaimedUnit = async <T>(unitId: string, fn: () => Promise<T>): 
   }
   try {
     return await fn();
-  } catch (error) {
+  } catch (error: any) {
     await releaseUnit(unitId);
+    // Database guard "sessions_one_active_per_unit" (one running session per station).
+    if (error?.code === 'P2002') {
+      const { AppError } = await import('../middleware/errorHandler.js');
+      throw new AppError('This station already has a running session.', 409);
+    }
     throw error;
   }
 };

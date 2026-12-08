@@ -59,3 +59,19 @@ export const reservationTokenHash: HashLoader = async (id) => {
   const row = await prisma.reservation.findUnique({ where: { id }, select: { accessTokenHash: true } });
   return row ? row.accessTokenHash : undefined;
 };
+
+export const orderTokenHash: HashLoader = async (id) => {
+  const row = await prisma.foodOrder.findUnique({ where: { id }, select: { accessTokenHash: true } });
+  return row ? row.accessTokenHash : undefined;
+};
+
+/** For payment endpoints whose body names the entity: `{ type: 'reservation' | 'session' | 'order', entityId }`. */
+export const paymentEntityAccess = (req: AuthRequest) => {
+  const loaders: Record<string, HashLoader> = {
+    reservation: reservationTokenHash,
+    session: sessionTokenHash,
+    order: orderTokenHash,
+  };
+  const loader = loaders[String(req.body?.type)];
+  return staffOrGuest(loader ?? (async () => undefined), (r) => r.body?.entityId);
+};

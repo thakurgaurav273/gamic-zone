@@ -99,3 +99,9 @@ Code changed, **not yet executed against a running stack**: verify with CI and t
   applied 28% as an "amusement facility" ([taxmanagementindia.com](https://taxmanagementindia.com/visitor/detail_case_laws.asp?ID=382400)).
   **Must be confirmed by a chartered accountant per tenant.**
 - **Payments**: never store card data; rely on Razorpay hosted checkout (keeps PCI scope minimal).
+
+## S25 — Cash-at-counter could be declared on someone else's booking (fixed 2026-12-08)
+
+**Severity:** Low (staff still approve every cash booking; it could cancel a pending online checkout).
+`POST /payments/offline` took any entity id without checking ownership. Now staff, or the guest holding that
+booking/session/order's access token. See PROGRESS.md batch 5.

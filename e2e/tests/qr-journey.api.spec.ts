@@ -55,8 +55,19 @@ test.describe.serial('QR booking journey (API)', () => {
     expect(res.status(), await res.text()).toBeGreaterThanOrEqual(400);
   });
 
-  test('customer chooses cash; booking waits for staff approval', async ({ request }) => {
+  test('only the booking guest can choose cash for it', async ({ request }) => {
     const res = await request.post(`${API}/payments/offline`, { data: { type: 'reservation', entityId: reservationId } });
+    expect(res.status()).toBe(403);
+    const unknown = await request.post(`${API}/payments/offline`, {
+      headers: guest(accessToken), data: { type: 'reservation', entityId: '00000000-0000-4000-8000-000000000000' },
+    });
+    expect(unknown.status()).toBe(404);
+  });
+
+  test('customer chooses cash; booking waits for staff approval', async ({ request }) => {
+    const res = await request.post(`${API}/payments/offline`, {
+      headers: guest(accessToken), data: { type: 'reservation', entityId: reservationId },
+    });
     expect(res.status()).toBe(200);
     expect((await res.json()).requiresApproval).toBe(true);
 
@@ -146,13 +157,20 @@ test.describe.serial('QR food order journey (API)', () => {
     orderId = order.id;
     accessToken = order.accessToken;
 
-    const cash = await request.post(`${API}/payments/offline`, { data: { type: 'order', entityId: orderId } });
+    const anonymous = await request.post(`${API}/payments/offline`, { data: { type: 'order', entityId: orderId } });
+    expect(anonymous.status()).toBe(403);
+
+    const cash = await request.post(`${API}/payments/offline`, {
+      headers: guest(accessToken), data: { type: 'order', entityId: orderId },
+    });
     expect(cash.status()).toBe(200);
     expect((await (await request.get(`${API}/orders/${orderId}`)).json()).paymentStatus).toBe('offline');
   });
 
   test('a paid-state order cannot be downgraded again', async ({ request }) => {
-    const again = await request.post(`${API}/payments/offline`, { data: { type: 'order', entityId: orderId } });
+    const again = await request.post(`${API}/payments/offline`, {
+      headers: guest(accessToken), data: { type: 'order', entityId: orderId },
+    });
     expect(again.status()).toBe(400);
   });
 

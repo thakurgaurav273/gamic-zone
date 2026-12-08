@@ -1,5 +1,23 @@
 # Progress Log
 
+## 2026-12-08 — Phase 0.5, batch 5: cash choice needs the guest token (S25)
+
+**What changed**
+- S25 (found while writing E2E): `POST /payments/offline` accepted any booking/session/order id, so anyone who
+  learned an id could move someone else's unpaid booking to "cash, pending approval". It now goes through
+  `staffOrGuest` (`paymentEntityAccess` in `middleware/guestAccess.ts`): staff, or the guest holding that entity's
+  token. Unknown ids → 404, others → 403. The frontend already sends `X-Guest-Tokens` on every API call.
+- Records created before guest tokens existed have no token, so only staff can mark those as cash.
+- Fixed a type error in `orderController.resolveMenuItem` (`isUuid` narrowed `ref` to `never`) that would have failed
+  the CI typecheck.
+- E2E API spec sends the guest token for cash and checks the anonymous (403) and unknown-id (404) cases.
+
+**Tests actually executed:** `tsc --noEmit` on the backend against the Prisma client currently installed on the
+owner's machine. That client predates the batch 2 schema, so errors mentioning `accessTokenHash`/`providerEventId`
+(and two follow-on errors in `createOrder`) were expected and ignored; no other errors. Not re-run after
+`prisma generate`. Unit tests and E2E not run.
+
+
 ## 2026-12-08 — Phase 0.5, batch 4: QR journey end-to-end tests
 
 **What changed**

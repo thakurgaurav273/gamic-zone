@@ -241,7 +241,8 @@ const resolveMenuItem = async (ref: string) => {
   if (isUuid(ref)) {
     return prisma.menuItem.findUnique({ where: { id: ref } });
   }
-  const spaced = ref.replace(/-/g, ' ');
+  // isUuid narrows a plain string to never in this branch, so widen it back.
+  const spaced = String(ref as unknown).replace(/-/g, ' ');
   return prisma.menuItem.findFirst({
     where: {
       OR: [

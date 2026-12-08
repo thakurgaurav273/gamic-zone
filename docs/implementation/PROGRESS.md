@@ -1,5 +1,30 @@
 # Progress Log
 
+## 2026-12-09 — Phase 1, step 5: request tenant context + log-only isolation
+
+**What changed**
+- `lib/requestContext.ts`: AsyncLocalStorage context `{ tenantId, branchId, source, userId, path }` and the pure
+  decision `chooseTenant()`.
+- `middleware/tenantContext.ts` on every `/api` request. Order: staff membership (an `X-Tenant` header may only pick
+  among the user's own memberships, then the site's domain picks, then a single membership wins); guest → verified
+  `tenant_domains` hostname from `Origin` (the venue site calls the API cross-origin), else `Host`; else the install
+  default. Staff in several tenants with nothing selecting one get **no** context — never a guess. Domain lookups
+  are cached 60 s.
+- Prisma extension (`lib/tenancy.ts`) now: stamps new rows with the **request's** tenant (default only outside
+  requests), and with `TENANCY_MODE=log` (default) warns, at most once a minute per model/operation, when a query
+  inside a request returns rows of another tenant — what step 6 enforcement would hide. `TENANCY_MODE=off` disables it.
+- Unit tests: `test/requestContext.test.ts`.
+
+**Behaviour change for A3:** none. One tenant, so every request resolves to it and nothing is reported.
+
+**Not yet:** enforcement (step 6: inject `tenantId` filters, refuse tenant-scoped queries without context, jobs and
+websockets run with explicit context), RLS (step 7), domain-based guest app (step 8).
+
+**Rollback:** remove `app.use('/api', tenantContext)` in `server.ts` (stamping falls back to the default tenant).
+
+**Tests actually executed:** none; local typecheck shows only stale-Prisma-client errors.
+
+
 ## 2026-12-09 — Phase 1, step 4: tenant required + per-tenant uniques
 
 **What changed**

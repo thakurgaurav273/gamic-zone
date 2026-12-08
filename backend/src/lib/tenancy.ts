@@ -12,6 +12,7 @@
  * Reads are NOT filtered yet; that is step 5/6 (log-only, then enforced).
  */
 import { Prisma, PrismaClient } from '@prisma/client';
+import { currentContext } from './requestContext.js';
 
 export const TENANT_MODELS = new Set<string>([
   'Activity', 'ActivityUnit', 'Reservation', 'WaitingQueue', 'Session',
@@ -121,26 +122,77 @@ export function stampData(model: string, data: any, scope: Scope): any {
   return out;
 }
 
-/** Prisma client extension: stamps the default scope on create/createMany/upsert of tenant-scoped models. */
+/** Scope for new rows: the request's tenant when there is one, else the install default. */
+async function writeScope(base: PrismaClient): Promise<Scope | null> {
+  const ctx = currentContext();
+  if (ctx) return { tenantId: ctx.tenantId, branchId: ctx.branchId ?? (await resolveDefaultScope(base))?.branchId ?? null };
+  return resolveDefaultScope(base);
+}
+
+// ─── Log-only isolation check (step 5) ───────────────────────────────────────────────────────────────
+// TENANCY_MODE=log (default): after each read/write of a tenant-scoped model inside a request, report rows that
+// belong to another tenant — i.e. what enforcement (step 6) would have hidden. TENANCY_MODE=off disables it.
+
+const READ_OPS = new Set([
+  'findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'update', 'upsert', 'delete',
+]);
+const REPORT_EVERY_MS = 60_000;
+const reported = new Map<string, number>();
+
+/** Tenant ids in a query result that differ from `tenantId` (only rows that include a tenantId column). */
+export function foreignTenantIds(result: unknown, tenantId: string): string[] {
+  const rows = Array.isArray(result) ? result : result ? [result] : [];
+  const out = new Set<string>();
+  for (const row of rows) {
+    const t = (row as any)?.tenantId;
+    if (typeof t === 'string' && t !== tenantId) out.add(t);
+  }
+  return [...out];
+}
+
+function reportCrossTenant(model: string, operation: string, foreign: string[]) {
+  const key = `${model}.${operation}`;
+  const last = reported.get(key) ?? 0;
+  if (Date.now() - last < REPORT_EVERY_MS) return;
+  reported.set(key, Date.now());
+  const ctx = currentContext();
+  console.warn(
+    `⚠️  tenancy[log]: ${key} returned rows of tenant(s) ${foreign.join(', ')} ` +
+      `inside a request for tenant ${ctx?.tenantId} (${ctx?.source}, ${ctx?.path ?? '?'}). ` +
+      'Enforcement would hide these rows.'
+  );
+}
+
+/**
+ * Prisma client extension:
+ * - stamps tenant/branch on create/createMany/upsert of tenant-scoped models (request tenant, else default);
+ * - in log mode, reports cross-tenant rows returned inside a request.
+ */
 export const tenancyExtension = (base: PrismaClient) =>
   Prisma.defineExtension({
-    name: 'tenancy-default-scope',
+    name: 'tenancy',
     query: {
       $allModels: {
-        async create({ model, args, query }) {
-          const scope = TENANT_MODELS.has(model) ? await resolveDefaultScope(base) : null;
-          if (scope) args.data = stampData(model, args.data, scope);
-          return query(args);
-        },
-        async createMany({ model, args, query }) {
-          const scope = TENANT_MODELS.has(model) ? await resolveDefaultScope(base) : null;
-          if (scope) args.data = stampData(model, args.data, scope);
-          return query(args);
-        },
-        async upsert({ model, args, query }) {
-          const scope = TENANT_MODELS.has(model) ? await resolveDefaultScope(base) : null;
-          if (scope) args.create = stampData(model, args.create, scope);
-          return query(args);
+        async $allOperations({ model, operation, args, query }) {
+          if (!TENANT_MODELS.has(model)) return query(args);
+
+          const a = args as any;
+          if (operation === 'create' || operation === 'createMany' || operation === 'upsert') {
+            const scope = await writeScope(base);
+            if (scope) {
+              if (operation === 'upsert') a.create = stampData(model, a.create, scope);
+              else a.data = stampData(model, a.data, scope);
+            }
+          }
+
+          const result = await query(args);
+
+          const ctx = currentContext();
+          if (ctx && process.env.TENANCY_MODE !== 'off' && READ_OPS.has(operation)) {
+            const foreign = foreignTenantIds(result, ctx.tenantId);
+            if (foreign.length) reportCrossTenant(model, operation, foreign);
+          }
+          return result;
         },
       },
     },

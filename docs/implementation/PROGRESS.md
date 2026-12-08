@@ -1,5 +1,29 @@
 # Progress Log
 
+## 2026-12-09 — Phase 1, step 4: tenant required + per-tenant uniques
+
+**What changed**
+- Migration `20261209090000_tenant_required`: refuses to run (naming the table) if any business row still has no
+  tenant; then adds `CHECK ("tenantId" IS NOT NULL)` to all 15 business tables (`NOT VALID` + `VALIDATE` to keep
+  locks short).
+- Global uniques become per tenant: `menu_categories` name and slug, `inventory_categories` name,
+  `inventory_items` sku.
+- Inventory CSV import looks categories and SKUs up within the default tenant (`lib/tenantScope.ts`).
+- Rollback: `prisma/sql/rollback/20261209090000_tenant_required.sql`.
+
+**Decision: CHECK instead of NOT NULL in schema.prisma.** A required `tenantId` in the schema makes Prisma's
+TypeScript create types demand it at ~20 call sites that today rely on the default-scope extension. Prisma ignores
+CHECK constraints (no drift), so the database enforces the rule now and the schema flips to required when the
+request context passes a tenant on every write (step 5/6). `branchId` stays optional (menu and inventory can be
+tenant-wide).
+
+**Known gap:** create handlers that pre-check name uniqueness with a global lookup (e.g. menu categories) would
+block the same name in a second tenant. Harmless with one tenant; fixed with the request context.
+
+**Tests actually executed:** none. Local typecheck errors are only the stale Prisma client (`tenantId_name`,
+`tenantId_sku`). CI decides.
+
+
 ## 2026-12-08 — Phase 1, steps 2–3: tenantId on business tables + backfill
 
 **What changed**

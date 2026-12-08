@@ -175,7 +175,8 @@ model Activity {
   sessions     Session[]
   queueEntries WaitingQueue[]
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
@@ -203,7 +204,8 @@ model ActivityUnit {
   equipmentAssignments EquipmentAssignment[]
   maintenanceLogs      MaintenanceLog[]
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -243,7 +245,8 @@ model Reservation {
   sessions     Session[]
   queueEntries WaitingQueue[]
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
@@ -280,7 +283,8 @@ model WaitingQueue {
   activity    Activity    @relation(fields: [activityId], references: [id])
   session     Session?    @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
@@ -336,7 +340,8 @@ model Session {
   foodOrders   FoodOrder[]
   queueEntries WaitingQueue[]
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
@@ -358,19 +363,22 @@ model Session {
 
 model MenuCategory {
   id          String   @id @default(uuid()) @db.Uuid
-  name        String   @unique
-  slug        String   @unique
+  name        String
+  slug        String
   description String?
   order       Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
   @@index([order])
+  @@unique([tenantId, name])
+  @@unique([tenantId, slug])
   @@index([tenantId])
   @@map("menu_categories")
 }
@@ -388,7 +396,8 @@ model MenuItem {
 
   orderItems FoodOrderItem[]
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -417,7 +426,8 @@ model FoodOrder {
   items   FoodOrderItem[]
   session Session?        @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
@@ -444,7 +454,8 @@ model FoodOrderItem {
   order    FoodOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menuItem MenuItem  @relation(fields: [menuItemId], references: [id])
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -472,7 +483,8 @@ model PaymentEvent {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -489,7 +501,7 @@ model PaymentEvent {
 
 model InventoryCategory {
   id          String   @id @default(uuid()) @db.Uuid
-  name        String   @unique
+  name        String
   // gaming-equipment | furniture | consumables | electronics | food-beverages | maintenance-supplies | other
   type        String
   description String?
@@ -498,10 +510,12 @@ model InventoryCategory {
 
   items InventoryItem[]
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
+  @@unique([tenantId, name])
   @@index([tenantId])
   @@map("inventory_categories")
 }
@@ -509,7 +523,7 @@ model InventoryCategory {
 model InventoryItem {
   id             String    @id @default(uuid()) @db.Uuid
   name           String
-  sku            String    @unique
+  sku            String
   categoryId     String    @db.Uuid
   type           String // equipment | consumable | furniture | electronics | other
   description    String?
@@ -538,7 +552,8 @@ model InventoryItem {
   maintenanceLogs   MaintenanceLog[]
   stockTransactions StockTransaction[]
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
@@ -548,6 +563,7 @@ model InventoryItem {
   @@index([status])
   @@index([location])
   @@index([currentStock])
+  @@unique([tenantId, sku])
   @@index([tenantId])
   @@index([branchId])
   @@map("inventory_items")
@@ -571,7 +587,8 @@ model EquipmentAssignment {
   assignedBy      User?         @relation("AssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
   unassignedBy    User?         @relation("UnassignedBy", fields: [unassignedById], references: [id], onDelete: SetNull)
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -604,7 +621,8 @@ model MaintenanceLog {
   serviceInstance ActivityUnit?  @relation(fields: [serviceInstanceId], references: [id], onDelete: Cascade)
   performedBy     User?          @relation(fields: [performedById], references: [id], onDelete: SetNull)
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 
@@ -633,7 +651,8 @@ model StockTransaction {
   inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
   performedBy   User?         @relation(fields: [performedById], references: [id], onDelete: SetNull)
 
-  // Multi-tenancy (Phase 1 step 2): nullable until backfilled + enforced (step 4)
+  // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
+  // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
 

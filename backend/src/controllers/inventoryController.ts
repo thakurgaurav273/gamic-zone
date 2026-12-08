@@ -6,6 +6,7 @@ import { AuthRequest } from '../middleware/auth.js';
 import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { isUuid } from '../types/domain.js';
+import { defaultScopeOrThrow } from '../lib/tenantScope.js';
 
 // ─── Shared helpers ─────────────────────────────────────────
 
@@ -720,8 +721,9 @@ export const importInventoryItems = async (req: Request, res: Response, next: Ne
           continue;
         }
 
+        const { tenantId } = await defaultScopeOrThrow();
         let category = record.category
-          ? await prisma.inventoryCategory.findUnique({ where: { name: record.category } })
+          ? await prisma.inventoryCategory.findUnique({ where: { tenantId_name: { tenantId, name: record.category } } })
           : null;
         if (!category && record.category) {
           category = await prisma.inventoryCategory.create({
@@ -760,7 +762,7 @@ export const importInventoryItems = async (req: Request, res: Response, next: Ne
         });
 
         await prisma.inventoryItem.upsert({
-          where: { sku: itemData.sku },
+          where: { tenantId_sku: { tenantId, sku: itemData.sku } },
           update: itemData,
           create: itemData as Prisma.InventoryItemUncheckedCreateInput,
         });

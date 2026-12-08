@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { Session } from '@prisma/client';
 import { prisma } from '../config/database.js';
+import { withClaimedUnit } from '../lib/units.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { calculateActivityPrice, isPeakHour } from '../lib/pricing.js';
 import { processWaitingQueue } from '../lib/queueManager.js';
@@ -43,7 +44,7 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
-    const session = await prisma.session.create({
+    const session = await withClaimedUnit(unit.id, () => prisma.session.create({
       data: {
         activityId: activity.id,
         activityType: activity.type,
@@ -57,9 +58,7 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
         amount,
         qrContext: qrContext || {},
       },
-    });
-
-    await prisma.activityUnit.update({ where: { id: unit.id }, data: { status: 'occupied' } });
+    }));
 
     res.status(201).json({
       id: session.id,
@@ -446,7 +445,7 @@ export const createChallengeSession = async (req: Request, res: Response, next: 
       challengeStartedByPhone: starterPhone,
     };
 
-    const session = await prisma.session.create({
+    const session = await withClaimedUnit(availableUnit.id, () => prisma.session.create({
       data: {
         activityId: activity.id,
         activityType,
@@ -466,9 +465,7 @@ export const createChallengeSession = async (req: Request, res: Response, next: 
         isChallengeSession: true,
         challengeData: toJson(challengeData),
       },
-    });
-
-    await prisma.activityUnit.update({ where: { id: availableUnit.id }, data: { status: 'occupied' } });
+    }));
 
     const { getIO } = await import('../websocket/server.js');
     const io = getIO();

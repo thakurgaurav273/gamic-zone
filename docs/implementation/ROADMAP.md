@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status as of 2026-12-08: Phase 0 complete (documents only). No code changed in Phase 0.
+Status as of 2026-12-08: Phase 0 complete. Phase 0.5 in progress — batch 1 (payment/access fixes) written, awaiting CI and manual verification; see PROGRESS.md.
 
 ## Recommended order (changed from the brief)
 

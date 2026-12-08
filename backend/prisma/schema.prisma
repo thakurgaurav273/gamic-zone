@@ -271,8 +271,9 @@ model FoodOrderItem {
 // ─── Payments ───────────────────────────────────────────────
 
 model PaymentEvent {
-  id         String   @id @default(uuid()) @db.Uuid
-  provider   String   @default("razorpay")
+  id              String   @id @default(uuid()) @db.Uuid
+  provider        String   @default("razorpay")
+  providerEventId String?  @unique // x-razorpay-event-id; dedupes redelivered webhooks
   event      String
   entityType String? // reservation | session | order
   entityId   String?

@@ -53,9 +53,7 @@ export const authAPI = {
       method: 'POST',
       body: JSON.stringify({ username, email, password, name, role }),
     });
-    if (data.token) {
-      localStorage.setItem('authToken', data.token);
-    }
+    // Registration is done by a logged-in admin for someone else: keep the admin's own session.
     return data;
   },
 

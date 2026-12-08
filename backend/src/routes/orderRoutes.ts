@@ -19,12 +19,14 @@ import {
 import { authenticate, requireAdmin, requireStaff, requireChef } from '../middleware/auth.js';
 import { validate, createOrderSchema } from '../middleware/validator.js';
 
+import { publicWriteLimiter } from '../middleware/rateLimit.js';
+
 const router = Router();
 
 router.get('/menu', getAllMenuItems);
 router.get('/menu/categories', getAllCategories);
 router.get('/menu/:id', getMenuItem);
-router.post('/', validate(createOrderSchema), createOrder);
+router.post('/', publicWriteLimiter, validate(createOrderSchema), createOrder);
 router.get('/phone/:phone', getOrdersByPhone);
 
 router.get('/', authenticate, requireStaff, getAllOrders);

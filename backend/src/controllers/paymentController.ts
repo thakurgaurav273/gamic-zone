@@ -1,13 +1,52 @@
 import { Request, Response, NextFunction } from 'express';
 import Razorpay from 'razorpay';
-import crypto from 'crypto';
 import type { Server as SocketIOServer } from 'socket.io';
+import type { Session } from '@prisma/client';
 import { prisma } from '../config/database.js';
 import { isUuid } from '../types/domain.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { broadcastSessionEvent, broadcastAvailabilityChange } from '../websocket/server.js';
 import { addToWaitingQueue } from '../lib/queueManager.js';
+import { claimUnit, releaseUnit } from '../lib/units.js';
+import {
+  verifyCheckoutSignature,
+  verifyWebhookSignature,
+  checkFetchedPayment,
+  toPaise,
+} from '../lib/paymentSecurity.js';
+
+type PayableType = 'reservation' | 'session' | 'order';
+
+/**
+ * Loads what is being paid for and the amount the SERVER expects (never the client's figure).
+ * `providerOrderId` is the Razorpay order previously created for this entity.
+ */
+const loadPayable = async (type: PayableType, entityId: string) => {
+  if (type === 'reservation') {
+    const r = await prisma.reservation.findUnique({ where: { id: entityId } });
+    if (!r) throw new AppError('Reservation not found', 404);
+    return { amount: r.amount, providerOrderId: r.paymentIntentId, paid: r.status !== 'pending_payment', paymentId: r.paymentId };
+  }
+  if (type === 'session') {
+    const s = await prisma.session.findUnique({ where: { id: entityId } });
+    if (!s) throw new AppError('Session not found', 404);
+    return {
+      amount: s.finalAmount ?? s.amount ?? s.baseAmount,
+      providerOrderId: s.razorpayOrderId,
+      paid: s.paymentStatus === 'paid',
+      paymentId: s.paymentId,
+    };
+  }
+  const o = await prisma.foodOrder.findUnique({ where: { id: entityId } });
+  if (!o) throw new AppError('Order not found', 404);
+  return { amount: o.totalAmount, providerOrderId: o.razorpayOrderId, paid: o.paymentStatus === 'paid', paymentId: o.paymentId };
+};
+
+const emitAdmin = async (event: string, payload: Record<string, unknown>) => {
+  const { getIO } = await import('../websocket/server.js');
+  getIO()?.of('/admin').emit(event, { ...payload, timestamp: new Date().toISOString() });
+};
 
 const getRazorpay = (): Razorpay => {
   const keyId = process.env.RAZORPAY_KEY_ID;
@@ -23,24 +62,25 @@ const getRazorpay = (): Razorpay => {
   });
 };
 
-const logPaymentEvent = async (payload: any) => {
+/**
+ * Stores every webhook. Returns false when this provider event id was already stored,
+ * so a redelivered webhook is acknowledged but not applied twice.
+ */
+const logPaymentEvent = async (payload: any, providerEventId: string | undefined): Promise<boolean> => {
+  const payment = payload?.payload?.payment?.entity;
+  const order = payload?.payload?.order?.entity;
+  const notes = payment?.notes || order?.notes || {};
+  const rawAmount = payment?.amount ?? order?.amount;
   try {
-    const event = payload?.event;
-    const payment = payload?.payload?.payment?.entity;
-    const order = payload?.payload?.order?.entity;
-    const notes = payment?.notes || order?.notes || {};
-    const paymentId = payment?.id;
-    const orderId = payment?.order_id || order?.id;
-    const rawAmount = payment?.amount ?? order?.amount;
-
     await prisma.paymentEvent.create({
       data: {
         provider: 'razorpay',
-        event,
+        providerEventId: providerEventId || null,
+        event: payload?.event,
         entityType: notes?.type,
         entityId: notes?.entityId,
-        orderId,
-        paymentId,
+        orderId: payment?.order_id || order?.id,
+        paymentId: payment?.id,
         status: payment?.status,
         amount: rawAmount != null ? Number(rawAmount) : null,
         currency: payment?.currency || order?.currency,
@@ -48,8 +88,13 @@ const logPaymentEvent = async (payload: any) => {
         rawPayload: payload,
       },
     });
-  } catch (error) {
+    return true;
+  } catch (error: any) {
+    if (error?.code === 'P2002') {
+      return false; // duplicate delivery of the same event
+    }
     console.error('Failed to log payment event:', error);
+    return true; // logging failure must not block processing
   }
 };
 
@@ -57,44 +102,61 @@ const isKnownEntityType = (value: any): value is 'reservation' | 'session' | 'or
   value === 'reservation' || value === 'session' || value === 'order';
 
 /** Apply a webhook payment result to the reservation/session/order it belongs to. */
-const applyPaymentResult = async (
+const applyWebhookPayment = async (
   result: 'failed' | 'captured',
   entityType: string,
   entityId: string,
-  paymentId?: string
+  payment: { id?: string; order_id?: string; amount?: number | string; status?: string }
 ) => {
-  if (!isKnownEntityType(entityType)) {
-    console.error('Unexpected payment entity type:', entityType);
+  if (!isKnownEntityType(entityType) || !isUuid(entityId)) {
+    console.error('Webhook for unknown entity:', entityType, entityId);
     return;
   }
-  if (!isUuid(entityId)) {
+
+  if (result === 'failed') {
+    // A failed attempt is not final: Razorpay lets the customer retry on the same order,
+    // and the customer may still choose cash. Only record it for sessions/orders.
+    if (entityType !== 'reservation') {
+      const data = { paymentStatus: 'failed', paymentId: payment.id };
+      if (entityType === 'session') {
+        await prisma.session.updateMany({ where: { id: entityId, paymentStatus: 'pending' }, data });
+      } else {
+        await prisma.foodOrder.updateMany({ where: { id: entityId, paymentStatus: 'pending' }, data });
+      }
+    }
+    return;
+  }
+
+  // Captured: only accept it for the order we created for this entity, at the server-side amount.
+  const payable = await loadPayable(entityType, entityId).catch(() => null);
+  if (!payable || !payable.providerOrderId) {
+    console.error('Captured webhook for entity without a payment order:', entityType, entityId);
+    return;
+  }
+  const problem = checkFetchedPayment(payment, {
+    orderId: payable.providerOrderId,
+    amountPaise: toPaise(payable.amount),
+  });
+  if (problem) {
+    console.error('Rejected captured webhook:', problem, { entityType, entityId, paymentId: payment.id });
+    await emitAdmin('payment_failed', { type: entityType, entityId, paymentId: payment.id, message: `Payment needs review: ${problem}` });
     return;
   }
 
   if (entityType === 'reservation') {
     await prisma.reservation.updateMany({
       where: { id: entityId, status: 'pending_payment' },
-      data:
-        result === 'captured'
-          ? { status: 'payment_confirmed', paymentId, confirmedAt: new Date() }
-          : { status: 'payment_failed', paymentId },
+      data: { status: 'payment_confirmed', paymentId: payment.id, confirmedAt: new Date() },
     });
     return;
   }
-
-  const data = { paymentStatus: result === 'captured' ? 'paid' : 'failed', paymentId };
+  const data = { paymentStatus: 'paid', paymentId: payment.id };
   if (entityType === 'session') {
-    await prisma.session.updateMany({ where: { id: entityId, paymentStatus: 'pending' }, data });
+    await prisma.session.updateMany({ where: { id: entityId, paymentStatus: { in: ['pending', 'failed', 'offline'] } }, data });
   } else {
-    await prisma.foodOrder.updateMany({ where: { id: entityId, paymentStatus: 'pending' }, data });
+    await prisma.foodOrder.updateMany({ where: { id: entityId, paymentStatus: { in: ['pending', 'failed', 'offline'] } }, data });
   }
 };
-
-const markPaymentFailed = (entityType: string, entityId: string, paymentId?: string) =>
-  applyPaymentResult('failed', entityType, entityId, paymentId);
-
-const markPaymentCaptured = (entityType: string, entityId: string, paymentId?: string) =>
-  applyPaymentResult('captured', entityType, entityId, paymentId);
 
 export const createPaymentOrder = async (
   req: Request,
@@ -102,62 +164,45 @@ export const createPaymentOrder = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { amount, type, entityId, customerName, customerPhone } = req.body;
-    console.log('--- Create Payment Order Debug ---');
-    console.log('Body:', { amount, type, entityId, customerName, customerPhone });
+    // `amount` from the client is ignored: the price is always taken from the record.
+    const { type, entityId, customerName, customerPhone } = req.body;
 
-    if (!amount || amount < 1) {
-      throw new AppError('Invalid amount', 400);
-    }
-
-    if (!['reservation', 'session', 'order'].includes(type)) {
+    if (!isKnownEntityType(type)) {
       throw new AppError('Invalid payment type', 400);
     }
-
     if (!isUuid(entityId)) {
       throw new AppError('Invalid entity id', 400);
     }
 
-    if (type === 'reservation') {
-      const reservation = await prisma.reservation.findUnique({ where: { id: entityId } });
-      if (!reservation) {
-        throw new AppError('Reservation not found', 404);
-      }
-      if (reservation.status !== 'pending_payment') {
-        throw new AppError('Reservation is not in pending payment status', 400);
-      }
-    } else if (type === 'session') {
-      const session = await prisma.session.findUnique({ where: { id: entityId } });
-      if (!session) {
-        throw new AppError('Session not found', 404);
-      }
-    } else if (type === 'order') {
-      const order = await prisma.foodOrder.findUnique({ where: { id: entityId } });
-      if (!order) {
-        throw new AppError('Order not found', 404);
-      }
+    const payable = await loadPayable(type, entityId);
+    if (payable.paid) {
+      throw new AppError(type === 'reservation' ? 'Reservation is not in pending payment status' : 'Already paid', 400);
+    }
+    const amountPaise = toPaise(payable.amount);
+    if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+      throw new AppError('Nothing to pay for this booking', 400);
     }
 
     const razorpay = getRazorpay();
-
-    const receipt = `${type.substring(0, 3)}-${entityId.toString().substring(entityId.toString().length - 10)}-${Date.now() % 10000000}`;
-    const options = {
-      amount: Math.round(amount * 100),
+    const receipt = `${type.substring(0, 3)}-${entityId.slice(-10)}-${Date.now() % 10000000}`;
+    const order = await razorpay.orders.create({
+      amount: amountPaise,
       currency: 'INR',
-      receipt: receipt,
+      receipt,
       notes: {
         type,
         entityId,
-        customerName,
-        customerPhone,
+        customerName: String(customerName || '').slice(0, 100),
+        customerPhone: String(customerPhone || '').replace(/\D/g, '').slice(0, 15),
       },
-    };
+    });
 
-    const order = await razorpay.orders.create(options);
-
-    if (type === 'session') {
+    // Remember which Razorpay order belongs to this entity; verify() only accepts that order.
+    if (type === 'reservation') {
+      await prisma.reservation.update({ where: { id: entityId }, data: { paymentIntentId: order.id } });
+    } else if (type === 'session') {
       await prisma.session.update({ where: { id: entityId }, data: { razorpayOrderId: order.id } });
-    } else if (type === 'order') {
+    } else {
       await prisma.foodOrder.update({ where: { id: entityId }, data: { razorpayOrderId: order.id } });
     }
 
@@ -168,13 +213,12 @@ export const createPaymentOrder = async (
       keyId: process.env.RAZORPAY_KEY_ID,
     });
   } catch (error: any) {
-    console.error('--- Razorpay Order Creation Failed ---');
-    console.error('Error Details:', {
+    console.error('Razorpay order creation failed:', {
       message: error.message,
       statusCode: error.statusCode,
-      error: error.error,
       code: error.code,
-      body: req.body
+      type: req.body?.type,
+      entityId: req.body?.entityId,
     });
     next(error);
   }
@@ -192,15 +236,23 @@ export const verifyPayment = async (
       throw new AppError('Payment verification data missing', 400);
     }
 
-    const text = `${razorpay_order_id}|${razorpay_payment_id}`;
-    const secret = process.env.RAZORPAY_KEY_SECRET || '';
-    const generatedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(text)
-      .digest('hex');
-
-    if (generatedSignature !== razorpay_signature) {
+    if (!verifyCheckoutSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature, process.env.RAZORPAY_KEY_SECRET || '')) {
       throw new AppError('Invalid payment signature', 400);
+    }
+    if (!isKnownEntityType(type) || !isUuid(entityId)) {
+      throw new AppError('Invalid payment type or entity', 400);
+    }
+
+    // The Razorpay order must be the one we created for THIS entity, and the payment must be
+    // real, successful and for the server-side amount. Stops reuse of a cheap payment elsewhere.
+    const payable = await loadPayable(type, entityId);
+    if (!payable.providerOrderId || payable.providerOrderId !== razorpay_order_id) {
+      throw new AppError('Payment does not belong to this booking', 400);
+    }
+    const fetched: any = await getRazorpay().payments.fetch(razorpay_payment_id);
+    const problem = checkFetchedPayment(fetched, { orderId: razorpay_order_id, amountPaise: toPaise(payable.amount) });
+    if (problem) {
+      throw new AppError(problem, 400);
     }
 
     if (type === 'reservation') {
@@ -215,16 +267,36 @@ export const verifyPayment = async (
         throw new AppError('Reservation not found', 404);
       }
 
-      if (reservation.status !== 'pending_payment') {
+      const sameCapturedPayment =
+        reservation.status === 'payment_confirmed' && reservation.paymentId === razorpay_payment_id;
+      if (reservation.status !== 'pending_payment' && !sameCapturedPayment) {
         throw new AppError('Reservation is not in pending payment status', 400);
       }
 
-      const unit = reservation.unitId
+      // Retry / webhook-first case: the same payment was already applied. Return what exists.
+      if (sameCapturedPayment) {
+        const existing = await prisma.session.findFirst({
+          where: { reservationId: reservation.id },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (existing) {
+          res.json({ success: true, message: 'Payment already verified.', sessionId: existing.id, reservationId: reservation.id, queued: false });
+          return;
+        }
+        const queued = await prisma.waitingQueue.findFirst({ where: { reservationId: reservation.id, status: 'waiting' } });
+        if (queued) {
+          res.json({ success: true, message: 'Payment already verified.', queued: true, reservationId: reservation.id });
+          return;
+        }
+        // Confirmed by webhook but not started yet: fall through and start it now.
+      }
+
+      // Atomically take the unit; if someone else got it first, the customer is queued instead.
+      const unit = reservation.unitId && (await claimUnit(reservation.unitId))
         ? await prisma.activityUnit.findUnique({ where: { id: reservation.unitId } })
         : null;
-      const isUnitAvailable = unit && unit.status === 'available';
 
-      if (unit && isUnitAvailable) {
+      if (unit) {
         await prisma.reservation.update({
           where: { id: reservation.id },
           data: { status: 'payment_confirmed', paymentId: razorpay_payment_id, confirmedAt: new Date() },
@@ -237,7 +309,9 @@ export const verifyPayment = async (
         const actualStartTime = new Date();
         const endTime = new Date(actualStartTime.getTime() + reservation.durationMinutes * 60 * 1000);
 
-        const session = await prisma.session.create({
+        let session: Session;
+        try {
+        session = await prisma.session.create({
           data: {
           reservationId: reservation.id,
           activityId: activity.id,
@@ -257,8 +331,10 @@ export const verifyPayment = async (
           paymentStatus: 'paid',
           },
         });
-
-        await prisma.activityUnit.update({ where: { id: unit.id }, data: { status: 'occupied' } });
+        } catch (err) {
+          await releaseUnit(unit.id);
+          throw err;
+        }
 
         // Initialize Redis state immediately for sync
         await redisUtils.setSessionState(session.id, {
@@ -357,10 +433,14 @@ export const verifyPayment = async (
         throw new AppError('Session not found', 404);
       }
 
+      if (session.paymentStatus === 'paid' && session.paymentId !== razorpay_payment_id) {
+        throw new AppError('Session is already paid', 400);
+      }
       await prisma.session.update({
         where: { id: session.id },
         data: { paymentStatus: 'paid', paymentId: razorpay_payment_id },
       });
+      await emitAdmin('payment_completed', { type: 'session', sessionId: session.id, amount: payable.amount, paymentMethod: 'online' });
 
       res.json({ success: true, message: 'Session payment verified' });
     } else if (type === 'order') {
@@ -369,10 +449,14 @@ export const verifyPayment = async (
         throw new AppError('Order not found', 404);
       }
 
+      if (order.paymentStatus === 'paid' && order.paymentId !== razorpay_payment_id) {
+        throw new AppError('Order is already paid', 400);
+      }
       await prisma.foodOrder.update({
         where: { id: order.id },
         data: { paymentStatus: 'paid', paymentId: razorpay_payment_id },
       });
+      await emitAdmin('payment_completed', { type: 'order', orderId: order.id, amount: payable.amount, paymentMethod: 'online' });
 
       res.json({ success: true, message: 'Order payment verified' });
     } else {
@@ -444,9 +528,15 @@ export const markOfflinePayment = async (
         throw new AppError('Session not found', 404);
       }
 
+      // Public callers can only declare "I'll pay cash at the counter" on an unpaid session.
+      // They can never downgrade/overwrite a paid or failed state.
+      if (session.paymentStatus !== 'pending' && session.paymentStatus !== 'failed') {
+        throw new AppError(`Session payment is already ${session.paymentStatus}`, 400);
+      }
       await prisma.session.update({ where: { id: session.id }, data: { paymentStatus: 'offline' } });
+      await emitAdmin('payment_completed', { type: 'session', sessionId: session.id, amount: session.finalAmount ?? session.amount ?? session.baseAmount, paymentMethod: 'offline' });
 
-      res.json({ success: true, message: 'Session marked as paid offline' });
+      res.json({ success: true, message: 'Cash payment recorded. Please pay at the counter.' });
     } else if (type === 'order') {
       const order = isUuid(entityId) ? await prisma.foodOrder.findUnique({ where: { id: entityId } }) : null;
 
@@ -454,9 +544,13 @@ export const markOfflinePayment = async (
         throw new AppError('Order not found', 404);
       }
 
+      if (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed') {
+        throw new AppError(`Order payment is already ${order.paymentStatus}`, 400);
+      }
       await prisma.foodOrder.update({ where: { id: order.id }, data: { paymentStatus: 'offline' } });
+      await emitAdmin('payment_completed', { type: 'order', orderId: order.id, amount: order.totalAmount, paymentMethod: 'offline' });
 
-      res.json({ success: true, message: 'Order marked as paid offline' });
+      res.json({ success: true, message: 'Cash payment recorded. Please pay at the counter.' });
     } else {
       throw new AppError('Invalid payment type', 400);
     }
@@ -472,54 +566,54 @@ export const handleWebhook = async (
 ): Promise<void> => {
   try {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
-    const signature = req.headers['x-razorpay-signature'] as string;
+    const signature = req.headers['x-razorpay-signature'] as string | undefined;
+    const providerEventId = req.headers['x-razorpay-event-id'] as string | undefined;
 
+    if (!secret) {
+      throw new AppError('Webhook secret not configured', 500);
+    }
     if (!signature) {
       throw new AppError('Webhook signature missing', 400);
     }
 
-    const text = JSON.stringify(req.body);
-    const generatedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(text)
-      .digest('hex');
-
-    if (generatedSignature !== signature) {
+    // express.raw() is mounted for this route in server.ts, so req.body is the exact bytes Razorpay signed.
+    const rawBody: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}));
+    if (!verifyWebhookSignature(rawBody, signature, secret)) {
       throw new AppError('Invalid webhook signature', 400);
     }
 
-    const event = req.body.event;
-    const payment = req.body?.payload?.payment?.entity;
-    const order = req.body?.payload?.order?.entity;
-    const notes = payment?.notes || order?.notes || {};
-    const entityType = notes?.type as 'reservation' | 'session' | 'order' | undefined;
-    const entityId = notes?.entityId as string | undefined;
-    const paymentId = payment?.id as string | undefined;
+    let body: any;
+    try {
+      body = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      throw new AppError('Invalid webhook payload', 400);
+    }
 
-    await logPaymentEvent(req.body);
+    const isNew = await logPaymentEvent(body, providerEventId);
+    if (!isNew) {
+      res.json({ received: true, duplicate: true });
+      return;
+    }
+
+    const event = body.event;
+    const payment = body?.payload?.payment?.entity || {};
+    const order = body?.payload?.order?.entity;
+    const notes = payment?.notes || order?.notes || {};
+    const entityType = notes?.type as string | undefined;
+    const entityId = notes?.entityId as string | undefined;
 
     if (event === 'payment.failed' && entityType && entityId) {
-      console.error('Payment failed webhook received:', {
-        entityType,
+      await applyWebhookPayment('failed', entityType, entityId, payment);
+      await emitAdmin('payment_failed', {
+        type: entityType,
         entityId,
-        paymentId,
+        paymentId: payment.id,
+        message: 'Payment failed webhook received',
       });
-      await markPaymentFailed(entityType, entityId, paymentId);
-
-      const { getIO } = await import('../websocket/server.js');
-      const io = getIO() as SocketIOServer | null;
-      if (io) {
-        (io as any).of('/admin').emit('payment_failed', {
-          type: entityType,
-          entityId,
-          paymentId,
-          message: 'Payment failed webhook received',
-        });
-      }
     }
 
     if (event === 'payment.captured' && entityType && entityId) {
-      await markPaymentCaptured(entityType, entityId, paymentId);
+      await applyWebhookPayment('captured', entityType, entityId, payment);
     }
 
     res.json({ received: true });

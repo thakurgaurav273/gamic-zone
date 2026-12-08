@@ -26,14 +26,26 @@ export const calculateActivityPrice = (
   return Math.round(basePrice);
 };
 
-export const isPeakHour = (date: Date = new Date()): boolean => {
-  const hour = date.getHours();
-  const day = date.getDay();
-  const isWeekend = day === 5 || day === 6 || day === 0; // Fri, Sat, Sun
+/** Venue time zone; until branches carry their own (Phase 1), one zone per deployment. */
+export const businessTimeZone = (): string => process.env.BUSINESS_TIMEZONE || 'Asia/Kolkata';
 
-  if (isWeekend) {
-    return hour >= 18 && hour < 22;
-  }
+/** Hour (0-23) and weekday (0=Sun..6=Sat) of `date` in the venue's time zone, not the server's. */
+export const localHourAndDay = (date: Date, timeZone: string = businessTimeZone()) => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    hourCycle: 'h23',
+    weekday: 'short',
+  }).formatToParts(date);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0') % 24;
+  const weekday = parts.find((p) => p.type === 'weekday')?.value ?? 'Sun';
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekday);
+  return { hour, day };
+};
 
-  return false;
+/** Peak = Fri, Sat, Sun from 18:00 to 21:59 venue time. */
+export const isPeakHour = (date: Date = new Date(), timeZone: string = businessTimeZone()): boolean => {
+  const { hour, day } = localHourAndDay(date, timeZone);
+  const isWeekend = day === 5 || day === 6 || day === 0;
+  return isWeekend && hour >= 18 && hour < 22;
 };

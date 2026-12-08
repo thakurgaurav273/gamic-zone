@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/database.js';
+import { withClaimedUnit } from '../lib/units.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { findAvailableUnit, processWaitingQueue, getQueueStatus } from '../lib/queueManager.js';
@@ -114,7 +115,7 @@ export const approveCashPayment = async (
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + reservation.durationMinutes * 60 * 1000);
 
-    const session = await prisma.session.create({
+    const session = await withClaimedUnit(assignedUnitId!, () => prisma.session.create({
       data: {
       reservationId: reservation.id,
       activityId: activityId,
@@ -133,9 +134,7 @@ export const approveCashPayment = async (
       qrContext: reservation.qrContext ?? {},
       paymentStatus: 'offline',
       },
-    });
-
-    await prisma.activityUnit.update({ where: { id: assignedUnitId! }, data: { status: 'occupied' } });
+    }));
 
     await prisma.waitingQueue.updateMany({
       where: { reservationId: reservation.id, status: 'waiting' },

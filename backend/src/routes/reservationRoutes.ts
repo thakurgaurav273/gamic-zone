@@ -8,14 +8,18 @@ import {
 } from '../controllers/reservationController.js';
 import { validate, createSessionSchema, joinQueueSchema, exitQueueSchema, confirmReservationSchema } from '../middleware/validator.js';
 
+import { authenticate, requireStaff } from '../middleware/auth.js';
+import { publicWriteLimiter } from '../middleware/rateLimit.js';
+
 const router = Router();
 
-router.post('/', validate(createSessionSchema), createReservation);
-router.post('/join-queue', validate(joinQueueSchema), joinWaitingQueue);
+router.post('/', publicWriteLimiter, validate(createSessionSchema), createReservation);
+router.post('/join-queue', publicWriteLimiter, validate(joinQueueSchema), joinWaitingQueue);
 router.post('/exit-queue', validate(exitQueueSchema), exitWaitingQueue);
 router.get('/:id', getReservation);
 
-router.post('/:id/confirm', validate(confirmReservationSchema), confirmReservation);
+// Staff only: customers' bookings are confirmed by payment verification or cash approval.
+router.post('/:id/confirm', authenticate, requireStaff, validate(confirmReservationSchema), confirmReservation);
 
 export default router;
 

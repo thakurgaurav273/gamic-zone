@@ -3,6 +3,7 @@ import { Server as SocketIOServer, Namespace } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { getRedis } from '../config/redis.js';
 import jwt from 'jsonwebtoken';
+import { jwtSecret } from '../config/env.js';
 
 let io: SocketIOServer | null = null;
 
@@ -39,7 +40,7 @@ function setupCustomerNamespace(namespace: Namespace) {
     const { token } = socket.handshake.auth;
     if (token) {
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret') as any;
+        const decoded = jwt.verify(token, jwtSecret()) as any;
         socket.data.qrContext = decoded;
       } catch (error) {
       }
@@ -91,41 +92,9 @@ function setupCustomerNamespace(namespace: Namespace) {
       console.log(`Customer ${socket.id} joined reservation:${reservation_id}`);
     });
 
-    socket.on('visitor_connected', (data) => {
-      if (io) {
-        io.of('/admin').emit('visitor_connected', {
-          ...data,
-          socketId: socket.id,
-        });
-      }
-    });
-
-    socket.on('booking_created', (data) => {
-      if (io) {
-        io.of('/admin').emit('booking_created', {
-          ...data,
-          socketId: socket.id,
-        });
-      }
-    });
-
-    socket.on('order_created', (data) => {
-      if (io) {
-        io.of('/admin').emit('order_created', {
-          ...data,
-          socketId: socket.id,
-        });
-      }
-    });
-
-    socket.on('payment_completed', (data) => {
-      if (io) {
-        io.of('/admin').emit('payment_completed', {
-          ...data,
-          socketId: socket.id,
-        });
-      }
-    });
+    // Customer sockets must never be able to push events into the staff panel.
+    // Admin notifications (booking_created, order_created, payment_completed, …) are
+    // emitted by the server after the state change has been committed.
 
     socket.on('ping', ({ session_id, timestamp }) => {
       socket.emit('pong', { timestamp: Date.now() });
@@ -190,7 +159,7 @@ function setupAdminNamespace(namespace: Namespace) {
     }
 
     try {
-      const decoded = jwt.verify(authToken, process.env.JWT_SECRET || 'secret') as any;
+      const decoded = jwt.verify(authToken, jwtSecret()) as any;
       socket.data.admin = decoded;
       next();
     } catch (error) {
@@ -207,13 +176,14 @@ function setupAdminNamespace(namespace: Namespace) {
       socket.join('branch:all');
     }
 
-    socket.on('force_end_session', async ({ session_id, reason }) => {
-      try {
-        const { endSession } = await import('../controllers/sessionController.js');
-        socket.emit('command_success', { action: 'force_end_session', session_id });
-      } catch (error: any) {
-        socket.emit('command_error', { action: 'force_end_session', error: error.message });
-      }
+    socket.on('force_end_session', ({ session_id }) => {
+      // Not implemented over sockets: ending a session re-prices it and must go through
+      // the authenticated REST endpoint (POST /api/sessions/:id/end).
+      socket.emit('command_error', {
+        action: 'force_end_session',
+        session_id,
+        error: 'Use POST /api/sessions/:id/end',
+      });
     });
 
     socket.on('disconnect', () => {
@@ -231,7 +201,7 @@ function setupStaffNamespace(namespace: Namespace) {
     }
 
     try {
-      const decoded = jwt.verify(authToken, process.env.JWT_SECRET || 'secret') as any;
+      const decoded = jwt.verify(authToken, jwtSecret()) as any;
       socket.data.staff = decoded;
       next();
     } catch (error) {

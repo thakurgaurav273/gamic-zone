@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/database.js';
+import { withClaimedUnit } from '../lib/units.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { getStartOfBusinessDay } from '../lib/dateUtils.js';
@@ -337,7 +338,7 @@ export const assignQueueEntry = async (
         data: { unitId, status: 'payment_confirmed', paymentId: 'admin_assigned', confirmedAt: new Date() },
       });
 
-      const session = await prisma.session.create({
+      const session = await withClaimedUnit(unitId, () => prisma.session.create({
         data: {
         reservationId: reservation.id,
         activityId: activityId,
@@ -356,7 +357,7 @@ export const assignQueueEntry = async (
         qrContext: reservation.qrContext ?? {},
         paymentStatus: 'offline',
         },
-      });
+      }));
 
       // Initialize Redis state immediately for sync
       await redisUtils.setSessionState(session.id, {
@@ -364,8 +365,6 @@ export const assignQueueEntry = async (
         started_at: session.actualStartTime!.getTime().toString(),
         elapsed_seconds: '0',
       });
-
-      await prisma.activityUnit.update({ where: { id: unitId }, data: { status: 'occupied' } });
 
       await prisma.waitingQueue.updateMany({
         where: { reservationId: reservation.id, status: 'waiting' },

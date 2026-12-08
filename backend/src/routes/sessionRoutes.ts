@@ -17,10 +17,12 @@ import {
 import { authenticate, requireStaff } from '../middleware/auth.js';
 import { validate, createSessionSchema } from '../middleware/validator.js';
 
+import { publicWriteLimiter } from '../middleware/rateLimit.js';
+
 const router = Router();
 
-router.post('/', validate(createSessionSchema), createSession);
-router.post('/challenge', createChallengeSession);
+router.post('/', publicWriteLimiter, validate(createSessionSchema), createSession);
+router.post('/challenge', publicWriteLimiter, createChallengeSession);
 router.get('/phone/:phone', getSessionsByPhone);
 
 router.post('/:id/pause', pauseSession);

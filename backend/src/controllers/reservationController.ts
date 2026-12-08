@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../config/database.js';
+import { withClaimedUnit } from '../lib/units.js';
 import { findActivityByIdOrType, findUnitByIdOrName } from '../lib/lookups.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
@@ -37,7 +38,9 @@ export const createReservation = async (
     const peak = isPeakHour(start);
     const price = calculateActivityPrice(activity, duration, peak);
 
-    const lockKey = `lock:${activity.id}:${unit.id}:${start.toISOString()}`;
+    // One lock per unit (not per start time): overlapping windows with different start
+    // times must serialise, or both pass the overlap check below.
+    const lockKey = `lock:booking:unit:${unit.id}`;
     const lockValue = uuidv4();
     
     const lockAcquired = await redisUtils.acquireLock(lockKey, lockValue, 10);
@@ -180,7 +183,7 @@ export const confirmReservation = async (
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + reservation.durationMinutes * 60 * 1000);
 
-    const session = await prisma.session.create({
+    const session = await withClaimedUnit(unit.id, () => prisma.session.create({
       data: {
       reservationId: reservation.id,
       activityId: activity.id,
@@ -199,9 +202,7 @@ export const confirmReservation = async (
       qrContext: reservation.qrContext ?? {},
       paymentStatus: paymentId === 'offline' ? 'offline' : 'paid',
       },
-    });
-
-    await prisma.activityUnit.update({ where: { id: unit.id }, data: { status: 'occupied' } });
+    }));
 
     const queueEntry = await prisma.waitingQueue.findFirst({
       where: { reservationId: reservation.id, status: { in: ['waiting', 'processing'] } },
@@ -251,7 +252,11 @@ export const joinWaitingQueue = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { activityId, duration, customerName, customerPhone, qrContext, paymentId, paymentStatus } = req.body;
+    const { activityId, duration, customerName, customerPhone, qrContext } = req.body;
+    // Joining the queue from a public endpoint is always "pay at counter" (needs staff approval).
+    // Paid queue entries are created only by payment verification, never by client claims.
+    const paymentStatus = 'offline' as const;
+    const paymentId = 'queue';
 
     const activity = await findActivityByIdOrType(String(activityId));
 

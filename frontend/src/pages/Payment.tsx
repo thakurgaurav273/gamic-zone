@@ -5,7 +5,7 @@ import { ArrowLeft, CreditCard, CheckCircle, XCircle, Banknote } from 'lucide-re
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { paymentsAPI, sessionsAPI, ordersAPI, reservationsAPI } from '@/lib/api';
+import { paymentsAPI, sessionsAPI, ordersAPI } from '@/lib/api';
 import { formatCurrency, QRContext } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { useBookingHistory } from '@/hooks/useBookingHistory';
@@ -245,19 +245,8 @@ export default function Payment(props?: PaymentProps) {
             });
           }, 1500);
         } else {
-          const unitId = location.state?.bookingRequest?.unitId;
-          const result = await reservationsAPI.confirm(reservationId, 'offline', unitId);
-          const session = await sessionsAPI.getById(result.sessionId);
-          toast({
-            title: 'Payment Confirmed',
-            description: 'Your session has started. Please pay at the counter.',
-          });
-          sessionStorage.setItem('currentSession', JSON.stringify(session));
-          setTimeout(() => {
-            navigate('/session', {
-              state: { session },
-            });
-          }, 1500);
+          // Cash bookings always wait for staff approval; there is nothing to confirm here.
+          throw new Error('Could not record your cash payment. Please ask staff at the counter.');
         }
       } else if (sessionId) {
         const session = await sessionsAPI.getById(sessionId);
@@ -355,14 +344,12 @@ export default function Payment(props?: PaymentProps) {
                 return;
               }
 
-              let session;
-              if (verifyResult.sessionId) {
-                session = await sessionsAPI.getById(verifyResult.sessionId);
-              } else {
-                const unitId = location.state?.bookingRequest?.unitId;
-                const result = await reservationsAPI.confirm(reservationId, response.razorpay_payment_id, unitId);
-                session = await sessionsAPI.getById(result.sessionId);
+              if (!verifyResult.sessionId) {
+                // Verification always starts the session or queues the booking; anything else
+                // means the server could not confirm it, so don't try to start it from the browser.
+                throw new Error('Payment received but the session could not be started. Please show this screen to staff.');
               }
+              const session = await sessionsAPI.getById(verifyResult.sessionId);
 
               addBooking({
                 id: reservationId,

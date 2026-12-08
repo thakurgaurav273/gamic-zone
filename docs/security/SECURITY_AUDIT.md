@@ -31,6 +31,32 @@ bypass of a business control · **Medium** = abuse or reliability · **Low** = h
 | S20 | Low | Request bodies only partially validated (Zod on a few routes). | `middleware/validator.ts` | Zod schema on every route, reject unknown keys. |
 | S21 | Low | Logs include customer names/phones (`console.log` of payment bodies). | `paymentController` | Structured logs with PII redaction. |
 
+## 1a. Remediation status (updated 2026-12-08, Phase 0.5 batch 1)
+
+Code changed, **not yet executed against a running stack**: verify with CI and the manual checks in PROGRESS.md.
+
+| # | Status | What changed |
+|---|---|---|
+| S1 | Fixed | `create-order` ignores the client amount; price comes from the reservation/session/order; order id stored on the entity |
+| S2 | Fixed | `verify` requires the stored Razorpay order id for that entity, timing-safe signature check, and re-fetches the payment from Razorpay (order id, status captured/authorized, exact amount); retries are idempotent |
+| S3 | Fixed | `POST /auth/register` requires an authenticated admin; frontend no longer swaps the admin's token for the new user's |
+| S4 | Fixed | `POST /reservations/:id/confirm` is staff-only; the payment page no longer calls it (those calls were unreachable fallbacks) |
+| S5 | Partly fixed | Customers can only move a session/order from unpaid (`pending`/`failed`) to `offline` ("pay at counter"); they can no longer overwrite a paid state. A staff "cash collected" step comes with the cash drawer (Phase 4) |
+| S6 | Fixed | Webhook verified over the raw body (`express.raw` on that route), timing-safe; deduped by `x-razorpay-event-id` (new unique `payment_events.providerEventId`); captured webhooks re-check order id and amount |
+| S7 | Open | Needs guest booking access tokens (next batch) |
+| S8 | Open | Same |
+| S9 | Open | Same |
+| S10 | Fixed | Customer sockets can no longer relay `booking_created`/`order_created`/`payment_completed` to staff; the server emits those after committing |
+| S11 | Fixed | No `'secret'` fallback; app exits at startup without `JWT_SECRET`/`DATABASE_URL` (and with a < 32-char secret in production) |
+| S12 | Partly fixed | Booking lock is per unit (not per start time) so overlapping windows serialise; units are claimed with an atomic check-and-set before any session starts (`lib/units.ts`). DB exclusion constraint still to add with the first migration |
+| S13 | Open | Phase 2 (queue position derived from join time) |
+| S14 | Open | Phase 1 (BullMQ) |
+| S15 | Fixed (single instance) | `express-rate-limit`: 300/min per IP on `/api`, 20/15 min on login/register, 30/min on public booking/order/payment writes. In-memory store — move to Redis store before running >1 instance |
+| S16 | Fixed | Revenue requires admin or staff (not chef) |
+| S17–S21 | Open | Phase 1 auth/observability work |
+| S22 (new) | Fixed | `POST /reservations/join-queue` accepted `paymentStatus: 'paid'` + any `paymentId` from the client, creating "paid" queue entries. The server now always records public queue joins as pay-at-counter (`pending_approval`) |
+| — (new) | Fixed | Peak-hour pricing evaluated in the venue time zone (`BUSINESS_TIMEZONE`, default `Asia/Kolkata`) instead of server time |
+
 ## 2. Threat model (STRIDE, target SaaS)
 
 | Asset | Threat | Control (target) |

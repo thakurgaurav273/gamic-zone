@@ -5,13 +5,15 @@ import {
   markOfflinePayment,
   handleWebhook,
 } from '../controllers/paymentController.js';
-import { authenticate, requireStaff } from '../middleware/auth.js';
+
+import { publicWriteLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
 
-router.post('/create-order', createPaymentOrder);
-router.post('/verify', verifyPayment);
-router.post('/offline', markOfflinePayment);
+router.post('/create-order', publicWriteLimiter, createPaymentOrder);
+router.post('/verify', publicWriteLimiter, verifyPayment);
+// Customers may only declare "cash at counter" (reservations -> pending staff approval).
+router.post('/offline', publicWriteLimiter, markOfflinePayment);
 router.post('/webhook', handleWebhook);
 
 export default router;

@@ -140,7 +140,7 @@ test.describe.serial('QR food order journey (API)', () => {
 
   test('customer orders food from the table and chooses cash', async ({ request }) => {
     const menu = await (await request.get(`${API}/orders/menu?available=true`)).json();
-    const item = (Array.isArray(menu) ? menu : menu.items ?? []).find((m: any) => m.available !== false);
+    const item = (Array.isArray(menu) ? menu : menu.items ?? []).find((m: any) => m.available !== false && m.category !== 'other-snacks');
     expect(item, 'seeded menu has an available item').toBeTruthy();
 
     const res = await request.post(`${API}/orders`, {

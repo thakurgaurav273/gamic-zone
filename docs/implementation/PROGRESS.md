@@ -1,5 +1,19 @@
 # Progress Log
 
+## 2026-12-09 — Phase 1, step 6 prep: cross-tenant isolation suite
+
+- `e2e/tests/isolation.api.spec.ts`: second tenant "e2e-other" (staff `other-staff`, verified domain
+  `other.e2e.test`, activity, active session, food order) vs A3. Checks staff lists, reads/actions by id, `X-Tenant`
+  abuse, guest catalogue by domain, inventory and revenue.
+- Fixture: `seedIsolationFixture()` in `prisma/seed.ts`, only with `SEED_ISOLATION_FIXTURE=true` (CI e2e job sets it
+  plus `DEFAULT_TENANT_SLUG=a3-house`). Every fixture row passes its tenantId explicitly.
+- The isolation assertions are skipped until `E2E_TENANCY_ENFORCED=true`; they are expected to fail today. Step 6
+  enables enforcement and flips that flag in CI. The fixture checks run now, so the second tenant must not break
+  A3's journeys (it also exercises `DEFAULT_TENANT_SLUG` with two tenants).
+
+**Tests actually executed:** none.
+
+
 ## 2026-12-09 — Phase 1, step 5: request tenant context + log-only isolation
 
 **What changed**

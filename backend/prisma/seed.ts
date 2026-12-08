@@ -169,6 +169,71 @@ async function seedInventory() {
   console.log('📦 Created inventory categories and items');
 }
 
+/**
+ * Test-only second tenant for the cross-tenant isolation suite (e2e/tests/isolation.api.spec.ts).
+ * Enabled with SEED_ISOLATION_FIXTURE=true (CI only). Every row passes tenantId explicitly.
+ * Requires DEFAULT_TENANT_SLUG, otherwise the app can't pick a default among two tenants.
+ */
+async function seedIsolationFixture() {
+  if (process.env.SEED_ISOLATION_FIXTURE !== 'true') return;
+  const slug = 'e2e-other';
+  const tenant = await prisma.tenant.upsert({
+    where: { slug }, update: {}, create: { slug, name: 'E2E Other Venue', status: 'active' },
+  });
+  const branch = await prisma.branch.upsert({
+    where: { tenantId_slug: { tenantId: tenant.id, slug: 'main' } },
+    update: {},
+    create: { tenantId: tenant.id, slug: 'main', name: 'Other Main' },
+  });
+  await prisma.tenantDomain.upsert({
+    where: { hostname: 'other.e2e.test' },
+    update: {},
+    create: { tenantId: tenant.id, branchId: branch.id, hostname: 'other.e2e.test', verifiedAt: new Date() },
+  });
+
+  const username = 'other-staff';
+  let user = await prisma.user.findUnique({ where: { username } });
+  if (!user) {
+    user = await prisma.user.create({
+      data: { username, password: await bcrypt.hash('other123', 10), name: 'Other Front Desk', role: 'staff' },
+    });
+  }
+  await prisma.membership.upsert({
+    where: { userId_tenantId: { userId: user.id, tenantId: tenant.id } },
+    update: {},
+    create: { userId: user.id, tenantId: tenant.id, role: 'staff' },
+  });
+
+  if ((await prisma.activity.count({ where: { tenantId: tenant.id } })) > 0) return;
+  const t = { tenantId: tenant.id };
+  const tb = { tenantId: tenant.id, branchId: branch.id };
+  const activity = await prisma.activity.create({
+    data: {
+      ...tb, type: 'other-arcade', name: 'Other Arcade', pricingType: 'per-hour', baseRate: 999, minimumDuration: 30,
+      units: { create: [{ ...t, name: 'OA-1' }, { ...t, name: 'OA-2', status: 'occupied' }] },
+    },
+    include: { units: true },
+  });
+  const busy = activity.units.find((u) => u.name === 'OA-2')!;
+  await prisma.session.create({
+    data: {
+      ...tb, activityId: activity.id, activityType: activity.type, unitId: busy.id,
+      customerName: 'Other Guest', customerPhone: '9000000002',
+      endTime: new Date(Date.now() + 24 * 3600_000), duration: 1440, baseAmount: 999, amount: 999,
+      status: 'active', paymentStatus: 'offline', qrContext: { branchId: 'e2e-other' },
+    },
+  });
+  await prisma.menuCategory.create({ data: { ...t, name: 'Other Snacks', slug: 'other-snacks' } });
+  const item = await prisma.menuItem.create({ data: { ...t, name: 'Other Fries', category: 'other-snacks', price: 777 } });
+  await prisma.foodOrder.create({
+    data: {
+      ...tb, totalAmount: 777, customerName: 'Other Diner', customerPhone: '9000000002', paymentStatus: 'offline',
+      items: { create: [{ ...t, menuItemId: item.id, quantity: 1, price: 777 }] },
+    },
+  });
+  console.log('🧪 Isolation fixture tenant "e2e-other" ready');
+}
+
 async function main() {
   await seedUsers();
   await seedTenant();
@@ -177,6 +242,7 @@ async function main() {
     await seedMenu();
     await seedInventory();
   }
+  await seedIsolationFixture();
 }
 
 main()

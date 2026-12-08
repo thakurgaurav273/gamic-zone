@@ -35,6 +35,8 @@ export async function activityWithFreeUnit(request: APIRequestContext) {
   expect(res.ok()).toBeTruthy();
   const activities: Activity[] = await res.json();
   for (const activity of activities) {
+    // Until isolation is enforced (Phase 1 step 6) the API also lists the CI fixture tenant's activity; skip it.
+    if ((activity as any).type === 'other-arcade') continue;
     const unit = activity.enabled ? activity.units.find((u) => u.status === 'available') : undefined;
     if (unit) return { activity, unit, duration: activity.minimumDuration || activity.duration || 60 };
   }

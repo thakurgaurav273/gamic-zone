@@ -14,6 +14,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useBookingHistory } from '@/hooks/useBookingHistory';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { getQRContext } from '@/lib/qr-context';
+import { getCustomerProfile } from '@/lib/customerAuth';
+import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
 export default function BookActivity() {
@@ -31,8 +33,9 @@ export default function BookActivity() {
   const [activity, setActivity] = useState<any | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [duration, setDuration] = useState(30);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const signedIn = getCustomerProfile();
+  const [customerName, setCustomerName] = useState(signedIn?.name || '');
+  const [customerPhone, setCustomerPhone] = useState(signedIn?.phone || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -393,7 +396,17 @@ export default function BookActivity() {
             <div>
               <h2 id="details-heading" className={sectionTitle}>Your details</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Your number is how you find this booking later. No account needed.
+                {signedIn ? (
+                  'Filled in from your account. Bookings with this number show up on any device.'
+                ) : (
+                  <>
+                    No account needed.{' '}
+                    <Link to="/login" state={{ from: `/book?activity=${activity.id}` }} className="font-medium text-primary underline-offset-4 hover:underline">
+                      Sign in
+                    </Link>{' '}
+                    to see this booking on any device.
+                  </>
+                )}
               </p>
             </div>
             <div className="space-y-2">

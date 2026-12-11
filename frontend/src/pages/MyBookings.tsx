@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { useCustomer } from '@/lib/customerAuth';
+import { AccountBookings } from '@/components/AccountBookings';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Clock, Receipt, Calendar, CheckCircle, XCircle, Trash2, ChefHat, Package, Search } from 'lucide-react';
@@ -13,6 +15,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { useConfirmation } from '@/components/ui/confirmation-dialog';
 
 export default function MyBookings() {
+  const customer = useCustomer();
   const navigate = useNavigate();
   const { toast } = useToast();
   const { confirm, ConfirmationDialog } = useConfirmation();
@@ -374,6 +377,17 @@ export default function MyBookings() {
             Find a booking by ID
           </Button>
 
+          {customer ? (
+            <AccountBookings customer={customer} />
+          ) : (
+          <>
+          <div className="flex items-center gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-foreground">See bookings from every device</p>
+              <p className="text-sm text-muted-foreground">Sign in with your phone number. No password.</p>
+            </div>
+            <Button size="sm" onClick={() => navigate('/login', { state: { from: '/my-bookings' } })}>Sign in</Button>
+          </div>
           {/* Bookings List */}
           {bookings.length > 0 ? (
             <div className="space-y-4">
@@ -497,6 +511,8 @@ export default function MyBookings() {
                 See what's free
               </Button>
             </div>
+          )}
+          </>
           )}
         </motion.div>
       </div>

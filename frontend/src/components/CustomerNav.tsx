@@ -4,6 +4,7 @@ import { Gamepad2, UtensilsCrossed, Ticket, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { initials, useCustomer } from '@/lib/customerAuth';
 import { getQRContext } from '@/lib/qr-context';
 
 /** Routes that show the bottom tab bar. Flows with their own action bar (book, pay, checkout) don't. */
@@ -41,10 +42,11 @@ function NowPlaying({ compact = false }: { compact?: boolean }) {
   }, []);
 
   if (!session?.endTime) return null;
-  const left = new Date(session.endTime).getTime() - now;
+  const held = session.status === 'scheduled';
+  const left = new Date(held ? session.checkInBy || session.startTime : session.endTime).getTime() - now;
   const paused = session.status === 'paused' || !!session.currentPauseStart;
-  if (left <= 0 && !paused) return null;
-  const low = left < 5 * 60 * 1000;
+  if (left <= 0 && !paused && !held) return null;
+  const low = !held && left < 5 * 60 * 1000;
   const name = String(session.activityName || session.activityId || 'Your session')
     .replace(/-/g, ' ')
     .replace(/\b\w/g, (l: string) => l.toUpperCase());
@@ -56,10 +58,10 @@ function NowPlaying({ compact = false }: { compact?: boolean }) {
         state={{ session }}
         className="flex items-center gap-2.5 rounded-lg border border-border bg-raised py-1.5 pl-3 pr-3.5 text-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className={cn('dot', paused ? 'dot-idle' : low ? 'bg-accent' : 'dot-free live')} aria-hidden />
+        <span className={cn('dot', held ? 'bg-primary' : paused ? 'dot-idle' : low ? 'bg-accent' : 'dot-free live')} aria-hidden />
         <span className="max-w-[10rem] truncate font-medium text-foreground">{name}</span>
         <span className={cn('font-semibold tabular', low && !paused ? 'text-accent' : 'text-foreground')}>
-          {paused ? 'Paused' : formatLeft(left)}
+          {held ? `Held ${formatLeft(left)}` : paused ? 'Paused' : formatLeft(left)}
         </span>
       </Link>
     );
@@ -71,10 +73,10 @@ function NowPlaying({ compact = false }: { compact?: boolean }) {
       state={{ session }}
       className="mx-3 mb-2 flex items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-2.5 shadow-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className={cn('dot', paused ? 'dot-idle' : low ? 'bg-accent' : 'dot-free live')} aria-hidden />
+      <span className={cn('dot', held ? 'bg-primary' : paused ? 'dot-idle' : low ? 'bg-accent' : 'dot-free live')} aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
-        <span className="block text-xs text-muted-foreground">{paused ? 'Paused' : low ? 'Ending soon' : 'Playing now'}</span>
+        <span className="block text-xs text-muted-foreground">{held ? 'Held for you. Check in on arrival' : paused ? 'Paused' : low ? 'Ending soon' : 'Playing now'}</span>
       </span>
       <span className={cn('text-lg font-semibold tabular tracking-tight', low && !paused ? 'text-accent' : 'text-foreground')}>
         {paused ? '--:--' : formatLeft(left)}
@@ -130,6 +132,32 @@ export function CustomerNav() {
   );
 }
 
+/** "Sign in" for guests, initials for a signed-in customer (both lead to Bookings). */
+export function AccountButton({ className }: { className?: string }) {
+  const customer = useCustomer();
+  const { pathname } = useLocation();
+  if (customer) {
+    return (
+      <Link
+        to="/my-bookings"
+        aria-label={`Your bookings, signed in as ${customer.name || customer.phone}`}
+        className={cn('flex h-9 w-9 items-center justify-center rounded-lg bg-primary/15 font-display text-xs font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
+      >
+        {initials(customer.name, customer.phone)}
+      </Link>
+    );
+  }
+  return (
+    <Link
+      to="/login"
+      state={{ from: pathname }}
+      className={cn('rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
+    >
+      Sign in
+    </Link>
+  );
+}
+
 /** Desktop top bar for every customer screen (staff screens have their own layouts). */
 export function DesktopHeader() {
   const { pathname } = useLocation();
@@ -170,6 +198,7 @@ export function DesktopHeader() {
         <div className="ml-auto flex items-center gap-3">
           {pathname !== '/session' && <NowPlaying compact />}
           <ThemeToggle inline className="text-muted-foreground" />
+          {pathname !== '/login' && <AccountButton />}
         </div>
       </div>
     </header>

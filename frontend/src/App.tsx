@@ -22,6 +22,7 @@ import MyBookings from "./pages/MyBookings";
 import ViewBooking from "./pages/ViewBooking";
 import JoinQueue from "./pages/JoinQueue";
 import QueueStatus from "./pages/QueueStatus";
+import Login from "./pages/Login";
 
 // Admin Pages
 import AdminLogin from "./pages/admin/Login";
@@ -66,6 +67,7 @@ const AppContent = () => {
         <Route path="/smoking-room" element={<SmokingRoom />} />
         <Route path="/my-bookings" element={<MyBookings />} />
         <Route path="/view-booking" element={<ViewBooking />} />
+        <Route path="/login" element={<Login />} />
 
         {/* Legacy Routes (for backward compatibility) */}
         <Route path="/join-queue" element={<JoinQueue />} />

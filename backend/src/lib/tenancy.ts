@@ -18,6 +18,7 @@ export const TENANT_MODELS = new Set<string>([
   'Activity', 'ActivityUnit', 'Reservation', 'WaitingQueue', 'Session',
   'MenuCategory', 'MenuItem', 'FoodOrder', 'FoodOrderItem', 'PaymentEvent',
   'InventoryCategory', 'InventoryItem', 'EquipmentAssignment', 'MaintenanceLog', 'StockTransaction',
+  'Customer',
 ]);
 
 export const BRANCH_MODELS = new Set<string>([

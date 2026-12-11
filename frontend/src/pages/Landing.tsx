@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { ChevronRight, UtensilsCrossed, Info } from 'lucide-react';
 import { ActivityArt, artKindFor } from '@/components/ActivityArt';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { TAB_BAR_SPACE } from '@/components/CustomerNav';
+import { TAB_BAR_SPACE, AccountButton } from '@/components/CustomerNav';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/Logo';
 import { activitiesAPI, sessionsAPI } from '@/lib/api';
@@ -196,7 +196,10 @@ export default function Landing() {
         {/* Top bar */}
         <div className="flex items-center justify-between lg:hidden">
           <Logo size="sm" />
-          <ThemeToggle inline className="-mr-2 text-muted-foreground" />
+          <div className="flex items-center gap-1">
+            <ThemeToggle inline className="text-muted-foreground" />
+            <AccountButton />
+          </div>
         </div>
 
         {/* Hero */}

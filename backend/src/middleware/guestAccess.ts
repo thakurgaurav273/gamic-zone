@@ -3,8 +3,14 @@ import { prisma } from '../config/database.js';
 import { AuthRequest, resolveStaffUser } from './auth.js';
 import { GUEST_TOKEN_HEADER, guestTokensMatch, parseGuestTokens } from '../lib/guestAccess.js';
 import { isUuid } from '../types/domain.js';
+import { resolveCustomer } from './customerAuth.js';
+import { normalizePhone } from '../lib/phone.js';
 
 type HashLoader = (id: string) => Promise<string | null | undefined>;
+type OwnerLoader = (id: string) => Promise<{ phone: string; tenantId: string | null } | null>;
+
+/** Owner (phone + tenant) per hash loader, so a signed-in customer can act on their own bookings. */
+const OWNER_LOADERS = new Map<HashLoader, OwnerLoader>();
 
 /**
  * Lets the request through for admin/staff, or for the guest who holds the booking's token.
@@ -41,6 +47,19 @@ export const staffOrGuest = (
         return;
       }
 
+      // Signed in with the phone number the booking was made with (any device).
+      const loadOwner = OWNER_LOADERS.get(loadHash);
+      if (loadOwner) {
+        const customer = await resolveCustomer(req);
+        if (customer) {
+          const owner = await loadOwner(id);
+          if (owner && normalizePhone(owner.phone) === customer.phone && (!owner.tenantId || owner.tenantId === customer.tenantId)) {
+            next();
+            return;
+          }
+        }
+      }
+
       res.status(403).json({
         error: 'This booking was made on another device. Please ask staff at the counter for help.',
       });
@@ -75,3 +94,13 @@ export const paymentEntityAccess = (req: AuthRequest) => {
   const loader = loaders[String(req.body?.type)];
   return staffOrGuest(loader ?? (async () => undefined), (r) => r.body?.entityId);
 };
+
+OWNER_LOADERS.set(sessionTokenHash, async (id) =>
+  prisma.session.findUnique({ where: { id }, select: { customerPhone: true, tenantId: true } })
+    .then((r) => (r ? { phone: r.customerPhone, tenantId: r.tenantId } : null)));
+OWNER_LOADERS.set(reservationTokenHash, async (id) =>
+  prisma.reservation.findUnique({ where: { id }, select: { customerPhone: true, tenantId: true } })
+    .then((r) => (r ? { phone: r.customerPhone, tenantId: r.tenantId } : null)));
+OWNER_LOADERS.set(orderTokenHash, async (id) =>
+  prisma.foodOrder.findUnique({ where: { id }, select: { customerPhone: true, tenantId: true } })
+    .then((r) => (r ? { phone: r.customerPhone, tenantId: r.tenantId } : null)));

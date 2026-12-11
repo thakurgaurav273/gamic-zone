@@ -24,6 +24,7 @@ import reservationRoutes from './routes/reservationRoutes.js';
 import queueRoutes from './routes/queueRoutes.js';
 import inventoryRoutes from './routes/inventoryRoutes.js';
 import revenueRoutes from './routes/revenueRoutes.js';
+import customerRoutes from './routes/customerRoutes.js';
 
 import './jobs/sessionManager.js';
 import { startKeepAlive } from './jobs/keepAlive.js';
@@ -65,6 +66,7 @@ app.use('/api/reservations', reservationRoutes);
 app.use('/api/queue', queueRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/revenue', revenueRoutes);
+app.use('/api/customer', customerRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -20,7 +20,9 @@
     "build:backend": "npm run build --workspace=backend",
     "install:all": "npm install",
     "clean": "npm run clean --workspaces --if-present && rm -rf node_modules",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "dev:site": "npm run dev --prefix site",
+    "build:site": "npm run build --prefix site"
   },
   "keywords": [
     "monorepo",

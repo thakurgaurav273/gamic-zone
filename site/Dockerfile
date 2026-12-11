@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --no-audit --no-fund
 COPY . .
-ARG VITE_APP_URL=https://app.rentrik.in
+ARG VITE_APP_URL=https://app-joyrack.rentrik.in
 ARG VITE_CONTACT_EMAIL=hello@rentrik.in
 ENV VITE_APP_URL=$VITE_APP_URL VITE_CONTACT_EMAIL=$VITE_CONTACT_EMAIL
 RUN npm run build

@@ -60,7 +60,8 @@ Done. Created:
 
 Next:
   - Commit prisma/migrations/.
-  - Existing local database (created by db push): the dev container marks 0_init as already
-    applied automatically (BASELINE_EXISTING_DB=true in docker-compose.yml). Outside Docker run:
+  - Existing local database (created by db push): the dev container moves its tables to a
+    legacy_<timestamp> schema and migrates a clean one (ARCHIVE_UNMIGRATED_DB=true in
+    docker-compose.yml). Outside Docker, if the schema still matches 0_init, run:
       npx prisma migrate resolve --applied 0_init && npx prisma migrate deploy
 `);

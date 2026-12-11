@@ -172,7 +172,8 @@ against the current page source but have not been run; expect a first-run fix or
 - Guard `sessions_one_active_per_unit`: partial unique index — at most one active/paused session per station.
   The migration refuses to run (clear error) if duplicates already exist instead of deleting anything.
 - Entrypoint: runs `migrate deploy` when migrations exist; for a database created by `db push` (Prisma P3005) and
-  `BASELINE_EXISTING_DB=true` (dev compose only) it syncs the schema, marks `0_init` applied, then deploys.
+  `ARCHIVE_UNMIGRATED_DB=true` (dev compose only) it renames the old `public` schema to `legacy_<timestamp>`
+  (data kept), creates a clean `public` and deploys all migrations.
   Any other migration failure stops the container instead of starting on a half-migrated database.
 - `withClaimedUnit` turns the guard's unique violation into a clear 409.
 - Ending a session (customer/staff end, queue end) now marks its booking `completed`; before, an early-ended session

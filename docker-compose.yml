@@ -53,8 +53,9 @@ services:
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       SEED_ON_START: "true"
-      # Dev only: adopt a database created by `db push` when switching to migrations
-      BASELINE_EXISTING_DB: "true"
+      # Dev only: a database created by `db push` (no migration history) is moved aside to a
+      # legacy_<timestamp> schema and a clean one is migrated, instead of failing to start
+      ARCHIVE_UNMIGRATED_DB: "true"
       # CI only: second tenant for the isolation tests (needs DEFAULT_TENANT_SLUG to pick A3 as the default)
       SEED_ISOLATION_FIXTURE: ${SEED_ISOLATION_FIXTURE:-false}
       DEFAULT_TENANT_SLUG: ${DEFAULT_TENANT_SLUG:-}

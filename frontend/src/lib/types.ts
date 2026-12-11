@@ -59,7 +59,7 @@ export const getServiceById = (id: ServiceType): Service => {
 export type ActivityType = string;
 export type PricingType = 'per-minute' | 'per-hour' | 'fixed-duration';
 export type MenuCategory = 'chinese' | 'sandwiches' | 'pasta' | 'beverages';
-export type SessionStatus = 'pending' | 'active' | 'paused' | 'completed' | 'ended' | 'cancelled';
+export type SessionStatus = 'pending' | 'scheduled' | 'active' | 'paused' | 'completed' | 'ended' | 'cancelled';
 export type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'ready' | 'completed' | 'cancelled';
 export type PaymentStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'refunded';
 

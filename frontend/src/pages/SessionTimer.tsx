@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Plus, UtensilsCrossed, Receipt, LogOut, Pause, Users, ArrowLeft } from 'lucide-react';
+import { Plus, UtensilsCrossed, Receipt, LogOut, Pause, Users, ArrowLeft, MapPin } from 'lucide-react';
 import { ActivityArt, artKindFor } from '@/components/ActivityArt';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -428,6 +428,22 @@ export default function SessionTimer() {
     );
   }
 
+  if (session.status === 'scheduled') {
+    return (
+      <HeldSession
+        session={session}
+        onStarted={async () => {
+          const fresh = await sessionsAPI.getById(session.id);
+          setSession(fresh);
+          sessionStorage.setItem('currentSession', JSON.stringify(fresh));
+        }}
+        onOrderFood={handleOrderFood}
+        onReceipt={handleViewReceipt}
+        confirmationDialog={<ConfirmationDialog />}
+      />
+    );
+  }
+
   const isLowTime = remaining < 300; // Less than 5 minutes
   const timeDisplay = formatTime(remaining);
   const totalSecs = Math.max(1, remaining + elapsed);
@@ -616,6 +632,128 @@ export default function SessionTimer() {
         />
       )}
       <ConfirmationDialog />
+    </div>
+  );
+}
+
+/**
+ * Booked away from the venue and paid: the station is held, the clock hasn't started.
+ * Starts on "I'm here", or automatically when the hold runs out.
+ */
+function HeldSession({
+  session,
+  onStarted,
+  onOrderFood,
+  onReceipt,
+  confirmationDialog,
+}: {
+  session: any;
+  onStarted: () => Promise<void>;
+  onOrderFood: () => void;
+  onReceipt: () => void;
+  confirmationDialog: React.ReactNode;
+}) {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [now, setNow] = useState(Date.now());
+  const [starting, setStarting] = useState(false);
+  const refreshedAtZero = useRef(false);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const deadline = new Date(session.checkInBy || session.startTime).getTime();
+  const left = Math.max(0, deadline - now);
+  const mins = Math.floor(left / 60000);
+  const secs = Math.floor((left % 60000) / 1000);
+  const deadlineLabel = new Date(deadline).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const duration = session.durationMinutes ?? session.duration;
+  const activityLabel = String(session.activityName || session.activityId || 'Your station')
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (l: string) => l.toUpperCase());
+
+  // The server auto-starts at the deadline; pick that up straight away.
+  useEffect(() => {
+    if (left === 0 && !refreshedAtZero.current) {
+      refreshedAtZero.current = true;
+      const t = setTimeout(() => onStarted().catch(() => undefined), 3000);
+      return () => clearTimeout(t);
+    }
+  }, [left, onStarted]);
+
+  const checkIn = async () => {
+    setStarting(true);
+    try {
+      await sessionsAPI.checkIn(session.id);
+      await onStarted();
+      toast({ title: 'Your time has started', description: `Enjoy your ${formatDuration(duration)}.` });
+    } catch (error: any) {
+      toast({ title: "Couldn't start your time", description: error.message || 'Ask the staff at the counter.', variant: 'destructive' });
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-background">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[55vh] opacity-50" aria-hidden>
+        <ActivityArt kind={artKindFor(session.activityId, activityLabel)} />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/75 to-background" />
+      </div>
+
+      <div className="relative mx-auto flex min-h-screen max-w-md flex-col px-5 pb-8 pt-4 lg:min-h-[calc(100vh-4rem)] lg:justify-center">
+        <div className="flex items-center justify-between lg:hidden">
+          <Button variant="ghost" size="icon" aria-label="Home" className="-ml-2" onClick={() => navigate('/')}>
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <span className="chip bg-primary/15 text-primary">
+            <span className="dot bg-primary" aria-hidden />
+            Held for you
+          </span>
+          <span className="w-10" />
+        </div>
+
+        <header className="mt-6 text-center">
+          <span className="chip mb-3 hidden bg-primary/15 text-primary lg:inline-flex">
+            <span className="dot bg-primary" aria-hidden />
+            Held for you
+          </span>
+          <h1 className="font-display text-2xl font-bold text-foreground">{activityLabel}</h1>
+          {session.unitName && <p className="mt-1 text-muted-foreground">{session.unitName} is yours</p>}
+        </header>
+
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 text-center shadow-soft" aria-live="polite">
+          <p className="text-sm text-muted-foreground">Your time starts automatically in</p>
+          <p className="tabular mt-1 font-sans text-[3.4rem] font-semibold leading-none tracking-[-0.04em] text-foreground">
+            {mins}:{String(secs).padStart(2, '0')}
+          </p>
+          <p className="tabular mt-3 text-sm text-muted-foreground">at {deadlineLabel}, or as soon as you check in</p>
+        </section>
+
+        <div className="mt-6 space-y-3">
+          <Button size="lg" className="h-14 w-full rounded-2xl text-base" onClick={checkIn} disabled={starting}>
+            <MapPin />
+            {starting ? 'Starting…' : "I'm here, start my time"}
+          </Button>
+          <p className="text-center text-xs text-muted-foreground">
+            Tap this at the venue. You'll get the full {formatDuration(duration)} from the moment you start.
+          </p>
+        </div>
+
+        <div className="mt-auto grid grid-cols-2 gap-3 pt-10 lg:mt-10 lg:pt-0">
+          <Button variant="outline" size="lg" onClick={onOrderFood}>
+            <UtensilsCrossed />
+            Order food
+          </Button>
+          <Button variant="outline" size="lg" onClick={onReceipt}>
+            <Receipt />
+            Receipt
+          </Button>
+        </div>
+      </div>
+      {confirmationDialog}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { redisUtils } from '../config/redis.js';
 import { broadcastSessionEvent, broadcastAvailabilityChange } from '../websocket/server.js';
 import { addToWaitingQueue } from '../lib/queueManager.js';
 import { claimUnit, releaseUnit } from '../lib/units.js';
+import { checkInWindowMinutes, isAtVenue } from '../lib/sessionStart.js';
 import {
   verifyCheckoutSignature,
   verifyWebhookSignature,
@@ -306,7 +307,10 @@ export const verifyPayment = async (
 
         const activity = reservation.activity;
 
-        const actualStartTime = new Date();
+        // Booked away from the venue: hold the station and start the clock on check-in (or at the deadline).
+        const held = !isAtVenue(reservation.qrContext);
+        const paidAt = new Date();
+        const actualStartTime = held ? new Date(paidAt.getTime() + checkInWindowMinutes() * 60_000) : paidAt;
         const endTime = new Date(actualStartTime.getTime() + reservation.durationMinutes * 60 * 1000);
 
         let session: Session;
@@ -324,8 +328,8 @@ export const verifyPayment = async (
           duration: reservation.durationMinutes,
           baseAmount: reservation.amount,
           amount: reservation.amount,
-          status: 'active',
-          actualStartTime: actualStartTime,
+          status: held ? 'scheduled' : 'active',
+          actualStartTime: held ? null : actualStartTime,
           customerName: reservation.customerName,
           customerPhone: reservation.customerPhone,
           qrContext: reservation.qrContext ?? {},
@@ -337,21 +341,23 @@ export const verifyPayment = async (
           throw err;
         }
 
-        // Initialize Redis state immediately for sync
-        await redisUtils.setSessionState(session.id, {
-          status: 'active',
-          started_at: actualStartTime.getTime().toString(),
-          elapsed_seconds: '0',
-        });
+        if (!held) {
+          // Initialize Redis state immediately for sync
+          await redisUtils.setSessionState(session.id, {
+            status: 'active',
+            started_at: actualStartTime.getTime().toString(),
+            elapsed_seconds: '0',
+          });
 
-        await prisma.waitingQueue.updateMany({
-          where: { reservationId: reservation.id, status: 'waiting' },
-          data: { status: 'assigned', assignedAt: actualStartTime, sessionId: session.id },
-        });
+          await prisma.waitingQueue.updateMany({
+            where: { reservationId: reservation.id, status: 'waiting' },
+            data: { status: 'assigned', assignedAt: actualStartTime, sessionId: session.id },
+          });
+        }
 
         const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
         const io = getIO() as any;
-        if (io) {
+        if (io && !held) {
           notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
             session_id: session.id,
             reservation_id: reservation.id,
@@ -373,6 +379,13 @@ export const verifyPayment = async (
             status: 'active',
             message: 'Payment verified. Session started.',
           });
+        } else if (io && held) {
+          io.of('/admin').emit('payment_completed', {
+            type: 'reservation',
+            reservationId: entityId,
+            status: 'scheduled',
+            message: `Paid online. Station held until ${actualStartTime.toISOString()} for check-in.`,
+          });
         }
 
         broadcastSessionEvent('booking_confirmed', {
@@ -383,10 +396,12 @@ export const verifyPayment = async (
 
         res.json({
           success: true,
-          message: 'Payment verified. Session started.',
+          message: held ? 'Payment verified. Your station is held. Check in when you arrive.' : 'Payment verified. Session started.',
           sessionId: session.id,
           reservationId: reservation.id,
           queued: false,
+          held,
+          checkInBy: held ? actualStartTime.toISOString() : null,
         });
         return;
       } else {

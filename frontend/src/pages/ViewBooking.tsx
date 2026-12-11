@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Clock, User, Phone, Receipt, Calendar, CheckCircle, XCircle, Loader } from 'lucide-react';
+import { ArrowLeft, Search, Loader } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { TAB_BAR_SPACE } from '@/components/CustomerNav';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Logo } from '@/components/Logo';
 import { sessionsAPI, ordersAPI, reservationsAPI } from '@/lib/api';
 import { formatCurrency, formatDuration } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
@@ -92,279 +92,162 @@ export default function ViewBooking() {
     handleSearch();
   };
 
-  const getStatusColor = (status: string) => {
-    if (status === 'active' || status === 'paid' || status === 'confirmed' || status === 'payment_confirmed') {
-      return 'text-success';
-    }
-    if (status === 'completed' || status === 'served') {
-      return 'text-primary';
-    }
-    if (status === 'pending' || status === 'scheduled' || status === 'pending_approval' || status === 'pending_payment') {
-      return 'text-warning';
-    }
-    return 'text-destructive';
+  const statusInfo = (status: string): { text: string; tone: string } => {
+    const map: Record<string, [string, string]> = {
+      scheduled: ['Held, check in on arrival', 'bg-primary/15 text-primary'],
+      active: ['Playing now', 'bg-free/15 text-free'],
+      paused: ['Paused', 'bg-warning/15 text-warning'],
+      completed: ['Finished', 'bg-raised text-muted-foreground'],
+      ended: ['Finished', 'bg-raised text-muted-foreground'],
+      cancelled: ['Cancelled', 'bg-raised text-muted-foreground'],
+      pending_payment: ['Awaiting payment', 'bg-accent/15 text-accent'],
+      pending_approval: ['Waiting for staff', 'bg-accent/15 text-accent'],
+      payment_confirmed: ['Paid, in the queue', 'bg-primary/15 text-primary'],
+      expired: ['Expired', 'bg-raised text-muted-foreground'],
+      pending: ['Received', 'bg-primary/15 text-primary'],
+      preparing: ['Preparing', 'bg-primary/15 text-primary'],
+      ready: ['Ready', 'bg-free/15 text-free'],
+      served: ['Served', 'bg-raised text-muted-foreground'],
+      paid: ['Paid', 'bg-free/15 text-free'],
+    };
+    const hit = map[status];
+    return hit ? { text: hit[0], tone: hit[1] } : { text: status.replace(/_/g, ' '), tone: 'bg-raised text-muted-foreground' };
   };
 
-  const getStatusIcon = (status: string) => {
-    if (status === 'active' || status === 'paid' || status === 'confirmed' || status === 'completed' || status === 'payment_confirmed') {
-      return <CheckCircle className="w-4 h-4" />;
-    }
-    if (status === 'pending_approval' || status === 'pending_payment' || status === 'pending' || status === 'scheduled') {
-      return <Loader className="w-4 h-4 animate-spin" />;
-    }
-    return <XCircle className="w-4 h-4" />;
-  };
+  const activityLabel = (b: any) =>
+    b.activityName ||
+    b.activityId?.name ||
+    (typeof b.activityId === 'string' ? b.activityId.replace(/-/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()) : null) ||
+    'Booking';
+  const fmt = (d: string) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+  const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
+    <div className="flex justify-between gap-6 py-1.5 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium text-foreground">{children}</dd>
+    </div>
+  );
+
+  const liveSession = type === 'session' && ['active', 'paused', 'scheduled'].includes(booking?.status);
+  const st = booking ? statusInfo(booking.status || booking.paymentStatus || 'pending') : null;
 
   return (
     <div className="min-h-screen gradient-mesh">
-      <div className="container max-w-2xl mx-auto px-4 py-6 md:py-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="space-y-6"
-        >
-          {/* Header Navbar */}
-          <header className="sticky top-0 z-40 glass-ios border-b border-border/50 mb-4 -mx-4 px-4 py-3">
-            <div className="flex items-center justify-between gap-3">
-              {/* Left: Back button + Logo */}
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => navigate('/')}
-                  className="h-9 w-9"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </Button>
-                <Logo size="sm" />
-              </div>
+      <div className={cn('mx-auto max-w-lg px-5 pt-4 lg:pt-10', TAB_BAR_SPACE)}>
+        <Button variant="ghost" size="sm" className="-ml-3 text-muted-foreground" onClick={() => navigate('/my-bookings')}>
+          <ArrowLeft />
+          Bookings
+        </Button>
+        <h1 className="mt-2 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">Find a booking</h1>
+        <p className="mt-1 text-muted-foreground">Enter the booking or order ID from your confirmation.</p>
 
-              {/* Right: Page Title */}
-              <div className="flex items-center flex-shrink-0">
-                <h2 className="text-base md:text-lg font-semibold text-foreground">
-                  View Booking
-                </h2>
+        <form onSubmit={handleSubmit} className="mt-6 flex gap-2">
+          <label htmlFor="booking-id" className="sr-only">Booking or order ID</label>
+          <div className="flex h-12 flex-1 items-center gap-2 rounded-xl border border-input bg-card px-3.5 focus-within:ring-2 focus-within:ring-ring">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <input
+              id="booking-id"
+              placeholder="e.g. 3f2a9c1e-…"
+              value={inputId}
+              onChange={(e) => setInputId(e.target.value)}
+              className="h-full min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+          <Button type="submit" size="lg" className="h-12" disabled={loading}>
+            {loading ? <Loader className="animate-spin" /> : 'Find'}
+          </Button>
+        </form>
+
+        {booking && st && (
+          <motion.article
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-6 rounded-3xl border border-border bg-card p-6 shadow-soft"
+            aria-label="Booking details"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm text-muted-foreground">{type === 'order' ? 'Food order' : type === 'reservation' ? 'Booking' : 'Session'}</p>
+                <h2 className="mt-0.5 font-display text-xl font-bold text-foreground">{type === 'order' ? 'Food and drinks' : activityLabel(booking)}</h2>
               </div>
+              <span className={cn('chip shrink-0', st.tone)}>{st.text}</span>
             </div>
-          </header>
 
-          {/* Search Form */}
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle>Enter Booking or Order ID</CardTitle>
-              <CardDescription>
-                Enter your booking ID or order ID to view details
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="flex gap-2">
-                <Input
-                  placeholder="Enter booking/order ID"
-                  value={inputId}
-                  onChange={(e) => setInputId(e.target.value)}
+            <dl className="tabular mt-5 border-t border-border pt-4">
+              {booking.unitName && <Row label="Station">{booking.unitName}</Row>}
+              {type !== 'order' && booking.startTime && (
+                <Row label={booking.status === 'scheduled' ? 'Held until' : 'Started'}>{fmt(booking.checkInBy || booking.startTime)}</Row>
+              )}
+              {type !== 'order' && booking.endTime && booking.status !== 'scheduled' && <Row label="Ends">{fmt(booking.endTime)}</Row>}
+              {(booking.durationMinutes || booking.duration) && type !== 'order' && (
+                <Row label="Duration">{formatDuration(booking.durationMinutes || booking.duration)}</Row>
+              )}
+              <Row label="Name">{booking.customerName}</Row>
+              <Row label="Phone">+91 {booking.customerPhone}</Row>
+            </dl>
+
+            {type === 'order' && booking.items && (
+              <ul className="mt-4 space-y-2 border-t border-border pt-4">
+                {booking.items.map((item: any, index: number) => (
+                  <li key={index} className="tabular flex items-center gap-3 text-sm">
+                    <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-raised px-1.5 text-xs font-bold text-foreground">{item.quantity}</span>
+                    <span className="min-w-0 flex-1 truncate text-foreground">{item.name || item.menuItem?.name || `Item ${index + 1}`}</span>
+                    <span className="text-foreground">{formatCurrency((item.price || 0) * (item.quantity || 1))}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="tabular mt-4 flex items-baseline justify-between border-t border-border pt-4">
+              <span className="font-semibold text-foreground">Total</span>
+              <span className="font-display text-xl font-bold text-foreground">
+                {formatCurrency(booking.amount || booking.totalAmount || booking.baseAmount || 0)}
+              </span>
+            </div>
+
+            {type === 'reservation' && booking.status === 'pending_approval' && (
+              <p className="mt-4 rounded-xl bg-accent/10 p-3 text-sm text-foreground">
+                Staff will confirm your booking and start your time. Pay at the counter.
+              </p>
+            )}
+
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+              {liveSession && (
+                <Button
+                  size="lg"
                   className="flex-1"
-                />
-                <Button type="submit" disabled={loading}>
-                  {loading ? <Loader className="w-4 h-4 animate-spin" /> : 'Search'}
+                  onClick={() => {
+                    sessionStorage.setItem('currentSession', JSON.stringify(booking));
+                    navigate('/session', { state: { session: booking } });
+                  }}
+                >
+                  {booking.status === 'scheduled' ? 'Open and check in' : 'Open session'}
                 </Button>
-              </form>
-            </CardContent>
-          </Card>
+              )}
+              {type === 'session' && !liveSession && (
+                <Button size="lg" variant="outline" className="flex-1" onClick={() => navigate('/receipt', { state: { session: booking } })}>
+                  View receipt
+                </Button>
+              )}
+              {type === 'order' && (
+                <Button size="lg" variant="outline" className="flex-1" onClick={() => navigate('/order-confirmation', { state: { order: booking } })}>
+                  Track order
+                </Button>
+              )}
+            </div>
+          </motion.article>
+        )}
 
-          {/* Booking Details */}
-          {booking && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              <Card className="glass-strong">
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle>
-                      {type === 'session' ? 'Session Details' : type === 'reservation' ? 'Reservation Details' : 'Order Details'}
-                    </CardTitle>
-                    <div className={`flex items-center gap-2 ${getStatusColor(booking.status || booking.paymentStatus)}`}>
-                      {getStatusIcon(booking.status || booking.paymentStatus)}
-                      <span className="text-sm font-medium capitalize">
-                        {(booking.status || booking.paymentStatus || 'pending').replace('_', ' ')}
-                      </span>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {/* Customer Info */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="flex items-center gap-3">
-                      <User className="w-5 h-5 text-muted-foreground" />
-                      <div>
-                        <p className="text-sm text-muted-foreground">Customer Name</p>
-                        <p className="font-medium">{booking.customerName}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Phone className="w-5 h-5 text-muted-foreground" />
-                      <div>
-                        <p className="text-sm text-muted-foreground">Phone</p>
-                        <p className="font-medium">{booking.customerPhone}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Session/Reservation Details */}
-                  {(type === 'session' || type === 'reservation') && (
-                    <>
-                      <div className="flex items-center gap-3">
-                        <Calendar className="w-5 h-5 text-muted-foreground" />
-                        <div>
-                          <p className="text-sm text-muted-foreground">Activity</p>
-                          <p className="font-medium">
-                            {booking.activityName 
-                              || booking.activityId?.name
-                              || (booking.activityId?.type ? booking.activityId.type.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase()) : null)
-                              || (typeof booking.activityId === 'string' ? booking.activityId.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase()) : null)
-                              || 'N/A'}
-                          </p>
-                        </div>
-                      </div>
-                      {booking.unitName && (
-                        <div className="flex items-center gap-3">
-                          <Calendar className="w-5 h-5 text-muted-foreground" />
-                          <div>
-                            <p className="text-sm text-muted-foreground">Unit</p>
-                            <p className="font-medium">{booking.unitName}</p>
-                          </div>
-                        </div>
-                      )}
-                      {booking.startTime && (
-                        <div className="flex items-center gap-3">
-                          <Clock className="w-5 h-5 text-muted-foreground" />
-                          <div>
-                            <p className="text-sm text-muted-foreground">Start Time</p>
-                            <p className="font-medium">
-                              {new Date(booking.startTime).toLocaleString('en-IN')}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                      {booking.endTime && (
-                        <div className="flex items-center gap-3">
-                          <Clock className="w-5 h-5 text-muted-foreground" />
-                          <div>
-                            <p className="text-sm text-muted-foreground">End Time</p>
-                            <p className="font-medium">
-                              {new Date(booking.endTime).toLocaleString('en-IN')}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                      {(booking.durationMinutes || booking.duration) && (
-                        <div className="flex items-center gap-3">
-                          <Clock className="w-5 h-5 text-muted-foreground" />
-                          <div>
-                            <p className="text-sm text-muted-foreground">Duration</p>
-                            <p className="font-medium">
-                              {formatDuration(booking.durationMinutes || booking.duration)}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                      {type === 'reservation' && booking.status === 'pending_approval' && (
-                        <div className="rounded-lg bg-warning/10 border border-warning/20 p-4">
-                          <p className="text-sm text-warning font-medium">
-                            ⏳ Waiting for admin approval. Your session will start once approved.
-                          </p>
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  {/* Order Details */}
-                  {type === 'order' && booking.items && (
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-2">Items</p>
-                      <div className="space-y-2">
-                        {booking.items.map((item: any, index: number) => (
-                          <div key={index} className="flex justify-between text-sm">
-                            <span>{item.name || `Item ${index + 1}`} x {item.quantity}</span>
-                            <span className="font-medium">
-                              {formatCurrency((item.price || 0) * (item.quantity || 1))}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Amount */}
-                  <div className="pt-4 border-t">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <Receipt className="w-5 h-5 text-muted-foreground" />
-                        <span className="text-lg font-bold">Total Amount</span>
-                      </div>
-                      <span className="text-2xl font-bold text-primary">
-                        {formatCurrency(booking.amount || booking.totalAmount || booking.baseAmount || 0)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  {type === 'session' && (booking.status === 'active' || booking.status === 'payment_confirmed' || booking.status === 'confirmed' || booking.status === 'approved') && (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="glow"
-                        className="flex-1"
-                        onClick={() => {
-                          sessionStorage.setItem('currentSession', JSON.stringify(booking));
-                          navigate('/session', { state: { session: booking } });
-                        }}
-                      >
-                        Go to Session
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="flex-1"
-                        onClick={() => {
-                          navigate('/my-bookings');
-                        }}
-                      >
-                        Back to Bookings
-                      </Button>
-                    </div>
-                  )}
-
-                  {type === 'order' && (
-                    <Button
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => {
-                        navigate('/order-confirmation', { state: { order: booking } });
-                      }}
-                    >
-                      View Order Details
-                    </Button>
-                  )}
-                  {type === 'reservation' && booking.status === 'pending_approval' && (
-                    <div className="rounded-lg bg-warning/10 border border-warning/20 p-4 text-center">
-                      <p className="text-sm text-warning font-medium">
-                        ⏳ Waiting for admin approval. Your session will start once approved.
-                      </p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </motion.div>
-          )}
-
-          {/* No Results */}
-          {!booking && !loading && inputId && (
-            <Card className="glass text-center py-8">
-              <p className="text-muted-foreground">No booking or order found with this ID.</p>
-            </Card>
-          )}
-        </motion.div>
+        {!booking && !loading && bookingId && (
+          <div className="mt-6 rounded-3xl border border-dashed border-border px-6 py-10 text-center">
+            <p className="font-semibold text-foreground">No booking found with that ID</p>
+            <p className="mt-1 text-sm text-muted-foreground">Check the ID, or sign in to see everything booked with your phone.</p>
+            <Button variant="outline" className="mt-5" onClick={() => navigate('/login', { state: { from: '/my-bookings' } })}>Sign in</Button>
+          </div>
+        )}
       </div>
     </div>
   );
 }
-

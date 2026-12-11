@@ -1,11 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Download, Share2, Receipt as ReceiptIcon, Calendar, Clock, User, Phone, CreditCard, Pause } from 'lucide-react';
+import { ArrowLeft, Download, Share2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { Logo } from '@/components/Logo';
 import { sessionsAPI, ordersAPI } from '@/lib/api';
 import { formatCurrency, formatDuration } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
@@ -192,8 +190,8 @@ export default function Receipt() {
 
   if (loading) {
     return (
-      <div className="min-h-screen gradient-mesh flex items-center justify-center">
-        <div className="text-muted-foreground">Loading receipt...</div>
+      <div className="min-h-screen gradient-mesh flex items-center justify-center p-5">
+        <div className="h-[28rem] w-full max-w-md animate-pulse rounded-3xl bg-raised" aria-label="Loading receipt" />
       </div>
     );
   }
@@ -206,9 +204,9 @@ export default function Receipt() {
           animate={{ opacity: 1, y: 0 }}
           className="text-center max-w-md"
         >
-          <h1 className="text-2xl font-bold text-foreground mb-2">No Receipt Data</h1>
-          <p className="text-muted-foreground text-sm mb-4">No receipt information available.</p>
-          <Button onClick={() => navigate('/', { replace: true })}>Go Home</Button>
+          <h1 className="font-display text-xl font-bold text-foreground">No receipt to show</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Open a receipt from your bookings or the session screen.</p>
+          <Button className="mt-6" onClick={() => navigate('/my-bookings', { replace: true })}>Go to bookings</Button>
         </motion.div>
       </div>
     );
@@ -216,279 +214,102 @@ export default function Receipt() {
 
   const receipt = receiptData.data;
   const isSession = receiptData.type === 'session';
+  const total = receipt.amount || receipt.totalAmount || receipt.baseAmount || receipt.finalAmount || 0;
+  const paid = receipt.paymentStatus === 'paid' || receipt.paymentStatus === 'offline';
+  const paymentLabel = receipt.paymentStatus === 'paid' ? 'Paid online' : receipt.paymentStatus === 'offline' ? 'Paid at counter' : 'Payment pending';
+  const when = (d: string | Date) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const time = (d: string | Date) => new Date(d).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const activityName = receipt.activityName || receipt.activityId?.replace(/-/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase());
+  const minutes = receipt.durationMinutes || receipt.duration;
+  const breaks = receipt.pauseHistory?.length || 0;
+
+  const Row = ({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) => (
+    <div className="flex justify-between gap-6 py-1.5 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cn('text-right font-medium text-foreground', mono && 'break-all font-mono text-xs')}>{children}</dd>
+    </div>
+  );
 
   return (
     <div className="min-h-screen gradient-mesh">
-      <div className="container max-w-2xl mx-auto px-4 py-6 md:py-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
+      <div className="mx-auto max-w-md px-5 pb-12 pt-4 lg:pt-10">
+        <Button variant="ghost" size="sm" className="-ml-3 text-muted-foreground" onClick={() => navigate(-1)}>
+          <ArrowLeft />
+          Back
+        </Button>
+
+        <motion.article
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-6"
+          transition={{ duration: 0.3, ease: 'easeOut' }}
+          className="mt-3 overflow-hidden rounded-3xl border border-border bg-card shadow-soft"
+          aria-label="Receipt"
         >
-          {/* Header */}
-          <div className="flex items-left gap-4 mb-6">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate(-1)}
-              className="glass"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <Logo size="md" />
-          </div>
+          <header className="border-b border-dashed border-border px-6 pb-5 pt-6 text-center">
+            <img src="/joyrack-logo-on-light.svg" alt="Joyrack" className="mx-auto block h-7 w-auto dark:hidden" />
+            <img src="/joyrack-logo-on-dark.svg" alt="Joyrack" className="mx-auto hidden h-7 w-auto dark:block" />
+            <p className="mt-2 text-sm text-muted-foreground">A3 House of Friends</p>
+            <p className="tabular mt-5 font-display text-[2.25rem] font-bold leading-none tracking-[-0.03em] text-foreground">{formatCurrency(total)}</p>
+            <span className={cn('chip mt-3', paid ? 'bg-free/15 text-free' : 'bg-accent/15 text-accent')}>{paymentLabel}</span>
+          </header>
 
-          {/* Receipt Card */}
-          <Card className="glass-strong">
-            <CardHeader className="text-center border-b border-border pb-4">
-              <div className="flex items-center justify-center mb-2">
-                <ReceiptIcon className="w-8 h-8 text-primary mr-2" />
-                <CardTitle className="text-2xl">Receipt</CardTitle>
-              </div>
-              <CardDescription>
-                {isSession ? 'Activity Session' : 'Food Order'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-6">
-              {/* Business Info */}
-              <div className="text-center mb-6">
-                <img src="/joyrack-logo-on-light.svg" alt="Joyrack" className="mx-auto mb-2 block h-9 w-auto dark:hidden" />
-                <img src="/joyrack-logo-on-dark.svg" alt="Joyrack" className="mx-auto mb-2 hidden h-9 w-auto dark:block" />
-                <p className="text-sm text-muted-foreground">Gaming Zone & Cafeteria</p>
-              </div>
-
-              <Separator className="my-4" />
-
-              {/* Customer Info */}
-              <div className="space-y-3 mb-6">
-                <div className="flex items-center gap-3">
-                  <User className="w-5 h-5 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">Customer Name</p>
-                    <p className="font-medium">{receipt.customerName}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Phone className="w-5 h-5 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">Phone Number</p>
-                    <p className="font-medium">{receipt.customerPhone}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Calendar className="w-5 h-5 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">Date & Time</p>
-                    <p className="font-medium">
-                      {new Date(receipt.createdAt || receipt.startTime).toLocaleString('en-IN', {
-                        dateStyle: 'long',
-                        timeStyle: 'short',
-                      })}
-                    </p>
-                  </div>
-                </div>
-                {receipt.paymentId && (
-                  <div className="flex items-center gap-3">
-                    <CreditCard className="w-5 h-5 text-muted-foreground" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">Transaction ID</p>
-                      <p className="font-mono text-xs">{receipt.paymentId}</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <Separator className="my-4" />
-
-              {/* Session Details */}
-              {isSession && (
-                <div className="space-y-3 mb-6">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-1">Activity</p>
-                    <p className="font-medium">
-                      {receipt.activityId?.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase()) || 'N/A'}
-                    </p>
-                  </div>
-                  {receipt.startTime && (
-                    <div className="flex items-center gap-3">
-                      <Clock className="w-5 h-5 text-muted-foreground" />
-                      <div className="flex-1">
-                        <p className="text-sm text-muted-foreground">Start Time</p>
-                        <p className="font-medium">
-                          {new Date(receipt.startTime).toLocaleString('en-IN')}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  {receipt.endTime && (
-                    <div className="flex items-center gap-3">
-                      <Clock className="w-5 h-5 text-muted-foreground" />
-                      <div className="flex-1">
-                        <p className="text-sm text-muted-foreground">End Time</p>
-                        <p className="font-medium">
-                          {new Date(receipt.endTime).toLocaleString('en-IN')}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  {(receipt.durationMinutes || receipt.duration) && (
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">Duration</p>
-                      <p className="font-medium">
-                        {formatDuration(receipt.durationMinutes || receipt.duration)}
-                      </p>
-                    </div>
-                  )}
-                  {receipt.totalPausedDuration && receipt.totalPausedDuration > 0 && (
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">Total Break Time</p>
-                      <p className="font-medium text-warning">
-                        {formatDuration(receipt.totalPausedDuration)}
-                      </p>
-                    </div>
-                  )}
-                  {receipt.pauseHistory && receipt.pauseHistory.length > 0 && (
-                    <div className="mt-4 pt-4 border-t border-border/50">
-                      <p className="text-sm text-muted-foreground mb-3 flex items-center gap-2">
-                        <Pause className="w-4 h-4" />
-                        Break History
-                      </p>
-                      <div className="space-y-2">
-                        {receipt.pauseHistory.map((pause: any, index: number) => (
-                          <div key={index} className="text-xs bg-secondary/20 rounded-lg p-2">
-                            <div className="flex justify-between items-start mb-1">
-                              <span className="font-medium text-foreground">
-                                Break #{index + 1}
-                              </span>
-                              {pause.duration && (
-                                <span className="text-muted-foreground">
-                                  {formatDuration(pause.duration)}
-                                </span>
-                              )}
-                            </div>
-                            {pause.startTime && (
-                              <div className="text-muted-foreground mb-1">
-                                <span className="font-medium">Start:</span>{' '}
-                                {new Date(pause.startTime).toLocaleString('en-IN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </div>
-                            )}
-                            {pause.endTime && (
-                              <div className="text-muted-foreground mb-1">
-                                <span className="font-medium">End:</span>{' '}
-                                {new Date(pause.endTime).toLocaleString('en-IN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </div>
-                            )}
-                            {pause.reason && (
-                              <div className="text-muted-foreground mt-1 italic">
-                                &quot;{pause.reason}&quot;
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+          <div className="px-6 py-5">
+            <dl className="tabular">
+              <Row label={isSession ? 'Activity' : 'Order'}>{isSession ? activityName || 'Session' : 'Food and drinks'}</Row>
+              {isSession && receipt.unitName && <Row label="Station">{receipt.unitName}</Row>}
+              <Row label="Date">{when(receipt.createdAt || receipt.startTime)}</Row>
+              {isSession && receipt.startTime && receipt.endTime && (
+                <Row label="Played">{time(receipt.actualStartTime || receipt.startTime)} to {time(receipt.actualEndTime || receipt.endTime)}</Row>
               )}
-
-              {/* Order Details */}
-              {!isSession && receipt.items && (
-                <div className="mb-6">
-                  <p className="text-sm text-muted-foreground mb-3">Items</p>
-                  <div className="space-y-2">
-                    {receipt.items.map((item: any, index: number) => (
-                      <div key={index} className="flex justify-between items-center py-2 border-b border-border/50 last:border-0">
-                        <div>
-                          <p className="font-medium">{item.name || `Item ${index + 1}`}</p>
-                          {item.notes && (
-                            <p className="text-xs text-muted-foreground">{item.notes}</p>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <p className="font-medium">
-                            {formatCurrency((item.price || 0) * (item.quantity || 1))}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {item.quantity}x {formatCurrency(item.price || 0)}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              {isSession && minutes && <Row label="Duration">{formatDuration(minutes)}</Row>}
+              {isSession && receipt.totalPausedDuration > 0 && (
+                <Row label="Breaks">{breaks > 0 ? `${breaks}, ` : ''}{formatDuration(receipt.totalPausedDuration)}</Row>
               )}
+              <Row label="Name">{receipt.customerName}</Row>
+              <Row label="Phone">+91 {receipt.customerPhone}</Row>
+              {receipt.paymentId && <Row label="Payment ID" mono>{receipt.paymentId}</Row>}
+            </dl>
 
-              <Separator className="my-4" />
+            {!isSession && receipt.items && (
+              <ul className="mt-4 space-y-2 border-t border-border pt-4">
+                {receipt.items.map((item: any, index: number) => (
+                  <li key={index} className="tabular flex items-start gap-3 text-sm">
+                    <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-raised px-1.5 text-xs font-bold text-foreground">{item.quantity || 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-foreground">{item.name || item.menuItem?.name || `Item ${index + 1}`}</span>
+                      {item.notes && <span className="block text-xs text-muted-foreground">{item.notes}</span>}
+                    </span>
+                    <span className="text-foreground">{formatCurrency((item.price || 0) * (item.quantity || 1))}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
 
-              {/* Amount Summary */}
-              <div className="space-y-2 mb-6">
-                {isSession && receipt.baseAmount && receipt.extensionAmount && (
-                  <>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Base Amount</span>
-                      <span className="font-medium">{formatCurrency(receipt.baseAmount)}</span>
-                    </div>
-                    {receipt.extensionAmount > 0 && (
-                      <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Extension</span>
-                        <span className="font-medium">{formatCurrency(receipt.extensionAmount)}</span>
-                      </div>
-                    )}
-                  </>
-                )}
-                <div className="flex justify-between items-center pt-2 border-t border-border">
-                  <span className="text-lg font-bold">Total Amount</span>
-                  <span className="text-2xl font-bold text-primary">
-                    {formatCurrency(receipt.amount || receipt.totalAmount || receipt.baseAmount || receipt.finalAmount || 0)}
-                  </span>
-                </div>
-              </div>
+            {isSession && receipt.baseAmount && receipt.extensionAmount > 0 && (
+              <dl className="tabular mt-4 border-t border-border pt-3">
+                <Row label="Booking">{formatCurrency(receipt.baseAmount)}</Row>
+                <Row label="Added time">{formatCurrency(receipt.extensionAmount)}</Row>
+              </dl>
+            )}
 
-              {/* Payment Status */}
-              <div className="flex items-center justify-between p-3 bg-secondary/50 rounded-lg mb-6">
-                <span className="text-sm text-muted-foreground">Payment Status</span>
-                <span className={`px-3 py-1 rounded-full text-xs font-medium ${receipt.paymentStatus === 'paid' || receipt.paymentStatus === 'offline'
-                  ? 'bg-success/20 text-success'
-                  : 'bg-warning/20 text-warning'
-                  }`}>
-                  {receipt.paymentStatus === 'paid' ? 'Paid' : receipt.paymentStatus === 'offline' ? 'Cash Payment' : 'Pending'}
-                </span>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-3">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={handleDownload}
-                >
-                  <Download className="w-4 h-4 mr-2" />
-                  Download
-                </Button>
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={handleShare}
-                >
-                  <Share2 className="w-4 h-4 mr-2" />
-                  Share
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Footer */}
-          <div className="text-center text-xs text-muted-foreground">
-            <p>Thank you for visiting A3 House of Friends!</p>
-            <p className="mt-1">This is a digital receipt. No physical copy required.</p>
+            <div className="tabular mt-4 flex items-baseline justify-between border-t border-border pt-4">
+              <span className="font-semibold text-foreground">Total</span>
+              <span className="font-display text-xl font-bold text-foreground">{formatCurrency(total)}</span>
+            </div>
           </div>
-        </motion.div>
+        </motion.article>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Button variant="outline" size="lg" onClick={handleDownload}>
+            <Download />
+            Download
+          </Button>
+          <Button variant="outline" size="lg" onClick={handleShare}>
+            <Share2 />
+            Share
+          </Button>
+        </div>
+        <p className="mt-6 text-center text-xs text-muted-foreground">Thanks for playing at A3 House of Friends.</p>
       </div>
     </div>
   );

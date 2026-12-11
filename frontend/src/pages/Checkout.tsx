@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, ShoppingBag } from 'lucide-react';
+import { getCustomerProfile } from '@/lib/customerAuth';
+import { getQRContext } from '@/lib/qr-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { CartItem, QRContext } from '@/lib/types';
 import { formatCurrency } from '@/lib/types';
 import { ordersAPI } from '@/lib/api';
@@ -23,11 +23,13 @@ export default function Checkout() {
   const { emit, on, joinRoom, isConnected } = useWebSocket({ namespace: 'customer' });
 
   const cart = (location.state?.cart || []) as CartItem[];
-  const qrContext = (location.state?.qrContext || {}) as QRContext;
+  const qrContext = (location.state?.qrContext || getQRContext()) as QRContext;
   const sessionId = location.state?.sessionId as string | undefined;
 
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const signedIn = getCustomerProfile();
+  const [customerName, setCustomerName] = useState(signedIn?.name || '');
+  const [customerPhone, setCustomerPhone] = useState(signedIn?.phone || '');
+  const [submitting, setSubmitting] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
   const [orderId, setOrderId] = useState<string | null>(null);
 
@@ -96,6 +98,7 @@ export default function Checkout() {
       return;
     }
 
+    setSubmitting(true);
     try {
       // Create order first
       const order = await ordersAPI.create({
@@ -142,10 +145,12 @@ export default function Checkout() {
       setShowPayment(true);
     } catch (error: any) {
       toast({
-        title: 'Order Creation Failed',
-        description: error.message || 'Could not create order. Please try again.',
+        title: "Couldn't place your order",
+        description: error.message || 'Please try again.',
         variant: 'destructive',
       });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -162,110 +167,124 @@ export default function Checkout() {
     );
   }
 
+  const itemCount = cart.reduce((n, i) => n + i.quantity, 0);
+  const where = qrContext.tableId ? `Table ${qrContext.tableId}` : sessionId ? 'your station' : null;
+  const backToMenu = () => navigate('/menu', { state: { qrContext, sessionId } });
+
   if (cart.length === 0) {
     return (
-      <div className="min-h-screen gradient-mesh flex items-center justify-center p-4">
-        <Card className="w-full max-w-md glass">
-          <CardContent className="pt-6 text-center">
-            <p className="text-muted-foreground mb-4">Your cart is empty</p>
-            <Button onClick={() => navigate('/menu', { state: { qrContext, sessionId } })}>
-              Browse Menu
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="min-h-screen gradient-mesh flex items-center justify-center p-5">
+        <div className="w-full max-w-sm rounded-3xl border border-dashed border-border px-6 py-12 text-center">
+          <ShoppingBag className="mx-auto h-8 w-8 text-muted-foreground/60" />
+          <p className="mt-4 font-display text-base font-bold text-foreground">Your order is empty</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add something from the menu first.</p>
+          <Button className="mt-6" onClick={backToMenu}>Back to the menu</Button>
+        </div>
       </div>
     );
   }
 
+  const summary = (
+    <div className="space-y-4">
+      <ul className="space-y-3">
+        {cart.map((item) => (
+          <li key={item.menuItem.id} className="flex items-center gap-3 text-sm">
+            <span className="tabular flex h-6 min-w-6 items-center justify-center rounded-md bg-raised px-1.5 text-xs font-bold text-foreground">
+              {item.quantity}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-foreground">{item.menuItem.name}</span>
+            <span className="tabular text-muted-foreground">{formatCurrency(item.menuItem.price * item.quantity)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="tabular flex items-baseline justify-between border-t border-border pt-4">
+        <span className="text-sm font-semibold text-foreground">Total</span>
+        <span className="font-display text-2xl font-bold text-foreground">{formatCurrency(totalAmount)}</span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-screen gradient-mesh">
-      <div className="container max-w-lg mx-auto px-4 py-6">
-        <div className="flex items-center gap-4 mb-6">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/menu', { state: { qrContext, sessionId } })}
-          >
-            <ArrowLeft className="w-5 h-5" />
+      <div className="mx-auto max-w-lg px-5 pb-36 pt-4 lg:grid lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-10 lg:px-8 lg:pb-16 lg:pt-8">
+        <div className="min-w-0">
+          <Button variant="ghost" size="sm" className="-ml-3 text-muted-foreground" onClick={backToMenu}>
+            <ArrowLeft />
+            Edit order
           </Button>
-          <div>
-            <h1 className="text-xl md:text-2xl font-semibold text-foreground">
-              Checkout
-            </h1>
-          </div>
-        </div>
+          <h1 className="mt-2 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">Checkout</h1>
+          <p className="mt-1 text-muted-foreground">
+            {itemCount} {itemCount === 1 ? 'item' : 'items'}{where ? `, brought to ${where}` : ''}.
+          </p>
 
-        <form onSubmit={handleProceedToPayment} className="space-y-6">
-          {/* Customer Info */}
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle className="text-lg">Your Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <form id="checkout-form" onSubmit={handleProceedToPayment} className="mt-8 space-y-8">
+            <section aria-labelledby="co-details" className="space-y-4">
+              <div>
+                <h2 id="co-details" className="font-display text-[15px] font-bold text-foreground">Your details</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {signedIn ? 'Filled in from your account.' : "We'll use your number to tell you when it's ready."}
+                </p>
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="name">Name</Label>
                 <Input
                   id="name"
-                  placeholder="Enter your name"
+                  autoComplete="name"
+                  placeholder="Your name"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   required
-                  className="h-12"
+                  className="h-12 bg-card"
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="phone">Phone Number</Label>
-                <div className="flex gap-2">
-                  <div className="flex items-center gap-2 px-4 bg-secondary rounded-lg text-muted-foreground text-sm shrink-0">
-                    <span>🇮🇳</span>
-                    <span>+91</span>
-                  </div>
-                  <Input
+                <Label htmlFor="phone">Phone number</Label>
+                <div className="flex h-12 items-center overflow-hidden rounded-xl border border-input bg-card focus-within:ring-2 focus-within:ring-ring">
+                  <span className="tabular flex h-full items-center border-r border-input px-3.5 text-sm text-muted-foreground">+91</span>
+                  <input
                     id="phone"
                     type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
                     placeholder="10-digit number"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     required
-                    className="flex-1 h-12"
+                    className="tabular h-full flex-1 bg-transparent px-3.5 text-base text-foreground outline-none placeholder:text-muted-foreground"
                   />
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </section>
 
-          {/* Order Summary */}
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle className="text-lg">Order Summary</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {cart.map((item) => (
-                <div key={item.menuItem.id} className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="font-medium text-foreground">
-                      {item.menuItem.name} × {item.quantity}
-                    </div>
-                  </div>
-                  <div className="font-medium text-foreground">
-                    {formatCurrency(item.menuItem.price * item.quantity)}
-                  </div>
-                </div>
-              ))}
-              <Separator />
-              <div className="flex justify-between text-lg font-semibold">
-                <span>Total</span>
-                <span>{formatCurrency(totalAmount)}</span>
-              </div>
-            </CardContent>
-          </Card>
+            <section aria-labelledby="co-summary" className="rounded-2xl border border-border bg-card p-4 lg:hidden">
+              <h2 id="co-summary" className="mb-3 font-display text-[15px] font-bold text-foreground">Your order</h2>
+              {summary}
+            </section>
+          </form>
+        </div>
 
-          <Button type="submit" variant="glow" size="xl" className="w-full">
-            Proceed to Payment
+        <aside className="hidden lg:sticky lg:top-24 lg:block" aria-label="Order summary">
+          <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
+            <h2 className="mb-4 font-display text-lg font-bold text-foreground">Your order</h2>
+            {summary}
+            <Button type="submit" form="checkout-form" size="lg" className="mt-5 h-12 w-full" disabled={submitting}>
+              {submitting ? 'Placing order…' : 'Continue to payment'}
+            </Button>
+          </div>
+        </aside>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 lg:hidden">
+        <div className="mx-auto flex max-w-lg items-center gap-4 px-5 pt-3 pb-safe">
+          <div className="tabular min-w-0">
+            <div className="text-xs text-muted-foreground">{itemCount} {itemCount === 1 ? 'item' : 'items'}</div>
+            <div className="font-display text-xl font-bold text-foreground">{formatCurrency(totalAmount)}</div>
+          </div>
+          <Button type="submit" form="checkout-form" size="lg" className="h-12 flex-1" disabled={submitting}>
+            {submitting ? 'Placing order…' : 'Continue to payment'}
           </Button>
-        </form>
+        </div>
       </div>
     </div>
   );
 }
-

@@ -16,7 +16,9 @@ export function ThemeToggle({ inline = false, className }: { inline?: boolean; c
   const [mounted, setMounted] = useState(false);
   const { pathname } = useLocation();
 
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   if (!mounted) return null;
   const isStaff = STAFF_PREFIXES.some((p) => pathname.startsWith(p));

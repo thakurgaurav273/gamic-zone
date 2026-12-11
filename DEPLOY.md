@@ -4,9 +4,9 @@ One Dokploy **Docker Compose** service runs everything from `docker-compose.dokp
 
 | Address | Service | Port | What it is |
 |---|---|---|---|
-| `rentrik.in`, `www.rentrik.in` | `site` | 80 | Marketing site for venue owners |
-| `app.rentrik.in` | `frontend` | 80 | Player app, `/admin` (staff) and `/chef` (kitchen) |
-| `api.rentrik.in` | `backend` | 3001 | API and live updates (WebSocket) |
+| `joyrack.rentrik.in` | `site` | 80 | Marketing site for venue owners |
+| `app-joyrack.rentrik.in` | `frontend` | 80 | Player app, `/admin` (staff) and `/chef` (kitchen) |
+| `api-joyrack.rentrik.in` | `backend` | 3001 | API and live updates (WebSocket) |
 | (private) | `postgres`, `redis` | | Database and cache, never exposed |
 
 Traefik (built into Dokploy) handles HTTPS with Let's Encrypt for every domain.
@@ -17,10 +17,9 @@ At the registrar for `rentrik.in`, point these names at your Dokploy server's pu
 
 | Type | Name | Value |
 |---|---|---|
-| A | `@` | server IP |
-| A | `www` | server IP |
-| A | `app` | server IP |
-| A | `api` | server IP |
+| A | `joyrack` | server IP |
+| A | `app-joyrack` | server IP |
+| A | `api-joyrack` | server IP |
 
 Or one wildcard record, `A *` to the server IP, plus `A @`. The wildcard means every future venue
 subdomain (`a3.rentrik.in`, `xyz.rentrik.in`) already resolves; you only add it in Dokploy.
@@ -50,10 +49,9 @@ In the **Domains** tab, add one entry per row (HTTPS on, certificate: Let's Encr
 
 | Service | Host | Port |
 |---|---|---|
-| `site` | `rentrik.in` | 80 |
-| `site` | `www.rentrik.in` | 80 |
-| `frontend` | `app.rentrik.in` | 80 |
-| `backend` | `api.rentrik.in` | 3001 |
+| `site` | `joyrack.rentrik.in` | 80 |
+| `frontend` | `app-joyrack.rentrik.in` | 80 |
+| `backend` | `api-joyrack.rentrik.in` | 3001 |
 
 Compose domains are applied on deploy, so redeploy after adding or changing one.
 
@@ -62,14 +60,14 @@ Compose domains are applied on deploy, so redeploy after adding or changing one.
 Click **Deploy**. On first start the backend applies every database migration and creates the admin
 login and the venue. Check:
 
-- `https://api.rentrik.in/health` returns `{"status":"ok"}`
-- `https://app.rentrik.in` shows the activities; `https://app.rentrik.in/admin/login` signs in
-- `https://rentrik.in` shows the marketing site
+- `https://api-joyrack.rentrik.in/health` returns `{"status":"ok"}`
+- `https://app-joyrack.rentrik.in` shows the activities; `https://app-joyrack.rentrik.in/admin/login` signs in
+- `https://joyrack.rentrik.in` shows the marketing site
 
-Then in Razorpay set the webhook URL to `https://api.rentrik.in/api/payments/webhook` with the same
+Then in Razorpay set the webhook URL to `https://api-joyrack.rentrik.in/api/payments/webhook` with the same
 secret as `RAZORPAY_WEBHOOK_SECRET`.
 
-QR codes for tables: `https://app.rentrik.in/?table=7` (one per table or zone).
+QR codes for tables: `https://app-joyrack.rentrik.in/?table=7` (one per table or zone).
 
 ## Updates
 

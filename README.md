@@ -23,6 +23,10 @@ a3-house-of-friends/
 └── docker-compose.prod.yml   # Production-style stack
 ```
 
+## ☁️ Production
+
+Deployed on Dokploy from `docker-compose.dokploy.yml` (marketing site, app, API, Postgres, Redis on `rentrik.in`). Step-by-step: [DEPLOY.md](DEPLOY.md).
+
 ## 🚀 Quick Start (Docker — recommended)
 
 Prerequisite: [Docker Desktop](https://www.docker.com/products/docker-desktop/).

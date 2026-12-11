@@ -81,3 +81,11 @@ backend/dist/
 backend/*.js.map
 backend/**/*.d.ts
 backend/**/*.d.ts.map
+
+# Local scratch output (screenshots, design exports, preview builds)
+Claude outputs/
+.preview_tmp/
+
+# Prisma local engines / generated client copies
+backend/prisma/*.db
+backend/prisma/*.db-journal

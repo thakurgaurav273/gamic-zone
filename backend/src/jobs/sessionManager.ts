@@ -3,53 +3,22 @@ import { prisma } from '../config/database.js';
 import { redisUtils } from '../config/redis.js';
 import { broadcastTimerUpdate, broadcastSessionEvent } from '../websocket/server.js';
 import { processWaitingQueue } from '../lib/queueManager.js';
+import { activateScheduledSession } from '../lib/sessionStart.js';
 
 cron.schedule('* * * * *', async () => {
   try {
     const now = new Date();
-    const fiveMinutesAgo = new Date(now.getTime() - 5 * 60000);
+    // Wide look-back: a held station must never stay stuck if the server was down at the deadline.
+    const lookBack = new Date(now.getTime() - 6 * 60 * 60_000);
 
     const sessionsToStart = await prisma.session.findMany({
-      where: { status: 'scheduled', startTime: { lte: now, gte: fiveMinutesAgo } },
+      where: { status: 'scheduled', startTime: { lte: now, gte: lookBack } },
+      select: { id: true },
     });
 
-    for (const session of sessionsToStart) {
-      await prisma.session.update({
-        where: { id: session.id },
-        data: { status: 'active', actualStartTime: now },
-      });
-
-      if (session.reservationId) {
-        await prisma.waitingQueue.updateMany({
-          where: { reservationId: session.reservationId, status: 'waiting' },
-          data: { status: 'assigned', assignedAt: now, sessionId: session.id },
-        });
-      }
-
-      await redisUtils.setSessionState(session.id, {
-        status: 'active',
-        started_at: now.getTime().toString(),
-        elapsed_seconds: '0',
-      });
-
-      const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
-      const io = getIO();
-      if (io) {
-        notifyCustomerByPhone(session.customerPhone, 'session_started', {
-          session_id: session.id,
-          reservation_id: session.reservationId,
-          activity_id: session.activityId,
-          start_time: now.toISOString(),
-        });
-      }
-
-      broadcastSessionEvent('session_started', {
-        session_id: session.id,
-        activity_id: session.activityId,
-        start_time: now.toISOString(),
-      });
-
-      console.log('✅ Auto-started session:', session.id);
+    for (const { id } of sessionsToStart) {
+      const started = await activateScheduledSession(id, 'auto');
+      if (started) console.log('✅ Auto-started session:', id);
     }
   } catch (error) {
     console.error('Error auto-starting sessions:', error);

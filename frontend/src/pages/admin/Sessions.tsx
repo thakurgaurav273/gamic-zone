@@ -383,6 +383,7 @@ export default function AdminSessions() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {sessions.map((session) => {
             const isPaused = session.status === 'paused';
+            const isHeld = session.status === 'scheduled';
             const elapsed = getElapsedTime(session);
             const remaining = getRemainingTime(session);
             const pausedDuration = getPausedDuration(session);
@@ -404,6 +405,11 @@ export default function AdminSessions() {
                             <Badge variant="outline" className="bg-warning/20 text-warning border-warning/50">
                               <Pause className="w-3 h-3 mr-1" />
                               Paused
+                            </Badge>
+                          )}
+                          {isHeld && (
+                            <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
+                              Awaiting check-in
                             </Badge>
                           )}
                         </CardTitle>
@@ -430,8 +436,40 @@ export default function AdminSessions() {
 
                     <div className="h-px bg-border/50" />
 
+                    {/* Held for check-in (booked and paid away from the venue) */}
+                    {isHeld && (
+                      <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-sm">
+                        <p className="font-medium text-foreground">
+                          Paid online. Station held until{' '}
+                          {new Date(session.startTime).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Time starts when the customer checks in, or automatically at that time.
+                        </p>
+                        <Button
+                          size="sm"
+                          className="mt-3 w-full"
+                          disabled={isLoading}
+                          onClick={async () => {
+                            setActionLoading(session.id);
+                            try {
+                              await sessionsAPI.checkIn(session.id);
+                              toast({ title: 'Session started', description: `${session.customerName}'s time has started.` });
+                              await loadSessions();
+                            } catch (error: any) {
+                              toast({ title: 'Could not start', description: error.message, variant: 'destructive' });
+                            } finally {
+                              setActionLoading(null);
+                            }
+                          }}
+                        >
+                          Customer is here: start now
+                        </Button>
+                      </div>
+                    )}
+
                     {/* Timer Info */}
-                    <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div className={`grid grid-cols-2 gap-3 text-sm ${isHeld ? 'hidden' : ''}`}>
                       <div>
                         <p className="text-muted-foreground text-xs mb-1">Elapsed</p>
                         <p className="font-semibold text-foreground">{formatDuration(elapsed)}</p>

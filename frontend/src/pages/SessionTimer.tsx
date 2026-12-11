@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clock, Plus, ShoppingCart, Receipt, LogOut, Pause, Users } from 'lucide-react';
+import { Plus, UtensilsCrossed, Receipt, LogOut, Pause, Users, ArrowLeft, MapPin } from 'lucide-react';
+import { ActivityArt, artKindFor } from '@/components/ActivityArt';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { sessionsAPI } from '@/lib/api';
 import { Session, QRContext } from '@/lib/types';
 import { formatDuration } from '@/lib/types';
@@ -147,13 +148,17 @@ export default function SessionTimer() {
     loadSession();
   }, [location.state, navigate, toast]);
 
+  // Warn once when 5 minutes are left (used to fire every second)
+  const warnedRef = useRef(false);
   useEffect(() => {
-    if (remaining > 0 && remaining <= 300) {
+    if (remaining > 0 && remaining <= 300 && !warnedRef.current) {
+      warnedRef.current = true;
       toast({
-        title: 'Session Ending Soon',
-        description: 'Less than 5 minutes remaining. Extend your session?',
+        title: '5 minutes left',
+        description: 'Add time now to keep your station.',
       });
     }
+    if (remaining > 300) warnedRef.current = false;
   }, [remaining, toast]);
 
   useEffect(() => {
@@ -418,160 +423,202 @@ export default function SessionTimer() {
   if (loading || !session) {
     return (
       <div className="min-h-screen gradient-mesh flex items-center justify-center">
-        <div className="text-muted-foreground">Loading session...</div>
+        <div className="h-64 w-64 animate-pulse rounded-full border-[10px] border-raised" aria-label="Loading session" />
       </div>
+    );
+  }
+
+  if (session.status === 'scheduled') {
+    return (
+      <HeldSession
+        session={session}
+        onStarted={async () => {
+          const fresh = await sessionsAPI.getById(session.id);
+          setSession(fresh);
+          sessionStorage.setItem('currentSession', JSON.stringify(fresh));
+        }}
+        onOrderFood={handleOrderFood}
+        onReceipt={handleViewReceipt}
+        confirmationDialog={<ConfirmationDialog />}
+      />
     );
   }
 
   const isLowTime = remaining < 300; // Less than 5 minutes
   const timeDisplay = formatTime(remaining);
+  const totalSecs = Math.max(1, remaining + elapsed);
+  const progress = Math.min(1, Math.max(0, remaining / totalSecs));
+  const activityLabel = String((session as any).activityName || session.activityId || 'Session')
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (l) => l.toUpperCase());
+  const unitLabel = (session as any).unitName || (session as any).unit?.name;
+  const endsAt = session.endTime
+    ? new Date(session.endTime).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+    : null;
+  const state = isPaused ? 'paused' : isLowTime ? 'low' : 'live';
+
+  // Ring geometry
+  const R = 116;
+  const C = 2 * Math.PI * R;
 
   return (
-    <div className="min-h-screen gradient-mesh flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {/* Timer Display */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="mb-8"
-        >
-          <Card className="glass-strong border-2">
-            {session.isChallengeSession && session.challengeData && (
-              <div className="px-6 pt-4 pb-2">
-                <div className="bg-accent/10 border border-accent/20 rounded-lg p-3 mb-2">
-                  <p className="text-xs font-medium text-foreground mb-1 flex items-center gap-1">
-                    <Users className="w-3 h-3" />
-                    Challenge Session
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Players: {session.challengeData.players?.map((p: any) => p.name).join(', ')}
-                  </p>
-                </div>
-              </div>
+    <div className="relative min-h-screen overflow-hidden bg-background">
+      {/* Ambient key art behind everything, heavily dimmed */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[55vh] opacity-60" aria-hidden>
+        <ActivityArt kind={artKindFor(session.activityId, activityLabel)} />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/70 to-background" />
+      </div>
+
+      <div className="relative mx-auto flex min-h-screen max-w-md flex-col px-5 pb-8 pt-4 lg:grid lg:min-h-[calc(100vh-4rem)] lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-8 lg:py-12">
+        <div>
+        <div className="flex items-center justify-between lg:justify-center">
+          <Button variant="ghost" size="icon" aria-label="Home" className="-ml-2 lg:hidden" onClick={() => navigate('/')}>
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <span
+            className={cn(
+              'chip',
+              state === 'paused' && 'bg-warning/15 text-warning',
+              state === 'low' && 'bg-accent/15 text-accent',
+              state === 'live' && 'bg-free/15 text-free',
             )}
-            <CardContent className="pt-12 pb-12">
-              <div className="text-center">
-                <div className="flex items-center justify-center gap-2 mb-4">
-                  {isPaused ? (
-                    <Pause className={`w-6 h-6 text-warning`} />
-                  ) : (
-                    <Clock className={`w-6 h-6 ${isLowTime ? 'text-destructive' : 'text-primary'}`} />
-                  )}
-                  <span className={`text-sm font-medium uppercase tracking-wide ${
-                    isPaused ? 'text-warning' : 'text-muted-foreground'
-                  }`}>
-                    {isPaused ? 'Session Paused' : isActive ? 'Active Session' : 'Inactive'}
-                  </span>
-                </div>
+          >
+            <span className={cn('dot', state === 'live' ? 'dot-free live' : state === 'low' ? 'bg-accent' : 'bg-warning')} aria-hidden />
+            {state === 'paused' ? 'Paused' : state === 'low' ? 'Ending soon' : 'Playing'}
+          </span>
+          <span className="w-10 lg:hidden" />
+        </div>
 
-                {isPaused && pausedDuration > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="text-sm text-warning font-medium mb-4"
-                  >
-                    Paused for {formatDuration(pausedDuration)}
-                  </motion.div>
-                )}
+        <header className="mt-4 text-center">
+          <h1 className="font-display text-xl font-bold text-foreground">{activityLabel}</h1>
+          {unitLabel && <p className="text-sm text-muted-foreground">{unitLabel}</p>}
+        </header>
 
-                <div className={`text-6xl md:text-7xl font-mono font-bold mb-2 neon-text ${isLowTime ? 'text-destructive' : 'text-primary'}`}>
-                  {timeDisplay}
-                </div>
-
-                <p className="text-sm text-muted-foreground mb-6">
-                  {session.activityId.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                </p>
-
-                {isLowTime && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="text-sm text-destructive font-medium mb-4"
-                  >
-                    Session ending soon
-                  </motion.div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+        {/* Countdown ring */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.45, ease: 'easeOut' }}
+          className="relative mx-auto mt-6 aspect-square w-full max-w-[18rem] lg:max-w-[22rem]"
+          role="timer"
+          aria-live="off"
+          aria-label={`${timeDisplay} remaining`}
+        >
+          <svg viewBox="0 0 260 260" className="h-full w-full -rotate-90">
+            <circle cx="130" cy="130" r={R} fill="none" stroke="hsl(var(--raised))" strokeWidth="10" />
+            <circle
+              cx="130"
+              cy="130"
+              r={R}
+              fill="none"
+              stroke={state === 'live' ? 'hsl(var(--primary))' : state === 'low' ? 'hsl(var(--accent))' : 'hsl(var(--warning))'}
+              strokeWidth="10"
+              strokeLinecap="round"
+              strokeDasharray={C}
+              strokeDashoffset={C * (1 - progress)}
+              style={{ transition: 'stroke-dashoffset 1s linear, stroke 0.3s' }}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-xs font-medium text-muted-foreground">{isPaused ? 'Paused at' : 'Time left'}</span>
+            <span
+              className={cn(
+                'tabular font-sans text-[3.6rem] font-semibold leading-none tracking-[-0.04em]',
+                state === 'low' ? 'text-accent' : 'text-foreground',
+              )}
+            >
+              {timeDisplay}
+            </span>
+            {endsAt && !isPaused && <span className="tabular mt-2 text-sm text-muted-foreground">Ends {endsAt}</span>}
+            {isPaused && pausedDuration > 0 && (
+              <span className="mt-2 text-sm text-warning">Paused for {formatDuration(pausedDuration)}</span>
+            )}
+          </div>
         </motion.div>
+        </div>
+
+        <div className="flex flex-1 flex-col">
+          <div className="hidden lg:block">
+            <h2 className="font-display text-2xl font-bold text-foreground">Need more time?</h2>
+            <p className="mt-1 text-muted-foreground">Add time to keep {unitLabel || 'your station'}, or order food to your seat.</p>
+          </div>
+
+        {session.isChallengeSession && session.challengeData && (
+          <div className="mt-6 flex items-center gap-3 rounded-2xl border border-border bg-card p-3.5 text-sm">
+            <Users className="h-4 w-4 shrink-0 text-primary" />
+            <p className="min-w-0">
+              <span className="font-semibold text-foreground">Loser pays. </span>
+              <span className="text-muted-foreground">{session.challengeData.players?.map((p: any) => p.name).join(' vs ')}</span>
+            </p>
+          </div>
+        )}
+
+        {isPaused && (
+          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4 text-sm">
+            <Pause className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <p className="text-foreground">
+              Your clock is stopped. Ask the staff at the counter to resume it.
+            </p>
+          </div>
+        )}
 
         {/* Actions */}
-        <div className="space-y-3">
-          <Button
-            variant="glow"
-            size="lg"
-            className="w-full"
-            onClick={handleExtend}
-            disabled={isPaused}
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Extend Session
-          </Button>
-
-          {isPaused && (
-            <div className="glass rounded-2xl p-4 border border-warning/30">
-              <div className="flex items-start gap-2">
-                <Pause className="w-4 h-4 text-warning mt-0.5" />
-                <div className="text-sm">
-                  <p className="font-medium text-foreground">Session is paused</p>
-                  <p className="text-muted-foreground mt-1">
-                    Please contact the staff/admin to resume your session.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <Button
-            variant="default"
-            size="lg"
-            className="w-full glass"
-            onClick={handleOrderFood}
-          >
-            <ShoppingCart className="w-4 h-4 mr-2" />
-            Order Food
-          </Button>
+        <div className="mt-auto space-y-3 pt-8 lg:mt-6 lg:pt-0">
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={handleExtend}
+              disabled={isPaused}
+              className={cn(
+                'flex flex-col items-start gap-6 rounded-3xl p-4 lg:p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50',
+                state === 'low' ? 'bg-accent text-accent-foreground' : 'bg-primary text-primary-foreground',
+              )}
+            >
+              <Plus className="h-6 w-6" />
+              <span>
+                <span className="block font-display text-base font-bold">Add time</span>
+                <span className="block text-xs opacity-75">Keep this station</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOrderFood}
+              className="flex flex-col items-start gap-6 rounded-3xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <UtensilsCrossed className="h-6 w-6 text-accent" />
+              <span>
+                <span className="block font-display text-base font-bold text-foreground">Order food</span>
+                <span className="block text-xs text-muted-foreground">Brought to you</span>
+              </span>
+            </button>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Button
-              variant="outline"
-              size="lg"
-              className="glass"
-              onClick={handleViewReceipt}
-            >
-              <Receipt className="w-4 h-4 mr-2" />
+            <Button variant="outline" size="lg" className="rounded-2xl" onClick={handleViewReceipt}>
+              <Receipt />
               Receipt
             </Button>
             <Button
               variant="outline"
               size="lg"
-              className="glass"
+              className="rounded-2xl text-destructive hover:text-destructive"
               onClick={handleEndSession}
             >
-              <LogOut className="w-4 h-4 mr-2" />
-              End Session
+              <LogOut />
+              End early
             </Button>
           </div>
-        </div>
 
-        {/* Session Info */}
-        <div className="mt-6 text-center space-y-1">
-          <p className="text-xs text-muted-foreground">
-            Started at {new Date(session.startTime).toLocaleTimeString('en-IN', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+          <p className="tabular pt-1 text-center text-xs text-muted-foreground">
+            Started {new Date(session.startTime).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+            {session.totalPausedDuration && session.totalPausedDuration > 0
+              ? `, ${formatDuration(session.totalPausedDuration)} on break`
+              : ''}
           </p>
-          {session.totalPausedDuration && session.totalPausedDuration > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Total breaks: {formatDuration(session.totalPausedDuration)}
-            </p>
-          )}
+        </div>
         </div>
       </div>
-      
-      {/* Winner Selection Dialog for Challenge Sessions */}
+
       {session?.isChallengeSession && session.challengeData && (
         <WinnerSelectionDialog
           open={winnerDialogOpen}
@@ -589,3 +636,124 @@ export default function SessionTimer() {
   );
 }
 
+/**
+ * Booked away from the venue and paid: the station is held, the clock hasn't started.
+ * Starts on "I'm here", or automatically when the hold runs out.
+ */
+function HeldSession({
+  session,
+  onStarted,
+  onOrderFood,
+  onReceipt,
+  confirmationDialog,
+}: {
+  session: any;
+  onStarted: () => Promise<void>;
+  onOrderFood: () => void;
+  onReceipt: () => void;
+  confirmationDialog: React.ReactNode;
+}) {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [now, setNow] = useState(Date.now());
+  const [starting, setStarting] = useState(false);
+  const refreshedAtZero = useRef(false);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const deadline = new Date(session.checkInBy || session.startTime).getTime();
+  const left = Math.max(0, deadline - now);
+  const mins = Math.floor(left / 60000);
+  const secs = Math.floor((left % 60000) / 1000);
+  const deadlineLabel = new Date(deadline).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const duration = session.durationMinutes ?? session.duration;
+  const activityLabel = String(session.activityName || session.activityId || 'Your station')
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (l: string) => l.toUpperCase());
+
+  // The server auto-starts at the deadline; pick that up straight away.
+  useEffect(() => {
+    if (left === 0 && !refreshedAtZero.current) {
+      refreshedAtZero.current = true;
+      const t = setTimeout(() => onStarted().catch(() => undefined), 3000);
+      return () => clearTimeout(t);
+    }
+  }, [left, onStarted]);
+
+  const checkIn = async () => {
+    setStarting(true);
+    try {
+      await sessionsAPI.checkIn(session.id);
+      await onStarted();
+      toast({ title: 'Your time has started', description: `Enjoy your ${formatDuration(duration)}.` });
+    } catch (error: any) {
+      toast({ title: "Couldn't start your time", description: error.message || 'Ask the staff at the counter.', variant: 'destructive' });
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-background">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[55vh] opacity-50" aria-hidden>
+        <ActivityArt kind={artKindFor(session.activityId, activityLabel)} />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/30 via-background/75 to-background" />
+      </div>
+
+      <div className="relative mx-auto flex min-h-screen max-w-md flex-col px-5 pb-8 pt-4 lg:min-h-[calc(100vh-4rem)] lg:justify-center">
+        <div className="flex items-center justify-between lg:hidden">
+          <Button variant="ghost" size="icon" aria-label="Home" className="-ml-2" onClick={() => navigate('/')}>
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <span className="chip bg-primary/15 text-primary">
+            <span className="dot bg-primary" aria-hidden />
+            Held for you
+          </span>
+          <span className="w-10" />
+        </div>
+
+        <header className="mt-6 text-center">
+          <span className="chip mb-3 hidden bg-primary/15 text-primary lg:inline-flex">
+            <span className="dot bg-primary" aria-hidden />
+            Held for you
+          </span>
+          <h1 className="font-display text-2xl font-bold text-foreground">{activityLabel}</h1>
+          {session.unitName && <p className="mt-1 text-muted-foreground">{session.unitName} is yours</p>}
+        </header>
+
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 text-center shadow-soft" aria-live="polite">
+          <p className="text-sm text-muted-foreground">Your time starts automatically in</p>
+          <p className="tabular mt-1 font-sans text-[3.4rem] font-semibold leading-none tracking-[-0.04em] text-foreground">
+            {mins}:{String(secs).padStart(2, '0')}
+          </p>
+          <p className="tabular mt-3 text-sm text-muted-foreground">at {deadlineLabel}, or as soon as you check in</p>
+        </section>
+
+        <div className="mt-6 space-y-3">
+          <Button size="lg" className="h-14 w-full rounded-2xl text-base" onClick={checkIn} disabled={starting}>
+            <MapPin />
+            {starting ? 'Starting…' : "I'm here, start my time"}
+          </Button>
+          <p className="text-center text-xs text-muted-foreground">
+            Tap this at the venue. You'll get the full {formatDuration(duration)} from the moment you start.
+          </p>
+        </div>
+
+        <div className="mt-auto grid grid-cols-2 gap-3 pt-10 lg:mt-10 lg:pt-0">
+          <Button variant="outline" size="lg" onClick={onOrderFood}>
+            <UtensilsCrossed />
+            Order food
+          </Button>
+          <Button variant="outline" size="lg" onClick={onReceipt}>
+            <Receipt />
+            Receipt
+          </Button>
+        </div>
+      </div>
+      {confirmationDialog}
+    </div>
+  );
+}

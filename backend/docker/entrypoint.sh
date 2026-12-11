@@ -12,12 +12,17 @@ if [ -d prisma/migrations ] && [ -n "$(ls -A prisma/migrations 2>/dev/null)" ]; 
   else
     echo "$output"
     # P3005 = database already has tables but no migration history (it was created with
-    # `db push`). In development we can mark the baseline as applied and continue.
-    if echo "$output" | grep -q "P3005" && [ "$BASELINE_EXISTING_DB" = "true" ]; then
-      echo "⏳ Existing database without migration history: syncing it to the schema, then marking 0_init as applied..."
-      npx prisma db push --skip-generate
-      npx prisma migrate resolve --applied 0_init
+    # `db push` before migrations existed). Its shape can't be matched to a point in the
+    # migration history (later migrations carry raw SQL: backfills, CHECKs, guards), so in
+    # development we move the old tables aside into a backup schema and migrate a clean one.
+    # Nothing is deleted: the old data stays in "legacy_<timestamp>" for inspection.
+    if echo "$output" | grep -q "P3005" && [ "$ARCHIVE_UNMIGRATED_DB" = "true" ]; then
+      backup="legacy_$(date +%Y%m%d%H%M%S)"
+      echo "⏳ Database has tables but no migration history. Moving them to schema \"$backup\" and migrating a fresh schema..."
+      printf 'ALTER SCHEMA public RENAME TO %s;\nCREATE SCHEMA public;\n' "$backup" \
+        | npx prisma db execute --stdin --schema prisma/schema.prisma
       npx prisma migrate deploy
+      echo "✅ Old tables kept in schema \"$backup\" (drop it when no longer needed)."
     else
       echo "❌ Migrations failed. Not starting the server."
       exit 1

@@ -1,4 +1,5 @@
 import { guestTokensHeader, saveGuestToken } from './guestAccess';
+import { getCustomerToken, signOutCustomer } from './customerAuth';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
@@ -9,12 +10,15 @@ async function apiRequest<T>(
   const url = `${API_BASE_URL}${endpoint}`;
   const token = localStorage.getItem('authToken');
   const guestTokens = guestTokensHeader();
+  const customerToken = getCustomerToken();
 
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
     ...(token && { Authorization: `Bearer ${token}` }),
     // Proves this device made the booking it is acting on (no customer accounts needed).
     ...(guestTokens && { 'X-Guest-Tokens': guestTokens }),
+    // Signed-in customer (phone + OTP): lets them see and act on bookings made on any device.
+    ...(customerToken && { 'X-Customer-Token': customerToken }),
     ...options.headers,
   };
 
@@ -30,11 +34,18 @@ async function apiRequest<T>(
 
   if (!response.ok) {
     let errorMessage = `HTTP error! status: ${response.status}`;
+    let errorCode: string | undefined;
     try {
       const error = await response.json();
       errorMessage = error.error || error.message || errorMessage;
+      errorCode = error.code;
     } catch {
       errorMessage = response.statusText || errorMessage;
+    }
+
+    if (response.status === 401 && errorCode === 'customer_auth_required') {
+      signOutCustomer();
+      throw new Error(errorMessage);
     }
 
     if (response.status === 401) {
@@ -117,6 +128,14 @@ export const sessionsAPI = {
 
   getById: async (id: string) => {
     return apiRequest<any>(`/sessions/${id}`);
+  },
+
+  /** Customer is at the venue: start the held session's clock now. */
+  checkIn: async (id: string) => {
+    return apiRequest<{ success: boolean; alreadyStarted: boolean; startTime: string | null; endTime: string | null }>(
+      `/sessions/${id}/check-in`,
+      { method: 'POST' },
+    );
   },
 
   getActive: async () => {
@@ -689,4 +708,39 @@ export const inventoryAPI = {
       body: JSON.stringify(instanceData),
     });
   },
+};
+
+// Customer accounts (phone + OTP)
+export interface CustomerBookingItem {
+  kind: 'session' | 'reservation' | 'order';
+  id: string;
+  title: string;
+  unitName: string | null;
+  status: string;
+  amount: number;
+  paymentStatus: string;
+  startTime: string | null;
+  endTime: string | null;
+  durationMinutes: number | null;
+  createdAt: string;
+}
+
+export const customerAPI = {
+  requestOtp: async (phone: string) =>
+    apiRequest<{ sent: boolean; phone: string; devMode: boolean; expiresInSeconds: number }>('/customer/auth/request-otp', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    }),
+  verifyOtp: async (phone: string, code: string, name?: string) =>
+    apiRequest<{ token: string; customer: { id: string; phone: string; name: string | null } }>('/customer/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ phone, code, name }),
+    }),
+  me: async () => apiRequest<{ customer: { id: string; phone: string; name: string | null } }>('/customer/me'),
+  updateName: async (name: string) =>
+    apiRequest<{ customer: { id: string; phone: string; name: string | null } }>('/customer/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+  bookings: async () => apiRequest<{ items: CustomerBookingItem[] }>('/customer/bookings'),
 };

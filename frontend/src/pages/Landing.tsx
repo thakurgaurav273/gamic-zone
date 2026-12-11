@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clock, Users, ArrowRight, Sparkles, History, Search, Gamepad2, Car, CircleDot, UtensilsCrossed } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { ChevronRight, UtensilsCrossed, Info } from 'lucide-react';
+import { ActivityArt, artKindFor } from '@/components/ActivityArt';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { TAB_BAR_SPACE, AccountButton } from '@/components/CustomerNav';
+import { cn } from '@/lib/utils';
 import { Logo } from '@/components/Logo';
 import { activitiesAPI, sessionsAPI } from '@/lib/api';
 import { ActivityType, QRContext } from '@/lib/types';
@@ -182,208 +184,165 @@ export default function Landing() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen gradient-mesh flex items-center justify-center">
-        <div className="text-muted-foreground">Loading activities...</div>
-      </div>
-    );
-  }
+  const peak = isPeakHour();
+  // A QR scan in the venue carries branch/zone/table; a website visitor has none.
+  const inVenue = Boolean(qrContext.tableId || qrContext.zoneId || qrContext.branchId);
+  const allUnits = activities.flatMap((a) => a.units || []);
+  const totalFree = allUnits.filter((u: any) => u.status === 'available').length;
 
   return (
     <div className="min-h-screen gradient-mesh">
-      <div className="container max-w-lg mx-auto px-4 py-6 md:py-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
+      <div className={cn('container mx-auto max-w-lg px-5 pt-5 md:max-w-5xl md:pt-8 lg:max-w-6xl lg:px-8 lg:pt-14', TAB_BAR_SPACE)}>
+        {/* Top bar */}
+        <div className="flex items-center justify-between lg:hidden">
+          <Logo size="sm" />
+          <div className="flex items-center gap-1">
+            <ThemeToggle inline className="text-muted-foreground" />
+            <AccountButton />
+          </div>
+        </div>
+
+        {/* Hero */}
+        <motion.header
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-6 md:space-y-8"
+          transition={{ duration: 0.4, ease: 'easeOut' }}
+          className="mt-7 md:mt-10 lg:mt-0 lg:flex lg:items-end lg:justify-between lg:gap-10"
         >
-          {/* Header */}
-          <header className="text-center space-y-3">
-            <Logo size="lg" className="justify-center" />
-            <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 rounded-full border border-primary/20 glow-primary">
-              <Sparkles className="w-4 h-4 text-primary neon-flicker" />
-              <span className="text-sm font-medium text-primary neon-text">Skip the wait, join online</span>
-            </div>
+          <div>
+          <h1 className="max-w-[14ch] font-display text-[1.95rem] font-bold leading-[1.08] tracking-[-0.035em] text-foreground md:text-5xl lg:max-w-none lg:text-[3.5rem]">
+            What are we playing?
+          </h1>
+          </div>
+          <div className="lg:max-w-sm lg:pb-1.5">
 
-            {/* Quick Actions */}
-            <div className="flex items-center justify-center gap-2 mt-4 flex-wrap">
-              {/* <Button
-                variant="glow"
-                size="sm"
-                onClick={() => setChallengeDialogOpen(true)}
-                className="glass border-primary/30"
-              >
-                <Users className="w-4 h-4 mr-2" />
-                 Loose to pay
-              </Button> */}
-              {history.length > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => navigate('/my-bookings')}
-                  className="glass"
-                >
-                  <History className="w-4 h-4 mr-2" />
-                  My Bookings ({history.length})
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate('/view-booking')}
-                className="glass"
-              >
-                <Search className="w-4 h-4 mr-2" />
-                View Booking
-              </Button>
-            </div>
-          </header>
-
-          {/* <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="glass rounded-3xl p-5 md:p-6 text-center"
-          >
-            <span className="text-4xl md:text-5xl mb-3 block">👋</span>
-            <h2 className="text-xl md:text-2xl font-display font-bold text-foreground mb-2">
-              Welcome!
-            </h2>
-            <p className="text-muted-foreground text-sm md:text-base">
-              Select an activity to book your session. No more waiting around!
+          {!loading && allUnits.length > 0 && (
+            <p className="tabular mt-4 flex items-center gap-2.5 text-[15px] text-foreground">
+              <span className={cn('dot', totalFree > 0 ? 'dot-free live' : 'dot-busy')} aria-hidden />
+              {totalFree > 0
+                ? `${totalFree} ${totalFree === 1 ? 'station' : 'stations'} free right now`
+                : "Everything's in use. Join a queue and we'll call you."}
             </p>
-          </motion.div> */}
-
-          {/* Activities Grid */}
-          {activities.length > 0 ? (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.2 }}
-              className="space-y-4"
-            >
-              {activities.map((activity, index) => {
-                const availableUnits = activity.units?.filter((u: any) => u.status === 'available').length || 0;
-                const totalUnits = activity.units?.length || 0;
-                const peak = isPeakHour();
-                const samplePrice = calculateActivityPrice(activity, activity.minimumDuration, peak);
-
-                // Get icon component based on activity type
-                const getActivityIcon = (type: string) => {
-                  const iconClass = "h-8 w-8 text-primary";
-                  const typeLower = type?.toLowerCase() || '';
-                  if (typeLower.includes('snooker')) {
-                    return <CircleDot className={iconClass} />;
-                  } else if (typeLower.includes('playstation')) {
-                    return <Gamepad2 className={iconClass} />;
-                  } else if (typeLower.includes('racing')) {
-                    return <Car className={iconClass} />;
-                  } else {
-                    return <CircleDot className={iconClass} />;
-                  }
-                };
-
-                return (
-                  <motion.div
-                    key={activity.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 + index * 0.1 }}
-                  >
-                    <Card
-                      className="cursor-pointer hover:border-primary/50 hover:shadow-neon-cyan transition-all glass group"
-                      onClick={() => handleSelectActivity(activity.id)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-center gap-3 flex-1">
-                            <div className="flex items-center justify-center">
-                              {getActivityIcon(activity.type)}
-                            </div>
-                            <div className="flex-1">
-                              <CardTitle className="text-lg md:text-xl mb-1">
-                                {activity.name}
-                              </CardTitle>
-                              <CardDescription className="text-sm">
-                                {activity.description}
-                              </CardDescription>
-                            </div>
-                          </div>
-                          <ArrowRight className="w-5 h-5 text-muted-foreground shrink-0 ml-4" />
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                          <div className="flex items-center gap-1.5">
-                            <Users className="w-4 h-4" />
-                            <span>
-                              {availableUnits} of {totalUnits} available
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <Clock className="w-4 h-4" />
-                            <span>Min: {formatDuration(activity.minimumDuration)}</span>
-                          </div>
-                          <div className="ml-auto text-right">
-                            <span className="font-medium text-foreground block">
-                              From {formatCurrency(samplePrice)}
-                            </span>
-                            {peak && activity.peakMultiplier && (
-                              <span className="text-xs text-muted-foreground">
-                                Peak pricing
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </motion.div>
-                );
-              })}
-            </motion.div>
-          ) : (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.2 }}
-              className="text-center py-12"
-            >
-              <p className="text-muted-foreground">No activities available at the moment.</p>
-            </motion.div>
           )}
 
-          {/* Food Ordering Option */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 + activities.length * 0.1 + 0.1 }}
-            className="mt-6"
-          >
-            <Card
-              className="cursor-pointer hover:border-primary/50 hover:shadow-neon-cyan transition-all glass group"
-              onClick={() => navigate('/menu', { state: { qrContext } })}
-            >
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <UtensilsCrossed className="h-8 w-8 text-primary" />
-                    <div>
-                      <CardTitle className="text-lg">Order Food & Beverages</CardTitle>
-                      <CardDescription className="text-sm mt-1">
-                        Browse our menu and place an order
-                      </CardDescription>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-5 h-5 text-muted-foreground" />
+          {!inVenue && (
+            <p className="mt-3 flex max-w-md items-start gap-2 text-sm leading-relaxed text-muted-foreground">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              Your time starts when you pay, so book when you're nearly at A3.
+            </p>
+          )}
+          </div>
+        </motion.header>
+
+        {/* Activities */}
+        <section aria-label="Activities" className="mt-7 lg:mt-10">
+          {loading ? (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-6" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="overflow-hidden rounded-3xl border border-border bg-card">
+                  <div className="aspect-[16/9] animate-pulse bg-raised" />
+                  <div className="h-14" />
                 </div>
-              </CardHeader>
-            </Card>
-          </motion.div>
-        </motion.div>
+              ))}
+            </div>
+          ) : activities.length > 0 ? (
+            <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+              {activities.map((activity, index) => {
+                const units: any[] = activity.units || [];
+                const free = units.filter((u: any) => u.status === 'available').length;
+                const total = units.length;
+                const full = total > 0 && free === 0;
+                const samplePrice = calculateActivityPrice(activity, activity.minimumDuration, peak);
+
+                return (
+                  <motion.li
+                    key={activity.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, delay: 0.08 + index * 0.06, ease: 'easeOut' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectActivity(activity.id)}
+                      className="group block w-full overflow-hidden rounded-3xl border border-border bg-card text-left shadow-soft transition-[border-color,transform] duration-200 hover:border-primary/40 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    >
+                      <div className="relative aspect-[16/9] overflow-hidden">
+                        <ActivityArt
+                          kind={artKindFor(activity.type, activity.name)}
+                          className="transition-transform duration-500 group-hover:scale-[1.03]"
+                        />
+
+                        <span className="chip absolute left-3 top-3 bg-black/45 text-white backdrop-blur-md">
+                          <span className={cn('dot', full ? 'dot-busy' : 'dot-free')} aria-hidden />
+                          <span className="tabular">{full ? 'Full' : `${free} free`}</span>
+                        </span>
+                        {peak && activity.peakMultiplier && (
+                          <span className="chip absolute right-3 top-3 bg-accent/90 text-accent-foreground">Peak hours</span>
+                        )}
+
+                        <div className="absolute inset-x-0 bottom-0 p-4">
+                          <h2 className="font-display text-[1.2rem] font-bold leading-tight text-white">{activity.name}</h2>
+                          {activity.description && (
+                            <p className="mt-0.5 line-clamp-1 text-sm text-white/70">{activity.description}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-4 px-4 py-3.5">
+                        {/* One segment per station */}
+                        <div className="flex min-w-0 flex-1 items-center gap-1" aria-label={`${free} of ${total} stations free`}>
+                          {units.slice(0, 10).map((u: any, i: number) => (
+                            <span
+                              key={u.id || i}
+                              className={cn(
+                                'h-1.5 max-w-[2rem] flex-1 rounded-full',
+                                u.status === 'available' ? 'bg-free' : u.status === 'maintenance' ? 'bg-muted-foreground/30' : 'bg-busy/70',
+                              )}
+                            />
+                          ))}
+                        </div>
+                        <span className="tabular shrink-0 text-sm text-muted-foreground">
+                          {full ? 'Join the queue' : `${formatDuration(activity.minimumDuration)} from`}{' '}
+                          {!full && <span className="font-semibold text-foreground">{formatCurrency(samplePrice)}</span>}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                      </div>
+                    </button>
+                  </motion.li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-border bg-card/60 px-6 py-10 text-center">
+              <p className="font-semibold text-foreground">Nothing is open for booking right now.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Ask at the counter and we'll get you playing.</p>
+            </div>
+          )}
+        </section>
+
+        {/* Food, only in the venue: orders go to a table or station */}
+        {inVenue && (
+          <section className="mt-6 lg:mt-8 lg:max-w-md">
+            <button
+              type="button"
+              onClick={() => navigate('/menu', { state: { qrContext } })}
+              className="group flex w-full items-center gap-4 rounded-3xl border border-border bg-card px-4 py-4 text-left shadow-soft transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent/15 text-accent">
+                <UtensilsCrossed className="h-5 w-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block font-display text-base font-bold text-foreground">Hungry?</span>
+                <span className="block text-sm text-muted-foreground">
+                  Order food and drinks{qrContext.tableId ? ` to table ${qrContext.tableId}` : ' to your station'}
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </button>
+          </section>
+        )}
       </div>
 
-      {/* Challenge Form Dialog */}
       <ChallengeForm
         open={challengeDialogOpen}
         onOpenChange={setChallengeDialogOpen}

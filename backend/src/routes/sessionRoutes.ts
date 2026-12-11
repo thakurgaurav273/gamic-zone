@@ -13,6 +13,7 @@ import {
   voteWinner,
   selectWinner,
   deleteSession,
+  checkInSession,
 } from '../controllers/sessionController.js';
 import { authenticate, requireStaff } from '../middleware/auth.js';
 import { validate, createSessionSchema } from '../middleware/validator.js';
@@ -33,6 +34,7 @@ router.post('/:id/pause', ownerOrStaff, pauseSession);
 router.post('/:id/resume', ownerOrStaff, resumeSession);
 router.post('/:id/vote-winner', ownerOrStaff, voteWinner);
 router.post('/:id/end', ownerOrStaff, endSession);
+router.post('/:id/check-in', publicWriteLimiter, ownerOrStaff, checkInSession);
 
 router.get('/history', authenticate, requireStaff, getAllSessions);
 router.get('/', authenticate, requireStaff, getActiveSessions);

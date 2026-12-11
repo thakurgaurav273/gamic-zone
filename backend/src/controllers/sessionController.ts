@@ -92,7 +92,7 @@ export const getSession = async (req: Request, res: Response, next: NextFunction
   try {
     const session = await prisma.session.findUnique({
       where: { id: req.params.id },
-      include: { activity: { select: { type: true } } },
+      include: { activity: { select: { type: true, name: true } }, unit: { select: { name: true } } },
     });
 
     if (!session) {
@@ -120,7 +120,32 @@ export const getSession = async (req: Request, res: Response, next: NextFunction
       pauseHistory: asPauseHistory(session.pauseHistory),
       totalPausedDuration: session.totalPausedDuration || 0,
       currentPauseStart: session.currentPauseStart,
+      actualStartTime: session.actualStartTime,
+      activityName: session.activity?.name ?? null,
+      unitName: session.unit?.name ?? null,
+      // Held for check-in: the clock starts on check-in, or automatically at checkInBy.
+      checkInBy: session.status === 'scheduled' ? session.startTime : null,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/sessions/:id/check-in: the customer is at the venue; start their time now. Idempotent. */
+export const checkInSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const existing = await prisma.session.findUnique({ where: { id: req.params.id }, select: { status: true } });
+    if (!existing) throw new AppError('Session not found', 404);
+    if (existing.status === 'active' || existing.status === 'paused') {
+      res.json({ success: true, alreadyStarted: true });
+      return;
+    }
+    if (existing.status !== 'scheduled') {
+      throw new AppError('This session has already finished.', 400);
+    }
+    const { activateScheduledSession } = await import('../lib/sessionStart.js');
+    const started = await activateScheduledSession(req.params.id, 'check_in');
+    res.json({ success: true, alreadyStarted: !started, startTime: started?.startTime ?? null, endTime: started?.endTime ?? null });
   } catch (error) {
     next(error);
   }

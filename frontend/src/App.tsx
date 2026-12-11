@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { CustomerNav, DesktopHeader } from "@/components/CustomerNav";
 
 // Customer Pages
 import Landing from "./pages/Landing";
@@ -21,6 +22,7 @@ import MyBookings from "./pages/MyBookings";
 import ViewBooking from "./pages/ViewBooking";
 import JoinQueue from "./pages/JoinQueue";
 import QueueStatus from "./pages/QueueStatus";
+import Login from "./pages/Login";
 
 // Admin Pages
 import AdminLogin from "./pages/admin/Login";
@@ -51,6 +53,7 @@ const queryClient = new QueryClient();
 const AppContent = () => {
   return (
     <>
+      <DesktopHeader />
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/book" element={<BookActivity />} />
@@ -64,6 +67,7 @@ const AppContent = () => {
         <Route path="/smoking-room" element={<SmokingRoom />} />
         <Route path="/my-bookings" element={<MyBookings />} />
         <Route path="/view-booking" element={<ViewBooking />} />
+        <Route path="/login" element={<Login />} />
 
         {/* Legacy Routes (for backward compatibility) */}
         <Route path="/join-queue" element={<JoinQueue />} />
@@ -109,6 +113,7 @@ const AppContent = () => {
         {/* 404 */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      <CustomerNav />
       <ThemeToggle />
     </>
   );

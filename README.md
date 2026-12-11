@@ -28,8 +28,14 @@ a3-house-of-friends/
 Prerequisite: [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
-docker compose up --build
+npm run dev:local
 ```
+
+One command: starts Docker Desktop if needed, builds and starts the stack, waits until the
+backend (migrations + seed) and frontend are healthy, prints the URLs and logins, then follows
+the logs. Ctrl+C stops following; the app keeps running. Related: `npm run dev:local:stop`,
+`npm run dev:local:logs`, `npm run dev:local:reset` (wipes Postgres/Redis data). Plain
+`docker compose up --build` still works.
 
 That starts four containers:
 

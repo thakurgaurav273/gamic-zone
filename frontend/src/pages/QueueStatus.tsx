@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Clock, Users, ArrowLeft } from 'lucide-react';
+import { Clock, ArrowLeft } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Logo } from '@/components/Logo';
 import { queueAPI, reservationsAPI } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -155,77 +154,80 @@ export default function QueueStatus() {
     }
   };
 
+  const eta = Math.max(1, Math.ceil(position * 0.5));
+  const steps = [
+    { title: 'Wait for a station', body: 'Your place moves up as people finish.' },
+    { title: 'Pay when we call you', body: "You'll get a prompt here the moment one frees up." },
+    { title: 'Play', body: 'Your time starts once payment goes through.' },
+  ];
+
   return (
     <div className="min-h-screen gradient-mesh">
-      <div className="container max-w-lg mx-auto px-4 py-6">
-        <div className="flex items-center gap-4 mb-6">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/')}
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-          <div>
-            <h1 className="text-xl md:text-2xl font-semibold text-foreground">
-              Queue Status
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              {activityName}
-            </p>
-          </div>
-        </div>
+      <div className="mx-auto max-w-lg px-5 pb-10 pt-4 lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-start lg:gap-x-12 lg:px-8 lg:pt-10">
+        <Button variant="ghost" size="sm" className="-ml-3 text-muted-foreground lg:col-span-2 lg:justify-self-start" onClick={() => navigate('/')}>
+          <ArrowLeft />
+          Home
+        </Button>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
+        <motion.section
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="space-y-6"
+          transition={{ duration: 0.35, ease: 'easeOut' }}
+          className="mt-4 overflow-hidden rounded-3xl border border-border bg-card p-6 text-center shadow-soft lg:row-span-2 lg:p-10"
+          aria-live="polite"
         >
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle className="text-center">Your Position</CardTitle>
-            </CardHeader>
-            <CardContent className="text-center space-y-4">
-              {loading ? (
-                <div className="text-muted-foreground">Loading...</div>
-              ) : (
-                <>
-                  <div className="text-6xl font-bold text-primary mb-2">
-                    #{position}
-                  </div>
-                  <div className="flex items-center justify-center gap-2 text-muted-foreground">
-                    <Users className="w-4 h-4" />
-                    <span>in the waiting queue</span>
-                  </div>
-                  <div className="flex items-center justify-center gap-2 text-muted-foreground">
-                    <Clock className="w-4 h-4" />
-                    <span>Estimated wait: {Math.ceil(position * 0.5)} min</span>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+          <span className="chip bg-free/15 text-free">
+            <span className="dot dot-free live" aria-hidden />
+            Live
+          </span>
+          <p className="mt-5 text-sm text-muted-foreground">You're in line for {activityName}</p>
+          {loading ? (
+            <div className="mx-auto mt-3 h-24 w-28 animate-pulse rounded-2xl bg-raised" />
+          ) : (
+            <>
+              <p className="tabular mt-1 font-display text-[5.5rem] font-bold leading-none tracking-[-0.05em] text-foreground">
+                {position === 1 ? 'Next' : `#${position}`}
+              </p>
+              <p className="tabular mt-4 inline-flex items-center gap-2 rounded-lg bg-raised px-3 py-1.5 text-sm text-foreground">
+                <Clock className="h-4 w-4 text-muted-foreground" />
+                About {eta} min wait
+              </p>
+            </>
+          )}
+        </motion.section>
 
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle>What happens next?</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm text-muted-foreground">
-              <p>• You'll be notified when a system becomes available</p>
-              <p>• You can proceed to payment or exit the queue</p>
-              <p>• Your position updates in real-time</p>
-            </CardContent>
-          </Card>
+        <section aria-labelledby="next-heading" className="mt-8 lg:mt-4">
+          <h2 id="next-heading" className="font-display text-[15px] font-bold text-foreground">What happens next</h2>
+          <ol className="mt-4 space-y-0">
+            {steps.map((step, i) => (
+              <li key={step.title} className="relative flex gap-4 pb-6 last:pb-0">
+                {i < steps.length - 1 && <span className="absolute left-[15px] top-8 h-[calc(100%-2rem)] w-px bg-border" aria-hidden />}
+                <span
+                  className={cn(
+                    'tabular flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold',
+                    i === 0 ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground',
+                  )}
+                >
+                  {i + 1}
+                </span>
+                <span className="pt-1">
+                  <span className="block font-semibold text-foreground">{step.title}</span>
+                  <span className="block text-sm text-muted-foreground">{step.body}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={handleExit}
-            disabled={processing}
-          >
-            Exit Queue
-          </Button>
-        </motion.div>
+        <Button
+          variant="outline"
+          size="lg"
+          className="mt-10 w-full rounded-2xl text-destructive hover:text-destructive lg:col-start-2 lg:mt-8"
+          onClick={handleExit}
+          disabled={processing}
+        >
+          Leave the queue
+        </Button>
       </div>
 
       {queuePromptData && (

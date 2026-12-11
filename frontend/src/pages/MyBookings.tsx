@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
+import { useCustomer } from '@/lib/customerAuth';
+import { AccountBookings } from '@/components/AccountBookings';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Clock, Receipt, Calendar, CheckCircle, XCircle, Trash2, ChefHat, Package } from 'lucide-react';
+import { ArrowLeft, Clock, Receipt, Calendar, CheckCircle, XCircle, Trash2, ChefHat, Package, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Logo } from '@/components/Logo';
@@ -13,6 +15,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { useConfirmation } from '@/components/ui/confirmation-dialog';
 
 export default function MyBookings() {
+  const customer = useCustomer();
   const navigate = useNavigate();
   const { toast } = useToast();
   const { confirm, ConfirmationDialog } = useConfirmation();
@@ -331,65 +334,60 @@ export default function MyBookings() {
 
   return (
     <div className="min-h-screen gradient-mesh">
-      <div className="container max-w-4xl mx-auto px-4 py-6 md:py-10">
+      <div className="container max-w-lg mx-auto px-5 pt-6 pb-[calc(9rem+env(safe-area-inset-bottom))] md:max-w-3xl lg:pt-10">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           className="space-y-6"
         >
-          {/* Header Navbar */}
-          <header className="sticky top-0 z-40 glass-ios border-b border-border/50 mb-4 -mx-4 px-4 py-3">
-            <div className="flex items-center justify-between gap-3">
-              {/* Left: Back button + Logo */}
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => navigate('/')}
-                  className="h-9 w-9"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </Button>
-                <Logo size="sm" />
-              </div>
-
-              {/* Right: Clear button */}
-              <div className="flex items-center flex-shrink-0 w-9">
-                {history.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => {
-                      confirm({
-                        title: "Clear History?",
-                        description: "Are you sure you want to clear all booking history? This action cannot be undone.",
-                        variant: "destructive",
-                        confirmText: "Clear",
-                        cancelText: "Cancel",
-                        onConfirm: () => {
-                          clearHistory();
-                          setBookings([]);
-                          toast({
-                            title: 'History Cleared',
-                            description: 'All booking history has been cleared.',
-                          });
-                        },
-                      });
-                    }}
-                    className="h-9 w-9"
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </Button>
-                )}
-              </div>
+          {/* Header */}
+          <header className="flex items-start justify-between gap-3">
+            <div>
+              <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">Bookings</h1>
+              <p className="mt-1 text-sm text-muted-foreground">Saved on this phone. Booked on another device? Look it up by booking ID.</p>
             </div>
+            {history.length > 0 && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Clear booking history"
+                className="-mr-2 shrink-0 text-muted-foreground"
+                onClick={() => {
+                  confirm({
+                    title: "Clear history?",
+                    description: "This removes the list from this phone. Your bookings themselves aren't cancelled.",
+                    variant: "destructive",
+                    confirmText: "Clear",
+                    cancelText: "Cancel",
+                    onConfirm: () => {
+                      clearHistory();
+                      setBookings([]);
+                      toast({ title: 'History cleared' });
+                    },
+                  });
+                }}
+              >
+                <Trash2 className="h-5 w-5" />
+              </Button>
+            )}
           </header>
 
-          {/* Page Title */}
-          <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-6">
-            My Bookings
-          </h1>
+          <Button variant="outline" className="w-full justify-start rounded-2xl" size="lg" onClick={() => navigate('/view-booking')}>
+            <Search />
+            Find a booking by ID
+          </Button>
 
+          {customer ? (
+            <AccountBookings customer={customer} />
+          ) : (
+          <>
+          <div className="flex items-center gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-foreground">See bookings from every device</p>
+              <p className="text-sm text-muted-foreground">Sign in with your phone number. No password.</p>
+            </div>
+            <Button size="sm" onClick={() => navigate('/login', { state: { from: '/my-bookings' } })}>Sign in</Button>
+          </div>
           {/* Bookings List */}
           {bookings.length > 0 ? (
             <div className="space-y-4">
@@ -504,15 +502,17 @@ export default function MyBookings() {
               ))}
             </div>
           ) : (
-            <Card className="glass text-center py-12">
-              <p className="text-muted-foreground mb-4">No bookings found</p>
-              <p className="text-sm text-muted-foreground mb-6">
-                Your booking history will appear here once you make a booking.
+            <div className="rounded-3xl border border-dashed border-border px-6 py-12 text-center">
+              <p className="font-display text-base font-bold text-foreground">No bookings on this phone yet</p>
+              <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
+                Book a station and it will show up here, with your timer and receipt.
               </p>
-              <Button onClick={() => navigate('/')}>
-                Browse Activities
+              <Button className="mt-6 rounded-2xl" onClick={() => navigate('/')}>
+                See what's free
               </Button>
-            </Card>
+            </div>
+          )}
+          </>
           )}
         </motion.div>
       </div>

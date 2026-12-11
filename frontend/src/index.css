@@ -1,125 +1,116 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+  A3 House of Friends: premium lounge theme, built from the logo itself.
+    night    #0B0D17   page (dark, default)
+    deck     #12152A   cards
+    raised   #1A1E38   inputs, chips, hover
+    signal   #66FEFF   brand cyan: the one interactive colour
+    ember    #FFB547   time running low, peak pricing
+    free     #34D399   station free     busy  #FB7185 station in use
+*/
+
 @layer base {
   :root {
-    /* Gaming Zone Cafeteria - Light Theme */
-    --background: 240 20% 98%;
-    --foreground: 240 30% 10%;
-
+    /* Light: daylight version of the same system */
+    --background: 228 33% 97%;
+    --foreground: 232 42% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 240 30% 10%;
-
+    --card-foreground: 232 42% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 30% 10%;
+    --popover-foreground: 232 42% 10%;
+    --raised: 228 30% 93%;
 
-    /* Primary (light mode) - improved contrast */
-    --primary: 185 100% 32%;
+    --primary: 187 100% 30%;
     --primary-foreground: 0 0% 100%;
-
-    /* Electric Purple Accent - Arcade Feel */
-    --accent: 280 90% 65%;
+    --accent: 32 95% 44%;
     --accent-foreground: 0 0% 100%;
+    --secondary: 228 30% 93%;
+    --secondary-foreground: 232 42% 12%;
+    --muted: 228 25% 92%;
+    --muted-foreground: 230 14% 40%;
 
-    /* Neon Blue Secondary */
-    --secondary: 210 100% 60%;
-    --secondary-foreground: 0 0% 100%;
-
-    --muted: 240 15% 92%;
-    --muted-foreground: 240 10% 35%;
-
-    --destructive: 0 84% 60%;
+    --destructive: 351 80% 50%;
     --destructive-foreground: 0 0% 100%;
-
-    /* Neon Green Success */
-    --success: 142 76% 50%;
+    --success: 158 70% 34%;
     --success-foreground: 0 0% 100%;
+    --warning: 32 95% 44%;
+    --warning-foreground: 0 0% 100%;
+    --free: 158 70% 36%;
+    --busy: 351 80% 54%;
+    --chalk: 187 100% 30%;
+    --chalk-foreground: 0 0% 100%;
 
-    /* Neon Yellow Warning */
-    --warning: 45 100% 55%;
-    --warning-foreground: 240 30% 10%;
+    --border: 228 22% 86%;
+    --input: 228 22% 84%;
+    --ring: 187 100% 34%;
+    --radius: 0.5rem;
 
-    --border: 240 15% 80%;
-    --input: 240 15% 88%;
-    --ring: 180 100% 50%;
+    --glow: 187 100% 30%;
+    --neon-cyan: 187 100% 30%;
+    --neon-purple: 232 60% 55%;
+    --neon-pink: 351 80% 54%;
 
-    --radius: 1rem;
-
-    /* Custom gaming colors */
-    --glow: 185 100% 32%;
-    --neon-cyan: 185 100% 32%;
-    --neon-purple: 280 90% 65%;
-    --neon-pink: 330 90% 65%;
-
-    /* Sidebar */
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 240 30% 20%;
-    --sidebar-primary: 180 100% 50%;
-    --sidebar-primary-foreground: 240 30% 10%;
-    --sidebar-accent: 240 15% 95%;
-    --sidebar-accent-foreground: 240 30% 15%;
-    --sidebar-border: 240 20% 85%;
-    --sidebar-ring: 180 100% 50%;
+    --sidebar-foreground: 232 30% 20%;
+    --sidebar-primary: 187 100% 30%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 228 30% 95%;
+    --sidebar-accent-foreground: 232 42% 12%;
+    --sidebar-border: 228 22% 88%;
+    --sidebar-ring: 187 100% 34%;
   }
 
   .dark {
-    /* Gaming Zone Dark Theme - Arcade Vibes */
-    --background: 240 30% 8%;
-    --foreground: 0 0% 95%;
+    --background: 230 35% 7%;
+    --foreground: 225 45% 96%;
+    --card: 232 40% 12%;
+    --card-foreground: 225 45% 96%;
+    --popover: 232 40% 12%;
+    --popover-foreground: 225 45% 96%;
+    --raised: 232 36% 16%;
 
-    --card: 240 25% 12%;
-    --card-foreground: 0 0% 95%;
+    --primary: 181 100% 70%;
+    --primary-foreground: 230 40% 8%;
+    --accent: 37 100% 64%;
+    --accent-foreground: 230 40% 8%;
+    --secondary: 232 36% 16%;
+    --secondary-foreground: 225 45% 96%;
+    --muted: 232 34% 15%;
+    --muted-foreground: 228 18% 66%;
 
-    --popover: 240 25% 12%;
-    --popover-foreground: 0 0% 95%;
+    --destructive: 351 95% 66%;
+    --destructive-foreground: 230 40% 8%;
+    --success: 158 64% 52%;
+    --success-foreground: 230 40% 8%;
+    --warning: 37 100% 64%;
+    --warning-foreground: 230 40% 8%;
+    --free: 158 64% 52%;
+    --busy: 351 95% 66%;
+    --chalk: 181 100% 70%;
+    --chalk-foreground: 230 40% 8%;
 
-    /* Bright Neon Cyan - Arcade Primary */
-    --primary: 180 100% 60%;
-    --primary-foreground: 240 30% 8%;
+    --border: 232 30% 19%;
+    --input: 232 30% 22%;
+    --ring: 181 100% 70%;
 
-    /* Electric Purple - Gaming Accent */
-    --accent: 280 90% 70%;
-    --accent-foreground: 0 0% 100%;
+    --glow: 181 100% 70%;
+    --neon-cyan: 181 100% 70%;
+    --neon-purple: 240 70% 72%;
+    --neon-pink: 351 95% 66%;
 
-    /* Neon Blue Secondary */
-    --secondary: 210 100% 50%;
-    --secondary-foreground: 0 0% 100%;
-
-    --muted: 240 20% 16%;
-    --muted-foreground: 0 0% 65%;
-
-    --destructive: 0 84% 55%;
-    --destructive-foreground: 0 0% 100%;
-
-    /* Neon Green Success */
-    --success: 142 76% 55%;
-    --success-foreground: 0 0% 100%;
-
-    /* Neon Yellow Warning */
-    --warning: 45 100% 60%;
-    --warning-foreground: 240 30% 8%;
-
-    --border: 240 25% 20%;
-    --input: 240 25% 18%;
-    --ring: 180 100% 60%;
-
-    --glow: 180 100% 60%;
-    --neon-cyan: 180 100% 60%;
-    --neon-purple: 280 90% 70%;
-    --neon-pink: 330 90% 70%;
-
-    /* Sidebar dark - Gaming Zone */
-    --sidebar-background: 240 30% 6%;
-    --sidebar-foreground: 0 0% 90%;
-    --sidebar-primary: 180 100% 60%;
-    --sidebar-primary-foreground: 240 30% 8%;
-    --sidebar-accent: 240 25% 14%;
-    --sidebar-accent-foreground: 0 0% 90%;
-    --sidebar-border: 240 25% 18%;
-    --sidebar-ring: 180 100% 60%;
+    --sidebar-background: 231 38% 8%;
+    --sidebar-foreground: 225 30% 88%;
+    --sidebar-primary: 181 100% 70%;
+    --sidebar-primary-foreground: 230 40% 8%;
+    --sidebar-accent: 232 36% 14%;
+    --sidebar-accent-foreground: 225 45% 94%;
+    --sidebar-border: 232 30% 16%;
+    --sidebar-ring: 181 100% 70%;
   }
 }
 
@@ -130,159 +121,113 @@
 
   html {
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+
+  h1, h2, h3 {
+    @apply font-display;
+    letter-spacing: -0.02em;
+  }
+
+  .tabular, time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
+  /* Surfaces. Old names kept so every existing page picks up the new look. */
   .glass {
-    @apply bg-card/80 backdrop-blur-xl border border-border/50;
+    @apply bg-card border border-border;
   }
 
   .glass-strong {
-    @apply bg-card/95 backdrop-blur-2xl border border-border/60;
+    @apply bg-card border border-border shadow-soft;
   }
 
-  /* iOS-like glassmorphism effect */
   .glass-ios {
-    background: hsl(var(--card) / 0.7);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    box-shadow: 
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
-      0 2px 8px rgba(0, 0, 0, 0.1),
-      0 8px 16px rgba(0, 0, 0, 0.05);
+    @apply bg-card;
+    box-shadow: 0 1px 2px hsl(232 40% 10% / 0.06);
   }
 
   .dark .glass-ios {
-    background: hsl(var(--card) / 0.6);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    box-shadow: 
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
-      0 2px 8px rgba(0, 0, 0, 0.3),
-      0 8px 16px rgba(0, 0, 0, 0.2);
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.04);
   }
 
+  /* Page: night with a faint cyan haze at the top, like light off a screen */
   .gradient-mesh {
-    background: 
-      radial-gradient(at 20% 30%, hsl(var(--neon-cyan) / 0.08) 0px, transparent 50%),
-      radial-gradient(at 80% 70%, hsl(var(--neon-purple) / 0.06) 0px, transparent 50%),
-      radial-gradient(at 50% 50%, hsl(var(--neon-pink) / 0.04) 0px, transparent 50%),
+    background:
+      radial-gradient(90% 50% at 50% -12%, hsl(var(--primary) / 0.10), transparent 62%),
       hsl(var(--background));
+    background-attachment: fixed;
   }
 
-  .glow-primary {
-    box-shadow: 0 0 15px hsl(var(--neon-cyan) / 0.15),
-                0 0 30px hsl(var(--neon-cyan) / 0.08),
-                0 0 45px hsl(var(--neon-cyan) / 0.04);
+  .glow-primary { box-shadow: 0 0 0 1px hsl(var(--primary) / 0.25); }
+  .glow-accent { box-shadow: 0 0 0 1px hsl(var(--accent) / 0.25); }
+  .glow-success { box-shadow: 0 0 0 1px hsl(var(--success) / 0.25); }
+  .neon-text { text-shadow: none; }
+  .neon-border { border: 1px solid hsl(var(--primary)); }
+
+  /* Live status dot */
+  .dot {
+    @apply inline-block h-2 w-2 shrink-0 rounded-full;
+  }
+  .dot-free { background: hsl(var(--free)); box-shadow: 0 0 0 3px hsl(var(--free) / 0.18); }
+  .dot-busy { background: hsl(var(--busy)); }
+  .dot-idle { background: hsl(var(--muted-foreground) / 0.5); }
+
+  /* Small pill used on key art and status */
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold;
   }
 
-  .glow-accent {
-    box-shadow: 0 0 12px hsl(var(--neon-purple) / 0.15),
-                0 0 25px hsl(var(--neon-purple) / 0.08);
-  }
-
-  .glow-success {
-    box-shadow: 0 0 10px hsl(var(--success) / 0.2),
-                0 0 20px hsl(var(--success) / 0.12);
-  }
-
-  .neon-text {
-    text-shadow: 0 0 5px hsl(var(--neon-cyan) / 0.3),
-                 0 0 10px hsl(var(--neon-cyan) / 0.2),
-                 0 0 15px hsl(var(--neon-cyan) / 0.1);
-  }
-
-  .neon-border {
-    border: 2px solid hsl(var(--neon-cyan));
-    box-shadow: 0 0 5px hsl(var(--neon-cyan) / 0.2),
-                inset 0 0 5px hsl(var(--neon-cyan) / 0.08);
-  }
+  /* Bottom safe area for fixed bars */
+  .pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
 }
 
 @layer utilities {
   .animate-in {
-    animation: animateIn 0.4s ease-out forwards;
+    animation: animateIn 0.3s ease-out forwards;
   }
-
   .animate-in-delayed {
     opacity: 0;
-    animation: animateIn 0.4s ease-out 0.15s forwards;
+    animation: animateIn 0.3s ease-out 0.1s forwards;
   }
 }
 
 @keyframes animateIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes pulse-glow {
-  0%, 100% {
-    box-shadow: 0 0 10px hsl(var(--neon-cyan) / 0.2),
-                0 0 20px hsl(var(--neon-cyan) / 0.12);
-  }
-  50% {
-    box-shadow: 0 0 15px hsl(var(--neon-cyan) / 0.3),
-                0 0 30px hsl(var(--neon-cyan) / 0.18);
-  }
+/* Breathing ring, only for "live" signals */
+@keyframes live-ring {
+  0%, 100% { box-shadow: 0 0 0 0 hsl(var(--free) / 0.45); }
+  50% { box-shadow: 0 0 0 5px hsl(var(--free) / 0); }
 }
 
-@keyframes neon-flicker {
-  0%, 100% {
-    opacity: 1;
-    filter: brightness(1);
-  }
-  50% {
-    opacity: 0.8;
-    filter: brightness(1.2);
-  }
-}
-
-@keyframes slide-glow {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-.pulse-glow {
-  animation: pulse-glow 2s ease-in-out infinite;
+.pulse-glow,
+.live {
+  animation: live-ring 2.2s ease-in-out infinite;
 }
 
 .neon-flicker {
-  animation: neon-flicker 3s ease-in-out infinite;
+  animation: none;
 }
-
-  .gaming-gradient {
-    background: linear-gradient(135deg, 
-      hsl(var(--neon-cyan) / 0.2) 0%,
-      hsl(var(--neon-purple) / 0.2) 50%,
-      hsl(var(--neon-pink) / 0.2) 100%);
-    background-size: 200% 200%;
-    animation: slide-glow 5s ease infinite;
-  }
-
-  .date-input-white::-webkit-calendar-picker-indicator {
-    filter: invert(1) brightness(2);
-    cursor: pointer;
-  }
-
-  .date-input-white::-moz-calendar-picker-indicator {
-    filter: invert(1) brightness(2);
-    cursor: pointer;
-  }

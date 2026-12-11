@@ -50,6 +50,7 @@ model Tenant {
   equipmentAssignments EquipmentAssignment[]
   maintenanceLogs MaintenanceLog[]
   stockTransactions StockTransaction[]
+  customers Customer[]
 
   @@map("tenants")
 }
@@ -661,4 +662,21 @@ model StockTransaction {
   @@index([createdAt(sort: Desc)])
   @@index([tenantId])
   @@map("stock_transactions")
+}
+
+/// A customer who signed in with their phone number (OTP). Bookings stay linked by phone, so
+/// signing in shows every booking made with that number, on any device.
+model Customer {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  phone       String    @db.VarChar(15) // 10-digit national number, digits only
+  name        String?
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, phone])
+  @@map("customers")
 }

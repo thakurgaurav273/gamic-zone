@@ -37,6 +37,8 @@ Remove any old A/AAAA/CNAME records for these names first.
 Open the **Environment** tab and paste `.env.dokploy.example`, filled in:
 
 - `POSTGRES_PASSWORD`, `JWT_SECRET` (`openssl rand -hex 32`), `ADMIN_PASSWORD`: required, deploy fails without them.
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD` create the first admin on the first start only. Changing them later
+  does not create another admin or reset the password; do that in the admin panel.
 - `RAZORPAY_*`: from the Razorpay dashboard. Leave empty to take only counter payments.
 - `OTP_PROVIDER`: leave **empty** (phone sign-in off) until an SMS/WhatsApp provider is added.
   `dev` turns on the fixed code `123456` for anyone: private demos only.

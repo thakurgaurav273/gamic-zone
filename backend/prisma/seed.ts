@@ -13,30 +13,44 @@ import { resolveDefaultScope } from '../src/lib/tenancy.js';
 async function seedUsers() {
   const username = process.env.ADMIN_USERNAME || 'admin';
   const password = process.env.ADMIN_PASSWORD || 'admin123';
+  const email = process.env.ADMIN_EMAIL?.trim() || null; // optional; login is by username
 
-  const existing = await prisma.user.findUnique({ where: { username } });
-  if (existing) {
-    console.log(`👤 Admin user "${username}" already exists`);
-    return;
+  // The first admin is created once. Later changes to ADMIN_USERNAME / ADMIN_PASSWORD don't create a
+  // second admin or reset the password (change those in the admin panel), so a restart can never fail here.
+  const anyAdmin = await prisma.user.findFirst({ where: { role: 'admin' }, select: { username: true } });
+  if (anyAdmin) {
+    if (anyAdmin.username !== username) {
+      console.log(`👤 Admin already set up as "${anyAdmin.username}"; ADMIN_USERNAME="${username}" ignored`);
+    } else {
+      console.log(`👤 Admin user "${username}" already exists`);
+    }
+  } else {
+    const emailTaken = email ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
+    await prisma.user.create({
+      data: {
+        username,
+        password: await bcrypt.hash(password, 10),
+        name: 'Administrator',
+        role: 'admin',
+        email: emailTaken ? null : email,
+      },
+    });
+    console.log(`👤 Created admin user "${username}"`);
   }
 
-  await prisma.user.create({
-    data: {
-      username,
-      password: await bcrypt.hash(password, 10),
-      name: 'Administrator',
-      role: 'admin',
-      email: 'admin@a3house.local',
-    },
-  });
-  await prisma.user.createMany({
-    data: [
-      { username: 'staff', password: await bcrypt.hash('staff123', 10), name: 'Front Desk', role: 'staff' },
-      { username: 'chef', password: await bcrypt.hash('chef123', 10), name: 'Kitchen', role: 'chef' },
-    ],
-    skipDuplicates: true,
-  });
-  console.log(`👤 Created users: ${username}/${password}, staff/staff123, chef/chef123`);
+  // Demo staff/kitchen logins only come with the sample data, never on a real install.
+  if (process.env.SEED_SAMPLE_DATA !== 'false') {
+    const created = await prisma.user.createMany({
+      data: [
+        { username: 'staff', password: await bcrypt.hash('staff123', 10), name: 'Front Desk', role: 'staff' },
+        { username: 'chef', password: await bcrypt.hash('chef123', 10), name: 'Kitchen', role: 'chef' },
+      ],
+      skipDuplicates: true,
+    });
+    if (created.count > 0) {
+      console.log(`👤 Created ${created.count} demo login(s) (staff, chef). Change their passwords before going live.`);
+    }
+  }
 }
 
 async function seedTenant() {

@@ -23,7 +23,9 @@ export default function Landing() {
   const { toast } = useToast();
   const { history } = useBookingHistory();
   const [qrContext, setQrContext] = useState<QRContext>({});
-  const [activities, setActivities] = useState<any[]>(ACTIVITIES.filter(a => a.enabled));
+  // Real data only. The built-in sample list is a local-development fallback, never shown in production.
+  const [activities, setActivities] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [challengeDialogOpen, setChallengeDialogOpen] = useState(false);
   const [challengeLoading, setChallengeLoading] = useState(false);
@@ -129,12 +131,16 @@ export default function Landing() {
     try {
       setLoading(true);
       const data = await activitiesAPI.getAll(true);
-      if (data && data.length > 0) {
-        setActivities(data);
-      }
+      setActivities(Array.isArray(data) ? data : []);
+      setLoadError(false);
     } catch (error: any) {
-      console.error('Failed to load activities from API, using local data:', error);
-      setActivities(ACTIVITIES.filter(a => a.enabled));
+      console.error('Failed to load activities:', error);
+      if (import.meta.env.DEV) {
+        setActivities(ACTIVITIES.filter(a => a.enabled));
+      } else {
+        setActivities([]);
+        setLoadError(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -314,8 +320,20 @@ export default function Landing() {
             </ul>
           ) : (
             <div className="rounded-3xl border border-dashed border-border bg-card/60 px-6 py-10 text-center">
-              <p className="font-semibold text-foreground">Nothing is open for booking right now.</p>
-              <p className="mt-1 text-sm text-muted-foreground">Ask at the counter and we'll get you playing.</p>
+              {loadError ? (
+                <>
+                  <p className="font-semibold text-foreground">We couldn't load what's available.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Check your connection, or ask at the counter.</p>
+                  <button type="button" onClick={loadActivities} className="mt-4 text-sm font-semibold text-primary underline-offset-4 hover:underline">
+                    Try again
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold text-foreground">Nothing is open for booking right now.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Ask at the counter and we'll get you playing.</p>
+                </>
+              )}
             </div>
           )}
         </section>

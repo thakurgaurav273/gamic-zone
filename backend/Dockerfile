@@ -31,6 +31,9 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
+# prisma/seed.ts runs with tsx and imports the TypeScript sources (src/config, src/lib)
+COPY --from=build /app/src ./src
+COPY --from=build /app/tsconfig.json ./
 COPY --from=build /app/docker ./docker
 EXPOSE 3001
 ENTRYPOINT ["sh", "./docker/entrypoint.sh"]

@@ -10,7 +10,10 @@ import NotFound from './pages/NotFound';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  useEffect(() => {
+    // Braces matter: scrollTo() now returns a Promise in Chrome, and React would call it as a cleanup.
+    window.scrollTo(0, 0);
+  }, [pathname]);
   return null;
 }
 

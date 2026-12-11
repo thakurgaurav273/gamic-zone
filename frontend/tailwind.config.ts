@@ -18,8 +18,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Outfit", "system-ui", "sans-serif"],
-        display: ["Space Grotesk", "system-ui", "sans-serif"],
+        sans: ["Geist", "system-ui", "sans-serif"],
+        display: ["Unbounded", "Geist", "system-ui", "sans-serif"],
+        mono: ["Geist Mono", "ui-monospace", "monospace"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -46,6 +47,13 @@ export default {
         warning: {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
+        },
+        raised: "hsl(var(--raised))",
+        free: "hsl(var(--free))",
+        busy: "hsl(var(--busy))",
+        chalk: {
+          DEFAULT: "hsl(var(--chalk))",
+          foreground: "hsl(var(--chalk-foreground))",
         },
         muted: {
           DEFAULT: "hsl(var(--muted))",
@@ -75,25 +83,27 @@ export default {
         },
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 4px)",
-        sm: "calc(var(--radius) - 8px)",
-        xl: "calc(var(--radius) + 4px)",
-        "2xl": "calc(var(--radius) + 8px)",
-        "3xl": "calc(var(--radius) + 12px)",
+        // Tight, consistent corners. Cards top out at 14px; controls sit at 6-8px.
+        sm: "4px",
+        md: "6px",
+        lg: "8px",
+        xl: "10px",
+        "2xl": "12px",
+        "3xl": "14px",
       },
       boxShadow: {
-        'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.08)',
-        'medium': '0 8px 30px -4px rgba(0, 0, 0, 0.12)',
-        'glow': '0 0 15px hsl(var(--neon-cyan) / 0.15), 0 0 30px hsl(var(--neon-cyan) / 0.08)',
-        'shadow-glow': '0 0 15px hsl(var(--neon-cyan) / 0.15)',
-        'shadow-glow-subtle': '0 0 8px hsl(var(--neon-cyan) / 0.08), 0 0 15px hsl(var(--neon-cyan) / 0.04)',
-        'neon-cyan': '0 0 10px hsl(var(--neon-cyan) / 0.2), 0 0 20px hsl(var(--neon-cyan) / 0.12)',
-        'neon-cyan-subtle': '0 0 6px hsl(var(--neon-cyan) / 0.1), 0 0 12px hsl(var(--neon-cyan) / 0.05)',
-        'neon-purple': '0 0 10px hsl(var(--neon-purple) / 0.2), 0 0 20px hsl(var(--neon-purple) / 0.12)',
-        'neon-pink': '0 0 10px hsl(var(--neon-pink) / 0.2), 0 0 20px hsl(var(--neon-pink) / 0.12)',
-        'ios': '0 2px 8px rgba(0, 0, 0, 0.1), 0 8px 16px rgba(0, 0, 0, 0.05)',
-        'ios-dark': '0 2px 8px rgba(0, 0, 0, 0.3), 0 8px 16px rgba(0, 0, 0, 0.2)',
+        'soft': '0 1px 2px hsl(232 40% 10% / 0.06), 0 6px 20px -8px hsl(232 40% 10% / 0.18)',
+        'medium': '0 2px 4px hsl(232 40% 6% / 0.10), 0 18px 40px -14px hsl(232 40% 6% / 0.45)',
+        // Legacy glow names, now quiet rings in the house colours
+        'glow': '0 0 0 1px hsl(var(--primary) / 0.18), 0 6px 18px -8px hsl(var(--primary) / 0.35)',
+        'shadow-glow': '0 0 0 1px hsl(var(--primary) / 0.18)',
+        'shadow-glow-subtle': '0 0 0 1px hsl(var(--primary) / 0.12)',
+        'neon-cyan': '0 0 0 1px hsl(var(--primary) / 0.25), 0 8px 20px -10px hsl(var(--primary) / 0.35)',
+        'neon-cyan-subtle': '0 0 0 1px hsl(var(--primary) / 0.12)',
+        'neon-purple': '0 0 0 1px hsl(var(--chalk) / 0.25)',
+        'neon-pink': '0 0 0 1px hsl(var(--accent) / 0.25)',
+        'ios': '0 1px 2px hsl(232 40% 10% / 0.06), 0 4px 12px -4px hsl(232 40% 10% / 0.10)',
+        'ios-dark': '0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 14px -4px rgba(0, 0, 0, 0.35)',
       },
       keyframes: {
         "accordion-down": {

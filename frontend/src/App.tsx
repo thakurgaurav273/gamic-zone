@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { CustomerNav, DesktopHeader } from "@/components/CustomerNav";
 
 // Customer Pages
 import Landing from "./pages/Landing";
@@ -51,6 +52,7 @@ const queryClient = new QueryClient();
 const AppContent = () => {
   return (
     <>
+      <DesktopHeader />
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/book" element={<BookActivity />} />
@@ -109,6 +111,7 @@ const AppContent = () => {
         {/* 404 */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      <CustomerNav />
       <ThemeToggle />
     </>
   );

@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, ShoppingCart, Plus, Minus } from 'lucide-react';
+import { ArrowLeft, ShoppingBag, Plus, Minus, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { getQRContext } from '@/lib/qr-context';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Logo } from '@/components/Logo';
 import { ordersAPI } from '@/lib/api';
 import { CartItem, MenuItem, QRContext } from '@/lib/types';
 import { formatCurrency } from '@/lib/types';
@@ -16,7 +16,7 @@ export default function Menu() {
   const location = useLocation();
   const { toast } = useToast();
 
-  const qrContext = (location.state?.qrContext || {}) as QRContext;
+  const qrContext = (location.state?.qrContext || getQRContext()) as QRContext;
   const sessionId = location.state?.sessionId as string | undefined;
 
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -74,10 +74,6 @@ export default function Menu() {
       }
       return [...prev, { menuItem: item, quantity: 1 }];
     });
-    toast({
-      title: 'Added to cart',
-      description: `${item.name} added to your cart`,
-    });
   };
 
   const updateQuantity = (itemId: string, delta: number) => {
@@ -122,173 +118,192 @@ export default function Menu() {
     });
   };
 
+  const categoryList: { slug: string; name: string }[] =
+    categories.length > 0
+      ? categories.map((c: any) => ({ slug: c.slug, name: c.name }))
+      : (['chinese', 'sandwiches', 'pasta', 'beverages'] as const).map((c) => ({ slug: c, name: CATEGORY_LABELS[c] }));
+
+  const groups =
+    selectedCategory === 'all'
+      ? categoryList
+          .map((c) => ({ ...c, items: displayItems.filter((it) => it.category === c.slug) }))
+          .filter((g) => g.items.length > 0)
+          .concat(
+            (() => {
+              const known = new Set(categoryList.map((c) => c.slug));
+              const rest = displayItems.filter((it) => !known.has(it.category));
+              return rest.length ? [{ slug: 'other', name: 'More', items: rest }] : [];
+            })(),
+          )
+      : [{ slug: selectedCategory, name: '', items: displayItems }];
+
+  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const where = qrContext.tableId ? `Table ${qrContext.tableId}` : sessionId ? 'Your station' : null;
+
   return (
     <div className="min-h-screen gradient-mesh">
-      <div className="container max-w-2xl mx-auto px-4 py-6">
+      <div className="mx-auto max-w-lg pb-[calc(11rem+env(safe-area-inset-bottom))] md:max-w-3xl lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-10 lg:px-8 lg:pb-16 lg:pt-6">
+        <div className="min-w-0">
         {/* Header */}
-        <div className="flex items-center gap-4 mb-6">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate('/')}
-          >
-            <ArrowLeft className="w-5 h-5" />
+        <header className="px-5 pt-4 lg:px-0 lg:pt-0">
+          <Button variant="ghost" size="sm" className="-ml-3 text-muted-foreground" onClick={() => navigate(-1)}>
+            <ArrowLeft />
+            Back
           </Button>
-          <div>
-            <h1 className="text-xl md:text-2xl font-semibold text-foreground">
-              Menu
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Food & Beverages
-            </p>
+          <div className="mt-2 flex items-end justify-between gap-4">
+            <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">Food and drinks</h1>
+            {where && (
+              <span className="chip mb-1 shrink-0 bg-raised text-foreground">Delivering to {where}</span>
+            )}
           </div>
-        </div>
+        </header>
 
-        {/* Category Filters */}
-        <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
-          <Button
-            variant={selectedCategory === 'all' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setSelectedCategory('all')}
-            className="glass"
-          >
-            All
-          </Button>
-          {categories.length > 0 ? (
-            categories.map(cat => (
-              <Button
-                key={cat.slug}
-                variant={selectedCategory === cat.slug ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setSelectedCategory(cat.slug)}
-                className="glass"
-              >
-                {cat.name}
-              </Button>
-            ))
+        {/* Categories */}
+        <nav aria-label="Menu categories" className="sticky top-0 z-10 mt-4 border-b border-border bg-background/85 backdrop-blur-xl lg:top-16 lg:-mx-1">
+          <div className="flex gap-2 overflow-x-auto px-5 py-3 [scrollbar-width:none] lg:px-1 [&::-webkit-scrollbar]:hidden">
+            {[{ slug: 'all', name: 'All' }, ...categoryList].map((cat) => {
+              const active = selectedCategory === cat.slug;
+              return (
+                <button
+                  key={cat.slug}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedCategory(cat.slug)}
+                  className={cn(
+                    'shrink-0 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    active ? 'bg-foreground text-background' : 'bg-raised text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {cat.name}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {/* Items */}
+        <div className="px-5 pt-5 lg:px-0">
+          {loading ? (
+            <div className="space-y-3">
+              {[0, 1, 2, 3].map((i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-raised" />)}
+            </div>
+          ) : groups.length === 0 ? (
+            <p className="py-12 text-center text-muted-foreground">Nothing in this section right now.</p>
           ) : (
-            // Fallback for legacy categories if none in DB
-            ['chinese', 'sandwiches', 'pasta', 'beverages'].map(cat => (
-              <Button
-                key={cat}
-                variant={selectedCategory === cat ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setSelectedCategory(cat)}
-                className="glass"
-              >
-                {CATEGORY_LABELS[cat as keyof typeof CATEGORY_LABELS]}
-              </Button>
+            groups.map((group) => (
+              <section key={group.slug} className="mb-7" aria-label={group.name || undefined}>
+                {group.name && <h2 className="mb-2 font-display text-[15px] font-bold text-foreground">{group.name}</h2>}
+                <ul className="grid gap-2.5 sm:grid-cols-2">
+                  {group.items.map((item) => {
+                    const quantity = cart.find((ci) => ci.menuItem.id === item.id)?.quantity || 0;
+                    return (
+                      <li key={item.id} className="flex items-center gap-4 rounded-2xl border border-border bg-card p-4">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-foreground">{item.name}</p>
+                          {item.description && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{item.description}</p>}
+                          <p className="tabular mt-1 text-sm font-semibold text-foreground">{formatCurrency(item.price)}</p>
+                        </div>
+                        {quantity > 0 ? (
+                          <div className="flex shrink-0 items-center rounded-lg bg-primary text-primary-foreground">
+                            <button
+                              type="button"
+                              aria-label={`Remove one ${item.name}`}
+                              onClick={() => updateQuantity(item.id, -1)}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <span className="tabular w-5 text-center text-sm font-bold" aria-live="polite">{quantity}</span>
+                            <button
+                              type="button"
+                              aria-label={`Add one more ${item.name}`}
+                              onClick={() => updateQuantity(item.id, 1)}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0"
+                            aria-label={`Add ${item.name}`}
+                            onClick={() => addToCart(item)}
+                          >
+                            <Plus />
+                            Add
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             ))
           )}
         </div>
-
-        {/* Menu Items */}
-        <div className="space-y-4 mb-24">
-          {displayItems.map((item, index) => {
-            const cartItem = cart.find(ci => ci.menuItem.id === item.id);
-            const quantity = cartItem?.quantity || 0;
-
-            return (
-              <motion.div
-                key={item.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
-              >
-                <Card className="glass">
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1">
-                        <div className="flex items-start justify-between mb-2">
-                          <div>
-                            <h3 className="font-semibold text-foreground mb-1">
-                              {item.name}
-                            </h3>
-                            {item.description && (
-                              <p className="text-sm text-muted-foreground">
-                                {item.description}
-                              </p>
-                            )}
-                          </div>
-                          <span className="font-semibold text-foreground shrink-0 ml-4">
-                            {formatCurrency(item.price)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 mt-3">
-                          {quantity > 0 ? (
-                            <div className="flex items-center gap-2">
-                              <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-8 w-8"
-                                onClick={() => updateQuantity(item.id, -1)}
-                              >
-                                <Minus className="w-4 h-4" />
-                              </Button>
-                              <span className="w-8 text-center font-medium">
-                                {quantity}
-                              </span>
-                              <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-8 w-8"
-                                onClick={() => updateQuantity(item.id, 1)}
-                              >
-                                <Plus className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => addToCart(item)}
-                            >
-                              <Plus className="w-4 h-4 mr-1" />
-                              Add
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            );
-          })}
         </div>
 
-        {/* Cart Summary (Fixed Bottom) */}
-        {cart.length > 0 && (
-          <motion.div
-            initial={{ y: 100 }}
-            animate={{ y: 0 }}
-            className="fixed bottom-0 left-0 right-0 bg-background/95 backdrop-blur-lg border-t p-4 shadow-lg"
-          >
-            <div className="container max-w-2xl mx-auto">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <ShoppingCart className="w-5 h-5 text-primary" />
-                  <span className="font-medium">
-                    {cart.reduce((sum, item) => sum + item.quantity, 0)} items
-                  </span>
-                </div>
-                <div className="text-lg font-semibold">
-                  {formatCurrency(totalAmount)}
-                </div>
+        {/* Desktop: order panel */}
+        <aside className="hidden lg:sticky lg:top-24 lg:block" aria-label="Your order">
+          <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
+            <h2 className="font-display text-lg font-bold text-foreground">Your order</h2>
+            {cart.length === 0 ? (
+              <div className="py-10 text-center">
+                <ShoppingBag className="mx-auto h-8 w-8 text-muted-foreground/50" />
+                <p className="mt-3 text-sm text-muted-foreground">Add something from the menu and it shows up here.</p>
               </div>
-              <Button
-                variant="glow"
-                size="lg"
-                className="w-full"
-                onClick={handleCheckout}
-              >
-                Proceed to Checkout
-              </Button>
-            </div>
-          </motion.div>
-        )}
+            ) : (
+              <>
+                <ul className="mt-4 space-y-3">
+                  {cart.map((ci) => (
+                    <li key={ci.menuItem.id} className="flex items-center gap-3 text-sm">
+                      <span className="tabular flex h-6 min-w-6 items-center justify-center rounded-md bg-raised px-1.5 text-xs font-bold text-foreground">{ci.quantity}</span>
+                      <span className="min-w-0 flex-1 truncate text-foreground">{ci.menuItem.name}</span>
+                      <span className="tabular text-muted-foreground">{formatCurrency(ci.menuItem.price * ci.quantity)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="tabular mt-5 flex items-baseline justify-between border-t border-border pt-4">
+                  <span className="text-sm font-semibold text-foreground">Total</span>
+                  <span className="font-display text-2xl font-bold text-foreground">{formatCurrency(totalAmount)}</span>
+                </div>
+                <Button size="lg" className="mt-5 h-12 w-full rounded-2xl" onClick={handleCheckout}>
+                  Checkout
+                </Button>
+                {where && <p className="mt-3 text-center text-xs text-muted-foreground">Delivering to {where}</p>}
+              </>
+            )}
+          </div>
+        </aside>
       </div>
+
+      {/* Cart bar, sits above the tab bar */}
+      {cart.length > 0 && (
+        <motion.div
+          initial={{ y: 24, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 px-3 lg:hidden"
+        >
+          <button
+            type="button"
+            onClick={handleCheckout}
+            className="mx-auto flex w-full max-w-lg items-center gap-3 rounded-2xl bg-primary px-4 py-3.5 text-left text-primary-foreground shadow-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <span className="relative">
+              <ShoppingBag className="h-5 w-5" />
+              <span className="tabular absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded bg-primary-foreground px-1 text-[10px] font-bold text-primary">
+                {itemCount}
+              </span>
+            </span>
+            <span className="flex-1 pl-1 font-semibold">View order</span>
+            <span className="tabular font-display font-bold">{formatCurrency(totalAmount)}</span>
+            <ChevronRight className="h-4 w-4 opacity-80" />
+          </button>
+        </motion.div>
+      )}
     </div>
   );
 }
-

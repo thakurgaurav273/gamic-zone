@@ -134,7 +134,7 @@ export default function Receipt() {
         </head>
         <body>
           <div class="header">
-            <img src="/a3_house.svg" alt="A3 House of Friends" style="height: 40px; width: auto; margin-bottom: 10px;" />
+            <img src="/joyrack-logo-on-light.svg" alt="Joyrack" style="height: 32px; width: auto; margin-bottom: 10px;" />
             <p>Digital Receipt</p>
           </div>
           <div class="details">
@@ -252,7 +252,8 @@ export default function Receipt() {
             <CardContent className="pt-6">
               {/* Business Info */}
               <div className="text-center mb-6">
-                <img src="/a3_house.svg" alt="A3 House of Friends" className="h-12 w-auto mx-auto mb-2" />
+                <img src="/joyrack-logo-on-light.svg" alt="Joyrack" className="mx-auto mb-2 block h-9 w-auto dark:hidden" />
+                <img src="/joyrack-logo-on-dark.svg" alt="Joyrack" className="mx-auto mb-2 hidden h-9 w-auto dark:block" />
                 <p className="text-sm text-muted-foreground">Gaming Zone & Cafeteria</p>
               </div>
 

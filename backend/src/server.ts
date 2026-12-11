@@ -13,6 +13,7 @@ import { initializeWebSocket } from './websocket/server.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import { tenantContext } from './middleware/tenantContext.js';
+import { corsOrigin } from './lib/origins.js';
 
 // Routes
 import authRoutes from './routes/authRoutes.js';
@@ -38,7 +39,8 @@ connectRedis().catch(console.error);
 initializeWebSocket(server);
 
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  // Comma-separated list, "*.domain" for venue subdomains (see lib/origins.ts)
+  origin: corsOrigin(),
   credentials: true,
 }));
 // Behind Render / nginx / Docker proxies: use X-Forwarded-For for client IPs (rate limits)

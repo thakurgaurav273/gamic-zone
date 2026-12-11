@@ -1,3 +1,4 @@
+import { corsOrigin } from '../lib/origins.js';
 import { Server as HTTPServer } from 'http';
 import { Server as SocketIOServer, Namespace } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
@@ -13,7 +14,7 @@ let io: SocketIOServer | null = null;
 export const initializeWebSocket = (server: HTTPServer): SocketIOServer => {
   io = new SocketIOServer(server, {
     cors: {
-      origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+      origin: corsOrigin(),
       credentials: true,
     },
     transports: ['websocket', 'polling'],

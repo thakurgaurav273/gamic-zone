@@ -45,14 +45,11 @@ export default function Menu() {
     try {
       setLoading(true);
       const response = await ordersAPI.getMenuItems({ available: true, limit: 100 });
-      if (response && response.items && response.items.length > 0) {
-        setMenuItems(response.items);
-      } else {
-        setMenuItems(MENU_ITEMS as MenuItem[]);
-      }
+      // Real menu only; the sample menu is a local-development fallback.
+      setMenuItems(response?.items ?? []);
     } catch (error) {
-      console.error('Failed to load menu, using local data:', error);
-      setMenuItems(MENU_ITEMS as MenuItem[]);
+      console.error('Failed to load menu:', error);
+      setMenuItems(import.meta.env.DEV ? (MENU_ITEMS as MenuItem[]) : []);
     } finally {
       setLoading(false);
     }

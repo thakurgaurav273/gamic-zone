@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
+import { EmptyState, ErrorState, LoadingCards, StatusPill, loadErrorMessage } from "@/components/admin/kit";
 import { History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,27 +99,33 @@ export default function SessionHistory() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'active':
-        return <Badge className="bg-success/20 text-success border-success/30">Active</Badge>;
+        return <StatusPill tone="info">Playing</StatusPill>;
       case 'paused':
-        return <Badge className="bg-warning/20 text-warning border-warning/30 flex items-center gap-1"><Pause className="w-3 h-3" /> Paused</Badge>;
+        return <StatusPill tone="warning"><Pause className="h-3 w-3" />Paused</StatusPill>;
+      case 'scheduled':
+        return <StatusPill tone="info">Waiting to check in</StatusPill>;
       case 'completed':
       case 'ended':
-        return <Badge className="bg-primary/20 text-primary border-primary/30 hover:bg-primary/20 hover:text-primary flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Completed</Badge>;
+        return <StatusPill tone="muted">Finished</StatusPill>;
+      case 'cancelled':
+        return <StatusPill tone="muted">Cancelled</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 
   const getPaymentStatusBadge = (status: string) => {
     switch (status) {
       case 'paid':
-        return <Badge className="bg-success/20 text-success border-success/30 hover:bg-success/20 hover:text-success">Paid</Badge>;
+        return <StatusPill tone="free">Paid online</StatusPill>;
+      case 'offline':
+        return <StatusPill tone="free">Paid cash</StatusPill>;
       case 'pending':
-        return <Badge className="bg-warning/20 text-warning border-warning/30">Pending</Badge>;
+        return <StatusPill tone="warning">Not paid yet</StatusPill>;
       case 'failed':
-        return <Badge className="bg-destructive/20 text-destructive border-destructive/30">Failed</Badge>;
+        return <StatusPill tone="busy">Payment failed</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 
@@ -218,7 +224,7 @@ export default function SessionHistory() {
       ) : (
         <>
           <div className="w-full">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {sessions.map((session, index) => (
                 <motion.div
                   key={session.id}
@@ -232,12 +238,12 @@ export default function SessionHistory() {
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <CardTitle className="text-lg mb-2 truncate">{session.customerName}</CardTitle>
+                            <CardTitle className="mb-2 truncate text-base">{session.customerName}</CardTitle>
                             <div className="flex items-center gap-2 flex-wrap mb-2">
                               {getStatusBadge(session.status)}
                               {getPaymentStatusBadge(session.paymentStatus)}
                             </div>
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-sm text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                               <div className="flex items-center gap-1">
                                 <Phone className="w-4 h-4 flex-shrink-0" />
                                 <span className="truncate">{session.customerPhone}</span>
@@ -249,7 +255,7 @@ export default function SessionHistory() {
                             </div>
                           </div>
                           <div className="flex-shrink-0">
-                            <p className="text-xl sm:text-2xl font-bold text-primary">
+                            <p className="tabular text-lg font-semibold text-foreground">
                               {formatCurrency(session.finalAmount ?? session.totalAmount ?? 0)}
                             </p>
                             {(() => {
@@ -273,7 +279,7 @@ export default function SessionHistory() {
                         <div className="grid grid-cols-2 gap-3">
                           <div className="bg-secondary/30 rounded-lg p-3">
                             <p className="text-xs text-muted-foreground mb-1">Activity</p>
-                            <p className="font-semibold text-foreground text-sm break-words">{session.activityType}</p>
+                            <p className="font-semibold text-foreground text-sm break-words">{session.activityName || session.activityType}</p>
                           </div>
                           <div className="bg-secondary/30 rounded-lg p-3">
                             <p className="text-xs text-muted-foreground mb-1">Duration</p>

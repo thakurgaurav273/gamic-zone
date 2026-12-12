@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
+import { EmptyState, ErrorState, LoadingCards, StatusPill, loadErrorMessage } from "@/components/admin/kit";
 import { ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ordersAPI } from "@/lib/api";
@@ -71,32 +71,33 @@ export default function OrderHistory() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'pending':
-        return <Badge className="bg-warning/20 text-warning border-warning/30"><Clock className="w-3 h-3 mr-1" /> Pending</Badge>;
+        return <StatusPill tone="warning">New</StatusPill>;
       case 'preparing':
-        return <Badge className="bg-primary/20 text-primary border-primary/30"><UtensilsCrossed className="w-3 h-3 mr-1" /> Preparing</Badge>;
+        return <StatusPill tone="info">Preparing</StatusPill>;
       case 'ready':
-        return <Badge className="bg-success/20 text-success border-success/30"><CheckCircle className="w-3 h-3 mr-1" /> Ready</Badge>;
+        return <StatusPill tone="free">Ready to serve</StatusPill>;
       case 'served':
       case 'completed':
-        return <Badge className="bg-success/20 text-success border-success/30 hover:bg-success/20 hover:text-success"><CheckCircle className="w-3 h-3 mr-1" /> Completed</Badge>;
+        return <StatusPill tone="muted">Served</StatusPill>;
       case 'cancelled':
-        return <Badge className="bg-destructive/20 text-destructive border-destructive/30"><XCircle className="w-3 h-3 mr-1" /> Cancelled</Badge>;
+        return <StatusPill tone="muted">Cancelled</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 
   const getPaymentStatusBadge = (status: string) => {
     switch (status) {
       case 'paid':
+        return <StatusPill tone="free">Paid online</StatusPill>;
       case 'offline':
-        return <Badge className="bg-success/20 text-success border-success/30 hover:bg-success/20 hover:text-success">Paid</Badge>;
+        return <StatusPill tone="free">Paid cash</StatusPill>;
       case 'pending':
-        return <Badge className="bg-warning/20 text-warning border-warning/30">Pending</Badge>;
+        return <StatusPill tone="warning">Not paid yet</StatusPill>;
       case 'failed':
-        return <Badge className="bg-destructive/20 text-destructive border-destructive/30">Failed</Badge>;
+        return <StatusPill tone="busy">Payment failed</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 
@@ -165,7 +166,7 @@ export default function OrderHistory() {
       ) : (
         <>
           <div className="w-full">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {orders.map((order, index) => (
                 <motion.div
                   key={order.id}
@@ -179,12 +180,12 @@ export default function OrderHistory() {
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <CardTitle className="text-lg mb-2 truncate">{order.customerName}</CardTitle>
+                            <CardTitle className="mb-2 truncate text-base">{order.customerName}</CardTitle>
                             <div className="flex items-center gap-2 flex-wrap mb-2">
                               {getStatusBadge(order.status)}
                               {getPaymentStatusBadge(order.paymentStatus)}
                             </div>
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-sm text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                               <div className="flex items-center gap-1">
                                 <Phone className="w-4 h-4 flex-shrink-0" />
                                 <span className="truncate">{order.customerPhone}</span>
@@ -196,7 +197,7 @@ export default function OrderHistory() {
                             </div>
                           </div>
                           <div className="flex-shrink-0">
-                            <p className="text-xl sm:text-2xl font-bold text-primary">
+                            <p className="tabular text-lg font-semibold text-foreground">
                               {formatCurrency(order.totalAmount || 0)}
                             </p>
                           </div>

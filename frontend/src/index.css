@@ -133,6 +133,12 @@
     letter-spacing: -0.02em;
   }
 
+  /* Staff screens are a tool, not a poster: headings (dialogs included) use the text face. */
+  .staff-ui h1, .staff-ui h2, .staff-ui h3 {
+    @apply font-sans;
+    letter-spacing: -0.01em;
+  }
+
   .tabular, time {
     font-variant-numeric: tabular-nums;
   }

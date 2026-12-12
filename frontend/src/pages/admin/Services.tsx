@@ -15,7 +15,7 @@ import { Plus, Edit, Trash2, Package, Settings, Link as LinkIcon, ChevronLeft, C
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/types";
 import { useConfirmation } from "@/components/ui/confirmation-dialog";
-import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
+import { EmptyState, ErrorState, LoadingCards, StatusPill, loadErrorMessage } from "@/components/admin/kit";
 
 export default function Services() {
   const { toast } = useToast();
@@ -292,7 +292,7 @@ export default function Services() {
                       <span className="font-medium">{activity.units?.length || 0}</span>
                     </div>
                   </div>
-                  <div className="flex gap-2 pt-4 mt-auto">
+                  <div className="mt-auto flex flex-wrap gap-2 pt-4">
                     <Button
                       variant="outline"
                       size="sm"
@@ -401,19 +401,11 @@ export default function Services() {
                           <TableCell>{unit.activityName}</TableCell>
                           <TableCell className="font-medium">{unit.name}</TableCell>
                           <TableCell>
-                            <Badge
-                              variant={
-                                unit.status === "available"
-                                  ? "default"
-                                  : unit.status === "occupied"
-                                    ? "secondary"
-                                    : "destructive"
-                              }
-                            >
-                              {unit.status}
-                            </Badge>
+                            <StatusPill tone={unit.status === "available" ? "free" : unit.status === "occupied" ? "busy" : "muted"}>
+                              {unit.status === "available" ? "Free" : unit.status === "occupied" ? "In use" : "Maintenance"}
+                            </StatusPill>
                           </TableCell>
-                          <TableCell>{unit.location || "N/A"}</TableCell>
+                          <TableCell className="text-muted-foreground">{unit.location || "–"}</TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <Button

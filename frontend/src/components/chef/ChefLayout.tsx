@@ -19,6 +19,11 @@ export function ChefLayout({ children }: { children?: React.ReactNode }) {
   const venue = staffVenue();
 
   useEffect(() => {
+    document.documentElement.classList.add("staff-ui");
+    return () => document.documentElement.classList.remove("staff-ui");
+  }, []);
+
+  useEffect(() => {
     let alive = true;
     const load = () =>
       ordersAPI

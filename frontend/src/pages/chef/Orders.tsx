@@ -193,7 +193,7 @@ export default function ChefOrders() {
                 <CardTitle className="text-sm font-medium">Preparing</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-primary">
+                <div className="text-2xl font-bold text-foreground">
                   {pendingOrders.filter(o => o.status === 'preparing').length}
                 </div>
               </CardContent>
@@ -203,7 +203,7 @@ export default function ChefOrders() {
                 <CardTitle className="text-sm font-medium">Ready</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-green-500">
+                <div className="text-2xl font-bold text-free">
                   {pendingOrders.filter(o => o.status === 'ready').length}
                 </div>
               </CardContent>

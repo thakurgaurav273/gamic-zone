@@ -8,6 +8,8 @@ import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { calculateActivityPrice, isPeakHour } from '../lib/pricing.js';
 import { broadcastAvailabilityChange } from '../websocket/server.js';
+import { resolveCustomer } from '../middleware/customerAuth.js';
+import { bookingCustomer } from '../lib/bookingCustomer.js';
 
 export const createReservation = async (
   req: Request,
@@ -75,9 +77,11 @@ export const createReservation = async (
 
       const expiresAt = new Date(Date.now() + 15 * 60000);
       const guest = issueGuestToken();
+      const signedIn = await resolveCustomer(req);
       const reservation = await prisma.reservation.create({
         data: {
         accessTokenHash: guest.hash,
+        ...bookingCustomer(signedIn, req.body?.customerEmail),
         activityId: activity.id,
         unitId: unit.id,
         startTime: start,
@@ -98,10 +102,10 @@ export const createReservation = async (
 
       broadcastAvailabilityChange(activity.id, 'pending');
 
-      const { getIO } = await import('../websocket/server.js');
+      const { getIO, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
       if (io) {
-        io.of('/admin').emit('booking_created', {
+        toAdmins(io)?.emit('booking_created', {
           reservationId: reservation.id,
           activityId: activity.type,
           activityName: activity.name,
@@ -192,6 +196,7 @@ export const confirmReservation = async (
       data: {
       reservationId: reservation.id,
       accessTokenHash: reservation.accessTokenHash,
+      customerId: reservation.customerId ?? null,
       activityId: activity.id,
       activityType: activity.type,
       unitId: unit.id,
@@ -224,7 +229,7 @@ export const confirmReservation = async (
       await reorderQueuePositions(activityIdForLookup);
     }
 
-    const { broadcastSessionEvent, getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+    const { broadcastSessionEvent, getIO, notifyCustomerByPhone, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
@@ -286,9 +291,11 @@ export const joinWaitingQueue = async (
     const price = calculateActivityPrice(activity, duration, peak);
 
     const guest = issueGuestToken();
+    const signedIn = await resolveCustomer(req);
     const reservation = await prisma.reservation.create({
       data: {
       accessTokenHash: guest.hash,
+      ...bookingCustomer(signedIn, req.body?.customerEmail),
       activityId: activity.id,
       unitId: null,
       startTime: new Date(),
@@ -317,7 +324,7 @@ export const joinWaitingQueue = async (
       qrContext
     );
 
-    const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+    const { getIO, notifyCustomerByPhone, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       notifyCustomerByPhone(customerPhone.replace(/\D/g, ''), 'queue_joined', {
@@ -329,7 +336,7 @@ export const joinWaitingQueue = async (
         timestamp: new Date().toISOString(),
       });
 
-      io.of('/admin').emit('queue_updated', {
+      toAdmins(io)?.emit('queue_updated', {
         action: 'added',
         queueEntry,
       });
@@ -370,7 +377,7 @@ export const exitWaitingQueue = async (
 
     await prisma.reservation.update({ where: { id: reservation.id }, data: { status: 'cancelled' } });
 
-    const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+    const { getIO, notifyCustomerByPhone, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       notifyCustomerByPhone(reservation.customerPhone, 'queue_exited', {
@@ -379,7 +386,7 @@ export const exitWaitingQueue = async (
         timestamp: new Date().toISOString(),
       });
 
-      io.of('/admin').emit('queue_updated', {
+      toAdmins(io)?.emit('queue_updated', {
         action: 'exited',
         reservationId: reservation.id,
         customerPhone: reservation.customerPhone,

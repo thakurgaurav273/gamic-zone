@@ -8,8 +8,48 @@ import { jwtSecret } from '../config/env.js';
 import { prisma } from '../config/database.js';
 import { parseGuestTokens, hashGuestToken, guestTokensMatch } from '../lib/guestAccess.js';
 import { isUuid } from '../types/domain.js';
+import { basePrisma } from '../config/database.js';
+import { currentContext } from '../lib/requestContext.js';
+import { cachedDefaultScope, resolveDefaultScope, tenancyEnforced } from '../lib/tenancy.js';
+import { staffFromToken } from '../middleware/auth.js';
+import { tenantForVenueSlug } from '../middleware/tenantContext.js';
 
 let io: SocketIOServer | null = null;
+
+// ─── Venue rooms ─────────────────────────────────────────────────────────────────────────────────
+// Staff sockets only join their own venue's rooms, and every staff-facing event goes to one venue's room.
+
+const venueRoom = (tenantId: string) => `t:${tenantId}`;
+const branchRoom = (tenantId: string, branchId: string | null | undefined) => `t:${tenantId}:branch:${branchId || 'all'}`;
+
+/** Venue an event belongs to: the request's, else the install default. */
+export function eventTenantId(explicit?: string | null): string | null {
+  return explicit ?? currentContext()?.tenantId ?? cachedDefaultScope()?.tenantId ?? null;
+}
+
+/** The admin panels of one venue. Null when there is no server or no venue to send to. */
+export function toAdmins(server: SocketIOServer | null | undefined, tenantId?: string | null) {
+  const tid = eventTenantId(tenantId);
+  if (!server || !tid) return null;
+  return server.of('/admin').to(venueRoom(tid));
+}
+
+/** Venue a staff socket works in: the one it asked for if it belongs there, else its first. */
+async function staffSocketTenant(token: unknown, requested: unknown): Promise<{ user: any; tenantId: string } | null> {
+  if (typeof token !== 'string') return null;
+  const user = await staffFromToken(token);
+  if (!user) return null;
+  const memberships = await basePrisma.membership.findMany({
+    where: { userId: user.id },
+    select: { tenantId: true, role: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  const m = memberships.find((x) => x.tenantId === requested) ?? memberships[0];
+  if (m) return { user: { ...user, role: m.role }, tenantId: m.tenantId };
+  if (tenancyEnforced()) return null;
+  const fallback = (await resolveDefaultScope(basePrisma))?.tenantId;
+  return fallback ? { user, tenantId: fallback } : null;
+}
 
 export const initializeWebSocket = (server: HTTPServer): SocketIOServer => {
   io = new SocketIOServer(server, {
@@ -41,13 +81,19 @@ const customerSocketMap = new Map<string, Set<string>>();
 
 function setupCustomerNamespace(namespace: Namespace) {
   namespace.use(async (socket, next) => {
-    const { token } = socket.handshake.auth;
+    const { token, venue } = socket.handshake.auth ?? {};
     if (token) {
       try {
         const decoded = jwt.verify(token, jwtSecret()) as any;
         socket.data.qrContext = decoded;
       } catch (error) {
       }
+    }
+    try {
+      const picked = typeof venue === 'string' ? await tenantForVenueSlug(venue.trim().toLowerCase()) : null;
+      socket.data.tenantId = picked?.tenantId ?? (await resolveDefaultScope(basePrisma))?.tenantId ?? null;
+    } catch {
+      socket.data.tenantId = null;
     }
     next();
   });
@@ -56,7 +102,7 @@ function setupCustomerNamespace(namespace: Namespace) {
     console.log('Customer connected:', socket.id);
 
     if (io) {
-      io.of('/admin').emit('visitor_connected', {
+      toAdmins(io, socket.data.tenantId)?.emit('visitor_connected', {
         socketId: socket.id,
         timestamp: new Date().toISOString(),
       });
@@ -149,7 +195,7 @@ function setupCustomerNamespace(namespace: Namespace) {
       }
       
       if (io) {
-        io.of('/admin').emit('visitor_disconnected', {
+        toAdmins(io, socket.data.tenantId)?.emit('visitor_disconnected', {
           socketId: socket.id,
           timestamp: new Date().toISOString(),
         });
@@ -187,15 +233,13 @@ export function notifyCustomerById(id: string, type: 'reservation' | 'order' | '
 
 function setupAdminNamespace(namespace: Namespace) {
   namespace.use(async (socket, next) => {
-    const { authToken } = socket.handshake.auth;
-    
-    if (!authToken) {
-      return next(new Error('Unauthorized'));
-    }
-
+    const { authToken, tenantId } = socket.handshake.auth ?? {};
+    if (!authToken) return next(new Error('Unauthorized'));
     try {
-      const decoded = jwt.verify(authToken, jwtSecret()) as any;
-      socket.data.admin = decoded;
+      const found = await staffSocketTenant(authToken, tenantId);
+      if (!found || !['admin', 'staff'].includes(found.user.role)) return next(new Error('Invalid token'));
+      socket.data.admin = found.user;
+      socket.data.tenantId = found.tenantId;
       next();
     } catch (error) {
       next(new Error('Invalid token'));
@@ -205,11 +249,9 @@ function setupAdminNamespace(namespace: Namespace) {
   namespace.on('connection', (socket) => {
     console.log('Admin connected:', socket.id, socket.data.admin?.username);
 
-    if (socket.data.admin?.branchId) {
-      socket.join(`branch:${socket.data.admin.branchId}`);
-    } else {
-      socket.join('branch:all');
-    }
+    const tid = socket.data.tenantId as string;
+    socket.join(venueRoom(tid));
+    socket.join(branchRoom(tid, socket.data.admin?.branchId));
 
     socket.on('force_end_session', ({ session_id }) => {
       // Not implemented over sockets: ending a session re-prices it and must go through
@@ -229,15 +271,13 @@ function setupAdminNamespace(namespace: Namespace) {
 
 function setupStaffNamespace(namespace: Namespace) {
   namespace.use(async (socket, next) => {
-    const { authToken } = socket.handshake.auth;
-    
-    if (!authToken) {
-      return next(new Error('Unauthorized'));
-    }
-
+    const { authToken, tenantId } = socket.handshake.auth ?? {};
+    if (!authToken) return next(new Error('Unauthorized'));
     try {
-      const decoded = jwt.verify(authToken, jwtSecret()) as any;
-      socket.data.staff = decoded;
+      const found = await staffSocketTenant(authToken, tenantId);
+      if (!found) return next(new Error('Invalid token'));
+      socket.data.staff = found.user;
+      socket.data.tenantId = found.tenantId;
       next();
     } catch (error) {
       next(new Error('Invalid token'));
@@ -247,9 +287,9 @@ function setupStaffNamespace(namespace: Namespace) {
   namespace.on('connection', (socket) => {
     console.log('Staff connected:', socket.id);
 
-    if (socket.data.staff?.branchId) {
-      socket.join(`branch:${socket.data.staff.branchId}`);
-    }
+    const tid = socket.data.tenantId as string;
+    socket.join(venueRoom(tid));
+    socket.join(branchRoom(tid, socket.data.staff?.branchId));
 
     socket.on('disconnect', () => {
       console.log('Staff disconnected:', socket.id);
@@ -277,30 +317,31 @@ export function broadcastTimerUpdate(sessionId: string, elapsed: number, remaini
   };
 
   io.of('/customer').to(`session:${sessionId}`).emit('timer_update', data);
-  
-  io.of('/admin').emit('timer_update', data);
+
+  toAdmins(io)?.emit('timer_update', data);
 }
 
 export function broadcastSessionEvent(event: string, data: any) {
   if (!io) return;
-  
-  io.of('/customer').emit(event, data);
-  io.of('/admin').emit(event, data);
+  // Only the people following this session, never every customer of every venue.
+  if (data?.session_id) io.of('/customer').to(`session:${data.session_id}`).emit(event, data);
+  toAdmins(io)?.emit(event, data);
 }
 
 export function broadcastFoodOrder(order: any) {
   if (!io) return;
   
-  const branchId = order.qrContext?.branchId || 'all';
-  
-  io.of('/staff').to(`branch:${branchId}`).emit('food_order_received', order);
-  
-  io.of('/admin').to(`branch:${branchId}`).emit('food_order_received', order);
+  const tid = eventTenantId(order.tenantId);
+  if (!tid) return;
+  const room = branchRoom(tid, order.qrContext?.branchId);
+
+  io.of('/staff').to(room).emit('food_order_received', order);
+  io.of('/admin').to(room).emit('food_order_received', order);
 }
 
 export function broadcastQueueUpdate() {
   if (!io) return;
-  io.of('/admin').emit('queue_updated', {
+  toAdmins(io)?.emit('queue_updated', {
     timestamp: new Date().toISOString(),
   });
 }

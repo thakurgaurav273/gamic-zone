@@ -10,6 +10,11 @@ import bcrypt from 'bcryptjs';
 import { prisma, basePrisma } from '../src/config/database.js';
 import { resolveDefaultScope } from '../src/lib/tenancy.js';
 
+/** Users created by this run of the seed (they join the seed venue). */
+const seededUserIds: string[] = [];
+/** Accounts older than per-venue teams (invites) were never given a venue explicitly. */
+const TEAMS_RELEASED_AT = new Date('2026-12-12T09:00:00Z');
+
 async function seedUsers() {
   const username = process.env.ADMIN_USERNAME || 'admin';
   const password = process.env.ADMIN_PASSWORD || 'admin123';
@@ -26,28 +31,33 @@ async function seedUsers() {
     }
   } else {
     const emailTaken = email ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
-    await prisma.user.create({
+    const admin = await prisma.user.create({
       data: {
         username,
         password: await bcrypt.hash(password, 10),
         name: 'Administrator',
         role: 'admin',
         email: emailTaken ? null : email,
+        emailVerifiedAt: new Date(), // set by whoever runs the server, nothing to confirm
       },
     });
+    seededUserIds.push(admin.id);
     console.log(`👤 Created admin user "${username}"`);
   }
 
   // Demo staff/kitchen logins only come with the sample data, never on a real install.
   if (process.env.SEED_SAMPLE_DATA !== 'false') {
+    const now = new Date();
     const created = await prisma.user.createMany({
       data: [
-        { username: 'staff', password: await bcrypt.hash('staff123', 10), name: 'Front Desk', role: 'staff' },
-        { username: 'chef', password: await bcrypt.hash('chef123', 10), name: 'Kitchen', role: 'chef' },
+        { username: 'staff', password: await bcrypt.hash('staff123', 10), name: 'Front Desk', role: 'staff', emailVerifiedAt: now },
+        { username: 'chef', password: await bcrypt.hash('chef123', 10), name: 'Kitchen', role: 'chef', emailVerifiedAt: now },
       ],
       skipDuplicates: true,
     });
     if (created.count > 0) {
+      const demo = await prisma.user.findMany({ where: { username: { in: ['staff', 'chef'] }, createdAt: { gte: now } }, select: { id: true } });
+      seededUserIds.push(...demo.map((u) => u.id));
       console.log(`👤 Created ${created.count} demo login(s) (staff, chef). Change their passwords before going live.`);
     }
   }
@@ -64,8 +74,15 @@ async function seedTenant() {
     create: { tenantId: tenant.id, slug: 'main', name: 'Main' },
   });
 
-  // Until staff can be invited per tenant (later in Phase 1), every user without a membership joins the demo tenant.
-  const users = await prisma.user.findMany({ where: { memberships: { none: {} } }, select: { id: true, role: true } });
+  // Logins this seed just made, and accounts from before venues had their own teams, join this venue.
+  // Nobody else does: someone removed from a venue's team must not come back on the next restart.
+  const users = await prisma.user.findMany({
+    where: {
+      memberships: { none: {} },
+      OR: [{ id: { in: seededUserIds } }, { createdAt: { lt: TEAMS_RELEASED_AT } }],
+    },
+    select: { id: true, role: true },
+  });
   if (users.length) {
     await prisma.membership.createMany({
       data: users.map((u) => ({ userId: u.id, tenantId: tenant.id, role: u.role })),

@@ -4,7 +4,7 @@ import { Gamepad2, UtensilsCrossed, Ticket, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { initials, useCustomer } from '@/lib/customerAuth';
+import { initials, contactOf, useCustomer } from '@/lib/customerAuth';
 import { getQRContext } from '@/lib/qr-context';
 
 /** Routes that show the bottom tab bar. Flows with their own action bar (book, pay, checkout) don't. */
@@ -140,10 +140,10 @@ export function AccountButton({ className }: { className?: string }) {
     return (
       <Link
         to="/my-bookings"
-        aria-label={`Your bookings, signed in as ${customer.name || customer.phone}`}
+        aria-label={`Your bookings, signed in as ${customer.name || contactOf(customer)}`}
         className={cn('flex h-9 w-9 items-center justify-center rounded-lg bg-primary/15 font-display text-xs font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
       >
-        {initials(customer.name, customer.phone)}
+        {initials(customer.name, customer.email ?? customer.phone)}
       </Link>
     );
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useToast } from './use-toast';
 import { allGuestTokens } from '@/lib/guestAccess';
+import { playerVenue, staffVenue } from '@/lib/venue';
 
 const getBaseUrl = () => {
   if (import.meta.env.VITE_WS_URL) {
@@ -32,7 +33,9 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
 
   useEffect(() => {
     const socketInstance = io(`${WS_URL}/${namespace}`, {
-      auth: authToken ? { authToken } : {},
+      auth: authToken
+        ? { authToken, tenantId: staffVenue()?.id }
+        : { venue: playerVenue() ?? undefined },
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1000,

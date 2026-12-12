@@ -47,10 +47,10 @@ export const addToWaitingQueue = async (
     },
   });
 
-  const { getIO } = await import('../websocket/server.js');
+  const { getIO, toAdmins } = await import('../websocket/server.js');
   const io = getIO();
   if (io) {
-    io.of('/admin').emit('queue_updated', { action: 'added', queueEntry });
+    toAdmins(io)?.emit('queue_updated', { action: 'added', queueEntry });
 
     io.to(`customer:${customerPhone}`).emit('queue_status', {
       reservationId,
@@ -78,7 +78,7 @@ export const processWaitingQueue = async (activityId: string): Promise<void> => 
   const availableUnit = await findAvailableUnit(activityId);
   if (!availableUnit) return;
 
-  const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+  const { getIO, notifyCustomerByPhone, toAdmins } = await import('../websocket/server.js');
   if (getIO()) {
     notifyCustomerByPhone(nextInQueue.customerPhone, 'queue_resource_available', {
       reservationId: nextInQueue.reservationId,
@@ -106,7 +106,7 @@ export const reorderQueuePositions = async (activityId: string): Promise<void> =
     )
   );
 
-  const { getIO } = await import('../websocket/server.js');
+  const { getIO, toAdmins } = await import('../websocket/server.js');
   const io = getIO();
   if (!io) return;
   waitingEntries.forEach((entry, i) => {

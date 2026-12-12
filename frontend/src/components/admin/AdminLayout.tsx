@@ -17,9 +17,11 @@ import {
   Package,
   TrendingUp,
   UserPlus,
+  UserCircle,
   Utensils
 } from "lucide-react";
 import { useState, useEffect } from "react";
+import { staffVenue } from "@/lib/venue";
 
 interface AdminLayoutProps {
   children?: React.ReactNode;
@@ -29,6 +31,12 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [stats, setStats] = useState({ activeNow: 0, todayRevenue: 0, servedToday: 0 });
+  const [role, setRole] = useState<string | null>(null);
+  const venue = staffVenue();
+
+  useEffect(() => {
+    authAPI.getProfile().then((p) => setRole(p.role)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const loadStats = async () => {
@@ -72,8 +80,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <Logo size="sm" />
-              <span className="hidden sm:inline-block px-2 py-1 bg-primary/20 border border-primary/30 rounded-lg text-xs font-semibold text-primary">
-                Admin
+              <span className="hidden sm:inline-block max-w-[220px] truncate border-l border-border pl-3 text-sm font-medium text-muted-foreground">
+                {venue?.name ?? "Admin"}
               </span>
             </div>
 
@@ -84,10 +92,18 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             </div>
 
             <div className="hidden md:flex items-center gap-2">
-              <Button variant="outline" asChild>
-                <Link to="/admin/register">
-                  <UserPlus className="h-4 w-4 mr-2" />
-                  Create Account
+              {role === "admin" && (
+                <Button variant="outline" asChild>
+                  <Link to="/admin/team">
+                    <UserPlus className="h-4 w-4" />
+                    Team
+                  </Link>
+                </Button>
+              )}
+              <Button variant="ghost" asChild>
+                <Link to="/admin/account" aria-label="Your account">
+                  <UserCircle className="h-4 w-4" />
+                  Account
                 </Link>
               </Button>
               <Button variant="ghost" onClick={handleLogout}>
@@ -138,10 +154,18 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 <StatsCard label="Revenue" value={`₹${stats.todayRevenue.toLocaleString()}`} />
                 <StatsCard label="Served" value={stats.servedToday} />
               </div>
+              {role === "admin" && (
+                <Button variant="outline" className="w-full" asChild>
+                  <Link to="/admin/team" onClick={() => setMobileMenuOpen(false)}>
+                    <UserPlus className="h-4 w-4" />
+                    Team
+                  </Link>
+                </Button>
+              )}
               <Button variant="outline" className="w-full" asChild>
-                <Link to="/admin/register">
-                  <UserPlus className="h-4 w-4 mr-2" />
-                  Create Account
+                <Link to="/admin/account" onClick={() => setMobileMenuOpen(false)}>
+                  <UserCircle className="h-4 w-4" />
+                  Your account
                 </Link>
               </Button>
               <Button variant="outline" className="w-full" onClick={handleLogout}>

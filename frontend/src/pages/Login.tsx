@@ -9,18 +9,26 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp
 import { Logo } from '@/components/Logo';
 import { customerAPI } from '@/lib/api';
 import { setCustomerSession, updateCustomerProfile, useCustomer } from '@/lib/customerAuth';
+import { useVenue, venueName } from '@/hooks/useVenue';
 import { cn } from '@/lib/utils';
 
-type Step = 'phone' | 'code' | 'name';
+type Step = 'contact' | 'code' | 'name';
+type Method = 'email' | 'phone';
 
-/** Phone + one-time code sign-in. No passwords; bookings made with the same number appear afterwards. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** One-time code sign-in, by email (or phone where SMS is set up). No passwords. */
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as any)?.from || '/my-bookings';
   const customer = useCustomer();
+  const venue = useVenue();
 
-  const [step, setStep] = useState<Step>('phone');
+  const [options, setOptions] = useState<{ email: boolean; phone: boolean } | null>(null);
+  const [method, setMethod] = useState<Method>('email');
+  const [step, setStep] = useState<Step>('contact');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -31,7 +39,14 @@ export default function Login() {
   const verifying = useRef(false);
 
   useEffect(() => {
-    if (customer && step === 'phone') navigate(from, { replace: true });
+    if (customer && step === 'contact') navigate(from, { replace: true });
+    customerAPI
+      .signInOptions()
+      .then((o) => {
+        setOptions(o);
+        if (!o.email && o.phone) setMethod('phone');
+      })
+      .catch(() => setOptions({ email: true, phone: false }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -40,17 +55,31 @@ export default function Login() {
     return () => clearTimeout(t);
   }, [resendIn]);
 
+  const switchMethod = (m: Method) => {
+    setMethod(m);
+    setError(null);
+  };
+
   const sendCode = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setError(null);
-    if (phone.length !== 10) {
+    if (method === 'email' && !EMAIL.test(email.trim())) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (method === 'phone' && phone.length !== 10) {
       setError('Enter your 10-digit mobile number.');
       return;
     }
     setBusy(true);
     try {
-      const res = await customerAPI.requestOtp(phone);
-      setDevMode(res.devMode);
+      if (method === 'email') {
+        await customerAPI.requestEmailCode(email.trim());
+        setDevMode(false);
+      } else {
+        const res = await customerAPI.requestOtp(phone);
+        setDevMode(res.devMode);
+      }
       setStep('code');
       setCode('');
       setResendIn(30);
@@ -67,7 +96,8 @@ export default function Login() {
     setError(null);
     setBusy(true);
     try {
-      const res = await customerAPI.verifyOtp(phone, value);
+      const res =
+        method === 'email' ? await customerAPI.verifyEmailCode(email.trim(), value) : await customerAPI.verifyOtp(phone, value);
       setCustomerSession(res.token, res.customer);
       if (!res.customer.name) {
         setStep('name');
@@ -101,6 +131,9 @@ export default function Login() {
     }
   };
 
+  const both = options?.email && options?.phone;
+  const sentTo = method === 'email' ? email.trim() : `+91 ${phone}`;
+
   return (
     <div className="min-h-screen gradient-mesh">
       <div className="mx-auto flex min-h-screen max-w-md flex-col px-5 pb-10 pt-4 lg:min-h-[calc(100vh-4rem)] lg:justify-center lg:pt-0">
@@ -110,7 +143,7 @@ export default function Login() {
             size="icon"
             className="-ml-2"
             aria-label="Back"
-            onClick={() => (step === 'code' ? setStep('phone') : navigate(-1))}
+            onClick={() => (step === 'code' ? setStep('contact') : navigate(-1))}
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
@@ -125,46 +158,76 @@ export default function Login() {
           transition={{ duration: 0.25, ease: 'easeOut' }}
           className="mt-10 lg:mt-0 lg:rounded-3xl lg:border lg:border-border lg:bg-card lg:p-8 lg:shadow-soft"
         >
-          {step === 'phone' && (
+          {step === 'contact' && (
             <form onSubmit={sendCode} noValidate>
               <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">
-                Sign in with your phone
+                Sign in to {venueName(venue, 'book faster')}
               </h1>
               <p className="mt-2 text-muted-foreground">
-                See every booking made with your number, on any device. No password needed.
+                See your bookings on any device and get receipts by email. We'll send you a code, no password needed.
               </p>
 
-              <div className="mt-8 space-y-2">
-                <Label htmlFor="login-phone">Mobile number</Label>
-                <div
-                  className={cn(
-                    'flex h-12 items-center overflow-hidden rounded-xl border bg-card focus-within:ring-2 focus-within:ring-ring',
-                    error ? 'border-destructive' : 'border-input',
-                  )}
-                >
-                  <span className="tabular flex h-full items-center border-r border-input px-3.5 text-sm text-muted-foreground">+91</span>
-                  <input
-                    id="login-phone"
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete="tel-national"
+              {method === 'email' ? (
+                <div className="mt-8 space-y-2">
+                  <Label htmlFor="login-email">Email</Label>
+                  <Input
+                    id="login-email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     autoFocus
-                    placeholder="10-digit number"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     aria-invalid={!!error}
                     aria-describedby={error ? 'login-error' : undefined}
-                    className="tabular h-full flex-1 bg-transparent px-3.5 text-base text-foreground outline-none placeholder:text-muted-foreground"
+                    className={cn('h-12 bg-card text-base', error && 'border-destructive')}
                   />
                 </div>
-              </div>
+              ) : (
+                <div className="mt-8 space-y-2">
+                  <Label htmlFor="login-phone">Mobile number</Label>
+                  <div
+                    className={cn(
+                      'flex h-12 items-center overflow-hidden rounded-xl border bg-card focus-within:ring-2 focus-within:ring-ring',
+                      error ? 'border-destructive' : 'border-input',
+                    )}
+                  >
+                    <span className="tabular flex h-full items-center border-r border-input px-3.5 text-sm text-muted-foreground">+91</span>
+                    <input
+                      id="login-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      autoFocus
+                      placeholder="10-digit number"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      aria-invalid={!!error}
+                      aria-describedby={error ? 'login-error' : undefined}
+                      className="tabular h-full flex-1 bg-transparent px-3.5 text-base text-foreground outline-none placeholder:text-muted-foreground"
+                    />
+                  </div>
+                </div>
+              )}
 
               {error && <p id="login-error" role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
 
-              <Button type="submit" size="lg" className="mt-6 h-12 w-full" disabled={busy}>
+              <Button type="submit" size="lg" className="mt-6 h-12 w-full" disabled={busy || !options}>
                 {busy ? 'Sending…' : 'Send code'}
               </Button>
-              <Button type="button" variant="ghost" className="mt-2 w-full text-muted-foreground" onClick={() => navigate(-1)}>
+              {both && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mt-2 w-full"
+                  onClick={() => switchMethod(method === 'email' ? 'phone' : 'email')}
+                >
+                  {method === 'email' ? 'Use my phone number instead' : 'Use my email instead'}
+                </Button>
+              )}
+              <Button type="button" variant="ghost" className="mt-1 w-full text-muted-foreground" onClick={() => navigate(-1)}>
                 Continue as guest
               </Button>
             </form>
@@ -173,11 +236,11 @@ export default function Login() {
           {step === 'code' && (
             <div>
               <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">
-                Enter your code
+                {method === 'email' ? 'Check your email' : 'Enter your code'}
               </h1>
               <p className="mt-2 text-muted-foreground">
-                We sent a 6-digit code to <span className="tabular font-medium text-foreground">+91 {phone}</span>.{' '}
-                <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => setStep('phone')}>
+                We sent a 6-digit code to <span className="tabular break-all font-medium text-foreground">{sentTo}</span>.{' '}
+                <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => setStep('contact')}>
                   Change
                 </button>
               </p>
@@ -199,6 +262,7 @@ export default function Login() {
                   }}
                   autoFocus
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   aria-label="6-digit code"
                   disabled={busy}
                 >
@@ -224,6 +288,9 @@ export default function Login() {
                   </button>
                 )}
               </p>
+              {method === 'email' && (
+                <p className="mt-2 text-center text-xs text-muted-foreground">Not there? Check spam or promotions.</p>
+              )}
             </div>
           )}
 

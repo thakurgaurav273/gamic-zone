@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import { redisUtils } from '../config/redis.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { maskPhone } from './phone.js';
+import { emailAvailable, sendEmail } from './email.js';
+import { customerCodeMessage } from './emailTemplates.js';
 
 /**
  * One-time codes for customer sign-in.
@@ -10,6 +12,8 @@ import { maskPhone } from './phone.js';
  *   dev     fixed code (OTP_DEV_CODE, default 123456), printed in the server log. Default outside production.
  *   msg91 / twilio / whatsapp   reserved slots: add the provider here and its keys to .env.
  * In production nothing is enabled unless OTP_PROVIDER is set, so a fixed code can't go live by accident.
+ *
+ * Email codes (requestEmailCode / verifyEmailCode) are always random and go out through Resend (lib/email.ts).
  */
 export interface OtpProvider {
   name: string;
@@ -47,29 +51,65 @@ interface StoredCode {
   expiresAt: number;
 }
 
+/** Codes for phone `phone` and email `email` never share a slot. */
+const emailSlot = (email: string) => `e:${email}`;
+
+async function startCode(tenantId: string, slot: string, code: string, ttlSeconds: number) {
+  const fresh = await redisUtils.acquireLock(cooldownKey(tenantId, slot), '1', RESEND_COOLDOWN_SECONDS);
+  if (!fresh) {
+    throw new AppError(`Please wait ${RESEND_COOLDOWN_SECONDS} seconds before asking for another code.`, 429);
+  }
+  const stored: StoredCode = { hash: hashCode(slot, code), attempts: 0, expiresAt: Date.now() + ttlSeconds * 1000 };
+  await redisUtils.setCache(codeKey(tenantId, slot), stored, ttlSeconds);
+}
+
 /** Sends a code. Returns whether the dev provider is in use (the UI shows a hint then). */
 export async function requestOtp(tenantId: string, phone: string): Promise<{ devMode: boolean; expiresInSeconds: number }> {
   const provider = otpProvider();
   if (!provider) {
-    throw new AppError('Phone sign-in is not set up yet. Please book as a guest for now.', 503);
+    throw new AppError('Phone sign-in is not set up yet. Sign in with your email instead.', 503);
   }
-
-  const fresh = await redisUtils.acquireLock(cooldownKey(tenantId, phone), '1', RESEND_COOLDOWN_SECONDS);
-  if (!fresh) {
-    throw new AppError(`Please wait ${RESEND_COOLDOWN_SECONDS} seconds before asking for another code.`, 429);
-  }
-
   const code = provider.name === 'dev' ? devCode() : String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-  const stored: StoredCode = { hash: hashCode(phone, code), attempts: 0, expiresAt: Date.now() + CODE_TTL_SECONDS * 1000 };
-  await redisUtils.setCache(codeKey(tenantId, phone), stored, CODE_TTL_SECONDS);
+  await startCode(tenantId, phone, code, CODE_TTL_SECONDS);
   await provider.send(phone, code);
-
   return { devMode: provider.name === 'dev', expiresInSeconds: CODE_TTL_SECONDS };
 }
 
 /** Throws unless `code` is the live code for this phone. A code works once. */
 export async function verifyOtp(tenantId: string, phone: string, code: string): Promise<void> {
-  const key = codeKey(tenantId, phone);
+  return checkCode(tenantId, phone, code);
+}
+
+const EMAIL_CODE_TTL_SECONDS = 10 * 60;
+
+/** Emails a random 6-digit sign-in code. */
+export async function requestEmailCode(
+  tenantId: string,
+  email: string,
+  venueName: string
+): Promise<{ expiresInSeconds: number }> {
+  if (!emailAvailable()) {
+    throw new AppError('Email sign-in is not set up on this server yet.', 503);
+  }
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+  await startCode(tenantId, emailSlot(email), code, EMAIL_CODE_TTL_SECONDS);
+  try {
+    await sendEmail(customerCodeMessage(email, { venueName, code, minutes: EMAIL_CODE_TTL_SECONDS / 60 }));
+  } catch (error) {
+    // Let them retry straight away: nothing reached them.
+    await redisUtils.delete(cooldownKey(tenantId, emailSlot(email)));
+    await redisUtils.delete(codeKey(tenantId, emailSlot(email)));
+    throw error;
+  }
+  return { expiresInSeconds: EMAIL_CODE_TTL_SECONDS };
+}
+
+export async function verifyEmailCode(tenantId: string, email: string, code: string): Promise<void> {
+  return checkCode(tenantId, emailSlot(email), code);
+}
+
+async function checkCode(tenantId: string, slot: string, code: string): Promise<void> {
+  const key = codeKey(tenantId, slot);
   const stored = await redisUtils.getCache<StoredCode>(key);
   if (!stored || stored.expiresAt <= Date.now()) {
     throw new AppError('That code has expired. Ask for a new one.', 400);
@@ -79,7 +119,7 @@ export async function verifyOtp(tenantId: string, phone: string, code: string): 
     throw new AppError('Too many wrong codes. Ask for a new one.', 429);
   }
 
-  const given = Buffer.from(hashCode(phone, String(code ?? '').trim()), 'utf8');
+  const given = Buffer.from(hashCode(slot, String(code ?? '').trim()), 'utf8');
   const expected = Buffer.from(stored.hash, 'utf8');
   const ok = given.length === expected.length && crypto.timingSafeEqual(given, expected);
 

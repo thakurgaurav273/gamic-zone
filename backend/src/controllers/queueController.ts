@@ -380,7 +380,7 @@ export const assignQueueEntry = async (
         message: 'Reservation confirmed and session started',
       };
 
-      const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
+      const { getIO, notifyCustomerByPhone, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
 
       notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
@@ -409,7 +409,7 @@ export const assignQueueEntry = async (
       });
 
       if (io) {
-        io.of('/admin').emit('queue_updated', { action: 'assigned', entryId: targetId, type });
+        toAdmins(io)?.emit('queue_updated', { action: 'assigned', entryId: targetId, type });
       }
 
     } else if (type === 'order') {
@@ -445,7 +445,7 @@ export const assignQueueEntry = async (
         orderStatus: order.status,
       };
 
-      const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
+      const { getIO, notifyCustomerByPhone, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
 
       const customerMessage = order.status === 'preparing'
@@ -471,7 +471,7 @@ export const assignQueueEntry = async (
       });
 
       if (io) {
-        io.of('/admin').emit('queue_updated', { action: 'assigned', entryId: targetId, type });
+        toAdmins(io)?.emit('queue_updated', { action: 'assigned', entryId: targetId, type });
       }
 
     } else if (type === 'session') {
@@ -507,7 +507,7 @@ export const assignQueueEntry = async (
         message: 'Session activated',
       };
 
-      const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
+      const { getIO, notifyCustomerByPhone, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
 
       notifyCustomerByPhone(session.customerPhone, 'session_started', {
@@ -534,7 +534,7 @@ export const assignQueueEntry = async (
       });
 
       if (io) {
-        io.of('/admin').emit('queue_updated', { action: 'assigned', entryId: targetId, type });
+        toAdmins(io)?.emit('queue_updated', { action: 'assigned', entryId: targetId, type });
       }
     } else {
       throw new AppError('Invalid entry type', 400);
@@ -586,7 +586,7 @@ export const removeQueueEntry = async (
         message: 'Reservation cancelled',
       };
 
-      const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
+      const { getIO, notifyCustomerByPhone, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
 
       notifyCustomerByPhone(reservation.customerPhone, 'booking_status_update', {
@@ -606,7 +606,7 @@ export const removeQueueEntry = async (
       });
 
       if (io) {
-        io.of('/admin').emit('queue_updated', { action: 'removed', entryId: targetId, type });
+        toAdmins(io)?.emit('queue_updated', { action: 'removed', entryId: targetId, type });
       }
 
     } else if (type === 'order') {
@@ -625,7 +625,7 @@ export const removeQueueEntry = async (
         message: 'Order cancelled',
       };
 
-      const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
+      const { getIO, notifyCustomerByPhone, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
 
       notifyCustomerByPhone(order.customerPhone, 'order_status_update', {
@@ -645,7 +645,7 @@ export const removeQueueEntry = async (
       });
 
       if (io) {
-        io.of('/admin').emit('queue_updated', { action: 'removed', entryId: targetId, type });
+        toAdmins(io)?.emit('queue_updated', { action: 'removed', entryId: targetId, type });
       }
 
     } else if (type === 'session') {
@@ -679,7 +679,7 @@ export const removeQueueEntry = async (
         message: 'Session ended',
       };
 
-      const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
+      const { getIO, notifyCustomerByPhone, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
 
       notifyCustomerByPhone(session.customerPhone, 'session_status_update', {
@@ -699,7 +699,7 @@ export const removeQueueEntry = async (
       });
 
       if (io) {
-        io.of('/admin').emit('queue_updated', { action: 'removed', entryId: targetId, type });
+        toAdmins(io)?.emit('queue_updated', { action: 'removed', entryId: targetId, type });
       }
     } else {
       throw new AppError('Invalid entry type', 400);

@@ -3,7 +3,10 @@ import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { CustomerRequest, requestTenantId, signCustomerToken } from '../middleware/customerAuth.js';
 import { normalizePhone, maskPhone } from '../lib/phone.js';
-import { requestOtp, verifyOtp } from '../lib/otp.js';
+import { otpProvider, requestEmailCode, requestOtp, verifyEmailCode, verifyOtp } from '../lib/otp.js';
+import { emailAvailable } from '../lib/email.js';
+import { basePrisma } from '../config/database.js';
+import { normalizeEmail } from './authController.js';
 
 async function tenantOrThrow(): Promise<string> {
   const tenantId = await requestTenantId();
@@ -11,7 +14,62 @@ async function tenantOrThrow(): Promise<string> {
   return tenantId;
 }
 
-const publicCustomer = (c: { id: string; phone: string; name: string | null }) => ({ id: c.id, phone: c.phone, name: c.name });
+type CustomerRow = { id: string; phone: string | null; phoneVerifiedAt?: Date | null; email: string | null; name: string | null };
+const publicCustomer = (c: CustomerRow) => ({ id: c.id, phone: c.phone, email: c.email, name: c.name });
+/** Token claims: the phone only counts once it was proven with a code. */
+const claims = (c: CustomerRow, tenantId: string) => ({
+  customerId: c.id,
+  tenantId,
+  phone: c.phone && c.phoneVerifiedAt ? c.phone : null,
+  email: c.email,
+});
+
+async function venueName(tenantId: string) {
+  const t = await basePrisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+  return t?.name ?? 'Joyrack';
+}
+
+/** GET /api/customer/auth/options — which sign-in methods this server can offer. */
+export const signInOptions = async (_req: CustomerRequest, res: Response) => {
+  res.json({ email: emailAvailable(), phone: otpProvider() !== null });
+};
+
+/** POST /api/customer/auth/email/request { email } */
+export const requestEmailSignIn = async (req: CustomerRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) throw new AppError('Enter a valid email address.', 400);
+    const tenantId = await tenantOrThrow();
+    const result = await requestEmailCode(tenantId, email, await venueName(tenantId));
+    res.json({ sent: true, email, ...result });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /api/customer/auth/email/verify { email, code, name? } -> { token, customer } */
+export const verifyEmailSignIn = async (req: CustomerRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) throw new AppError('Enter a valid email address.', 400);
+    const code = String(req.body?.code ?? '').replace(/\D/g, '');
+    if (code.length !== 6) throw new AppError('Enter the 6-digit code.', 400);
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 60) : '';
+
+    const tenantId = await tenantOrThrow();
+    await verifyEmailCode(tenantId, email, code);
+
+    const customer = await prisma.customer.upsert({
+      where: { tenantId_email: { tenantId, email } },
+      create: { tenantId, email, name: name || null, lastLoginAt: new Date() },
+      update: { lastLoginAt: new Date(), ...(name ? { name } : {}) },
+    });
+    const token = signCustomerToken(claims(customer, tenantId));
+    res.json({ token, customer: publicCustomer(customer) });
+  } catch (error) {
+    next(error);
+  }
+};
 
 /** POST /api/customer/auth/request-otp { phone } */
 export const requestCode = async (req: CustomerRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -38,10 +96,11 @@ export const verifyCode = async (req: CustomerRequest, res: Response, next: Next
     const tenantId = await tenantOrThrow();
     await verifyOtp(tenantId, phone, code);
 
+    const now = new Date();
     const customer = await prisma.customer.upsert({
       where: { tenantId_phone: { tenantId, phone } },
-      create: { tenantId, phone, name: name || null, lastLoginAt: new Date() },
-      update: { lastLoginAt: new Date(), ...(name ? { name } : {}) },
+      create: { tenantId, phone, phoneVerifiedAt: now, name: name || null, lastLoginAt: now },
+      update: { lastLoginAt: now, phoneVerifiedAt: now, ...(name ? { name } : {}) },
     });
 
     // First sign-in without a name: borrow the name from their latest booking.
@@ -58,7 +117,7 @@ export const verifyCode = async (req: CustomerRequest, res: Response, next: Next
       }
     }
 
-    const token = signCustomerToken({ customerId: customer.id, tenantId, phone });
+    const token = signCustomerToken(claims(customer, tenantId));
     res.json({ token, customer: publicCustomer({ ...customer, name: finalName }) });
   } catch (error) {
     next(error);
@@ -92,30 +151,31 @@ export const updateMe = async (req: CustomerRequest, res: Response, next: NextFu
 };
 
 /**
- * GET /api/customer/bookings: every booking, session and food order made with this phone at this
- * venue, newest first. One list the app can render without knowing which device made what.
+ * GET /api/customer/bookings: every booking, session and food order this customer made while signed in, plus
+ * (when they proved their phone) everything made with that phone at this venue, newest first.
  */
 export const getMyBookings = async (req: CustomerRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { tenantId, phone } = req.customer!;
+    const { tenantId, phone, customerId } = req.customer!;
     const take = 50;
+    const mine = { tenantId, OR: [{ customerId }, ...(phone ? [{ customerPhone: phone }] : [])] };
 
     const [sessions, reservations, orders] = await Promise.all([
       prisma.session.findMany({
-        where: { tenantId, customerPhone: phone },
+        where: mine,
         orderBy: { createdAt: 'desc' },
         take,
         include: { activity: { select: { name: true } }, unit: { select: { name: true } } },
       }),
       prisma.reservation.findMany({
         // Reservations that became a session are shown as the session.
-        where: { tenantId, customerPhone: phone, sessions: { none: {} } },
+        where: { ...mine, sessions: { none: {} } },
         orderBy: { createdAt: 'desc' },
         take,
         include: { activity: { select: { name: true } }, unit: { select: { name: true } } },
       }),
       prisma.foodOrder.findMany({
-        where: { tenantId, customerPhone: phone },
+        where: mine,
         orderBy: { createdAt: 'desc' },
         take,
         include: { items: { include: { menuItem: { select: { name: true } } } } },

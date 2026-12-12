@@ -308,14 +308,14 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
     if (session.isChallengeSession && challenge && !challenge.winner) {
       const updated = await prisma.session.update({ where: { id }, data: { status: 'ended' } });
 
-      const { getIO } = await import('../websocket/server.js');
+      const { getIO, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
       if (io) {
         io.of('/customer').to(`session:${id}`).emit('challenge_session_ended', {
           session_id: id,
           message: 'Session ended. Please select the winner.',
         });
-        io.of('/admin').emit('challenge_session_ended', {
+        toAdmins(io)?.emit('challenge_session_ended', {
           session_id: id,
           message: 'Challenge session ended. Select the winner.',
         });
@@ -386,7 +386,7 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
       console.error('Error processing waiting queue:', error);
     }
 
-    const { getIO, notifyCustomerById } = await import('../websocket/server.js');
+    const { getIO, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       const sessionData = {
@@ -401,7 +401,7 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
       };
 
       notifyCustomerById(id, 'session', 'session_ended', sessionData);
-      io.of('/admin').emit('session_ended', sessionData);
+      toAdmins(io)?.emit('session_ended', sessionData);
     }
 
     res.json({
@@ -512,7 +512,7 @@ export const createChallengeSession = async (req: Request, res: Response, next: 
       },
     }));
 
-    const { getIO } = await import('../websocket/server.js');
+    const { getIO, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       const payload = {
@@ -522,7 +522,7 @@ export const createChallengeSession = async (req: Request, res: Response, next: 
         duration,
       };
       io.of('/customer').to(`session:${session.id}`).emit('challenge_session_started', payload);
-      io.of('/admin').emit('challenge_session_started', payload);
+      toAdmins(io)?.emit('challenge_session_started', payload);
     }
 
     const { accessTokenHash: _hash, ...sessionFields } = session;
@@ -589,12 +589,12 @@ export const voteWinner = async (req: Request, res: Response, next: NextFunction
 
     const updated = await prisma.session.update({ where: { id }, data: { challengeData: toJson(challengeData) } });
 
-    const { getIO } = await import('../websocket/server.js');
+    const { getIO, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       const payload = { session_id: id, voter: voterName, winner: winnerName, allVoted, selectedWinner: challengeData.winner };
       io.of('/customer').to(`session:${id}`).emit('winner_voted', payload);
-      io.of('/admin').emit('winner_voted', payload);
+      toAdmins(io)?.emit('winner_voted', payload);
     }
 
     res.json({ id: updated.id, challengeData: updated.challengeData, allVoted, winner: challengeData.winner });
@@ -623,12 +623,12 @@ export const selectWinner = async (req: Request, res: Response, next: NextFuncti
 
     const updated = await prisma.session.update({ where: { id }, data: { challengeData: toJson(challengeData) } });
 
-    const { getIO } = await import('../websocket/server.js');
+    const { getIO, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       const payload = { session_id: id, winner: winnerName, selectedBy };
       io.of('/customer').to(`session:${id}`).emit('winner_selected', payload);
-      io.of('/admin').emit('winner_selected', payload);
+      toAdmins(io)?.emit('winner_selected', payload);
     }
 
     res.json({ id: updated.id, challengeData: updated.challengeData, winner: winnerName });
@@ -670,9 +670,9 @@ export const pauseSession = async (req: Request, res: Response, next: NextFuncti
       timestamp: new Date().toISOString(),
     };
 
-    const { getIO, notifyCustomerById } = await import('../websocket/server.js');
+    const { getIO, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
     notifyCustomerById(id, 'session', 'session_paused', payload);
-    getIO()?.of('/admin').emit('session_paused', payload);
+    toAdmins(getIO())?.emit('session_paused', payload);
 
     res.json({
       id: updated.id,
@@ -734,12 +734,12 @@ export const resumeSession = async (req: Request, res: Response, next: NextFunct
       timestamp: new Date().toISOString(),
     };
 
-    const { getIO, notifyCustomerById } = await import('../websocket/server.js');
+    const { getIO, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
     notifyCustomerById(id, 'session', 'session_resumed', payload);
 
     const io = getIO();
     if (io) {
-      io.of('/admin').emit('session_resumed', payload);
+      toAdmins(io)?.emit('session_resumed', payload);
 
       const remaining = Math.max(0, Math.floor((updated.endTime.getTime() - Date.now()) / 1000));
       const elapsed =
@@ -775,8 +775,8 @@ export const deleteSession = async (req: Request, res: Response, next: NextFunct
     const { redisUtils } = await import('../config/redis.js');
     await redisUtils.delete(`session:${id}`);
 
-    const { getIO } = await import('../websocket/server.js');
-    getIO()?.of('/admin').emit('session_deleted', { session_id: id, timestamp: new Date().toISOString() });
+    const { getIO, toAdmins } = await import('../websocket/server.js');
+    toAdmins(getIO())?.emit('session_deleted', { session_id: id, timestamp: new Date().toISOString() });
 
     res.json({ success: true, message: 'Session deleted successfully', id });
   } catch (error) {

@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CustomerNav, DesktopHeader } from "@/components/CustomerNav";
@@ -26,7 +26,10 @@ import Login from "./pages/Login";
 
 // Admin Pages
 import AdminLogin from "./pages/admin/Login";
-import AdminRegister from "./pages/admin/Register";
+import AdminSignup from "./pages/admin/Signup";
+import { AcceptInvite, ConfirmEmailChange, ForgotPassword, ResetPassword, VerifyEmail } from "./pages/admin/AccountLinks";
+import Team from "./pages/admin/Team";
+import Account from "./pages/admin/Account";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminQueue from "./pages/admin/Queue";
 import AdminSessions from "./pages/admin/Sessions";
@@ -75,7 +78,13 @@ const AppContent = () => {
 
         {/* Admin Routes */}
         <Route path="/admin/login" element={<AdminLogin />} />
-        <Route path="/admin/register" element={<AdminRegister />} />
+        <Route path="/admin/signup" element={<AdminSignup />} />
+        <Route path="/admin/verify" element={<VerifyEmail />} />
+        <Route path="/admin/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/reset-password" element={<ResetPassword />} />
+        <Route path="/admin/invite" element={<AcceptInvite />} />
+        <Route path="/admin/confirm-email" element={<ConfirmEmailChange />} />
+        <Route path="/admin/register" element={<Navigate to="/admin/team" replace />} />
 
         <Route
           path="/admin"
@@ -95,6 +104,8 @@ const AppContent = () => {
           <Route path="services" element={<Services />} />
           <Route path="approvals-queue" element={<ApprovalsAndQueue />} />
           <Route path="menu" element={<MenuManagement />} />
+          <Route path="team" element={<Team />} />
+          <Route path="account" element={<Account />} />
         </Route>
 
         <Route path="/chef/login" element={<ChefLogin />} />

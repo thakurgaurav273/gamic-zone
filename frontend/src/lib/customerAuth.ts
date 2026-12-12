@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Customer sign-in (phone + OTP). The token travels in X-Customer-Token, separate from staff logins.
+ * Customer sign-in (emailed code, or phone + OTP). The token travels in X-Customer-Token, separate from staff logins.
  * Stored per browser; bookings made with the same phone show up on any device after sign-in.
  */
 const TOKEN_KEY = 'customerToken';
@@ -10,7 +10,8 @@ const EVENT = 'joyrack:customer';
 
 export interface CustomerProfile {
   id: string;
-  phone: string;
+  phone: string | null;
+  email: string | null;
   name: string | null;
 }
 
@@ -33,7 +34,7 @@ export const setCustomerSession = (token: string, profile: CustomerProfile) => {
   safeSet(TOKEN_KEY, token);
   safeSet(PROFILE_KEY, JSON.stringify(profile));
   // Keep the phone the rest of the app already uses for live updates.
-  safeSet('customerPhone', profile.phone);
+  if (profile.phone) safeSet('customerPhone', profile.phone);
   window.dispatchEvent(new Event(EVENT));
 };
 
@@ -63,7 +64,13 @@ export function useCustomer(): CustomerProfile | null {
   return profile;
 }
 
-export const initials = (name?: string | null, phone?: string) =>
+export const initials = (name?: string | null, contact?: string | null) =>
   name?.trim()
     ? name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('')
-    : phone?.slice(-2) ?? '?';
+    : contact?.includes('@')
+      ? contact[0].toUpperCase()
+      : contact?.slice(-2) ?? '?';
+
+/** How the signed-in customer is shown: email, or +91 phone. */
+export const contactOf = (c: { email?: string | null; phone?: string | null }) =>
+  c.email ?? (c.phone ? `+91 ${c.phone}` : '');

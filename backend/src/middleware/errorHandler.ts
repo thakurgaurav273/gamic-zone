@@ -4,10 +4,16 @@ import { Prisma } from '@prisma/client';
 export class AppError extends Error {
   statusCode: number;
   isOperational: boolean;
+  /** Machine-readable reason the UI can act on (e.g. "email_unverified"). */
+  code?: string;
+  /** Extra fields sent with the error (keep them safe to show the caller). */
+  details?: Record<string, unknown>;
 
-  constructor(message: string, statusCode: number = 500) {
+  constructor(message: string, statusCode: number = 500, code?: string, details?: Record<string, unknown>) {
     super(message);
     this.statusCode = statusCode;
+    this.code = code;
+    this.details = details;
     this.isOperational = true;
     Error.captureStackTrace(this, this.constructor);
   }
@@ -52,6 +58,8 @@ export const errorHandler = (
 
   res.status(statusCode).json({
     error: message,
+    ...(err instanceof AppError && err.code ? { code: err.code } : {}),
+    ...(err instanceof AppError && err.details ? err.details : {}),
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 };

@@ -51,7 +51,7 @@ export async function activateScheduledSession(sessionId: string, how: 'check_in
     elapsed_seconds: '0',
   });
 
-  const { getIO, notifyCustomerByPhone, broadcastSessionEvent } = await import('../websocket/server.js');
+  const { getIO, notifyCustomerByPhone, broadcastSessionEvent, toAdmins } = await import('../websocket/server.js');
   const io = getIO() as any;
   if (io) {
     notifyCustomerByPhone(current.customerPhone, 'session_started', {
@@ -61,7 +61,7 @@ export async function activateScheduledSession(sessionId: string, how: 'check_in
       start_time: now.toISOString(),
       checked_in: how === 'check_in',
     });
-    io.of('/admin').emit('session_checked_in', { sessionId, unitId: current.unitId, how, startTime: now.toISOString() });
+    toAdmins(io)?.emit('session_checked_in', { sessionId, unitId: current.unitId, how, startTime: now.toISOString() });
   }
   broadcastSessionEvent('session_started', {
     session_id: sessionId,

@@ -33,6 +33,7 @@ model Tenant {
   zones       Zone[]
   memberships Membership[]
   domains     TenantDomain[]
+  authTokens  AuthToken[]
 
   // business tables (Phase 1 step 2)
   activities Activity[]
@@ -142,6 +143,12 @@ model User {
   role      String // admin | staff | chef
   name      String
   branchId  String?
+  /// Set once the user proved they own `email` (sign-up link, invite, reset or change link). Null blocks login.
+  emailVerifiedAt DateTime?
+  /// New address waiting for its confirmation link; `email` keeps working until then.
+  pendingEmail    String?
+  /// Sign-in tokens issued before this are rejected (password reset or change signs out other devices).
+  passwordChangedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -150,8 +157,34 @@ model User {
   maintenanceLogs     MaintenanceLog[]
   stockTransactions   StockTransaction[]
   memberships         Membership[]
+  authTokens          AuthToken[]
 
   @@map("users")
+}
+
+/// One-time links sent by email: verify_email | change_email | reset_password | invite. Only the hash is stored.
+model AuthToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  purpose     String    @db.VarChar(20)
+  tokenHash   String    @unique @db.VarChar(64)
+  userId      String?   @db.Uuid
+  /// invite: the venue being joined
+  tenantId    String?   @db.Uuid
+  /// invite: who it goes to; change_email: the new address
+  email       String?
+  /// invite: role to grant
+  role        String?   @db.VarChar(20)
+  createdById String?   @db.Uuid
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([tenantId, purpose])
+  @@map("auth_tokens")
 }
 
 // ─── Activities ─────────────────────────────────────────────
@@ -233,6 +266,8 @@ model Reservation {
   paymentId       String?
   customerName    String
   customerPhone   String
+  customerEmail   String? // where the booking confirmation goes
+  customerId      String? @db.Uuid // signed-in customer who booked
   qrContext       Json      @default("{}")
   // sha256 of the guest access token issued at booking; sessions created from it copy it
   accessTokenHash String?
@@ -249,6 +284,7 @@ model Reservation {
   // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
   // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
   branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -260,6 +296,7 @@ model Reservation {
   @@index([tenantId])
   @@index([branchId])
   @@map("reservations")
+  @@index([customerId])
 }
 
 model WaitingQueue {
@@ -308,6 +345,7 @@ model Session {
   unitId              String    @db.Uuid
   customerName        String
   customerPhone       String
+  customerId          String? @db.Uuid // signed-in customer (copied from the reservation)
   startTime           DateTime  @default(now())
   endTime             DateTime
   actualStartTime     DateTime?
@@ -344,6 +382,7 @@ model Session {
   // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
   // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
   branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -358,6 +397,7 @@ model Session {
   @@index([tenantId])
   @@index([branchId])
   @@map("sessions")
+  @@index([customerId])
 }
 
 // ─── Food ordering ──────────────────────────────────────────
@@ -413,6 +453,7 @@ model FoodOrder {
   totalAmount        Float
   customerName       String
   customerPhone      String
+  customerId         String? @db.Uuid // signed-in customer who ordered
   qrContext          Json      @default("{}")
   accessTokenHash    String? // guest access token hash
   sessionId          String?   @db.Uuid
@@ -430,6 +471,7 @@ model FoodOrder {
   // Multi-tenancy: NOT NULL is enforced by a CHECK constraint (migration 20261209090000); Prisma keeps it optional
   // in types until every write path passes a tenant explicitly (request context, later in Phase 1).
   tenantId String? @db.Uuid
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   branchId String? @db.Uuid
   branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -442,6 +484,7 @@ model FoodOrder {
   @@index([tenantId])
   @@index([branchId])
   @@map("food_orders")
+  @@index([customerId])
 }
 
 model FoodOrderItem {
@@ -667,16 +710,24 @@ model StockTransaction {
 /// A customer who signed in with their phone number (OTP). Bookings stay linked by phone, so
 /// signing in shows every booking made with that number, on any device.
 model Customer {
-  id          String    @id @default(uuid()) @db.Uuid
-  tenantId    String    @db.Uuid
-  phone       String    @db.VarChar(15) // 10-digit national number, digits only
-  name        String?
-  lastLoginAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @db.Uuid
+  /// 10-digit national number, digits only. Only set once proven with a phone code.
+  phone           String?   @db.VarChar(15)
+  phoneVerifiedAt DateTime?
+  /// Lower-case. Proven with an emailed code.
+  email           String?
+  name            String?
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  reservations Reservation[]
+  sessions     Session[]
+  foodOrders   FoodOrder[]
 
   @@unique([tenantId, phone])
+  @@unique([tenantId, email])
   @@map("customers")
 }

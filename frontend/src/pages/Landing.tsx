@@ -16,8 +16,10 @@ import { ACTIVITIES, calculateActivityPrice, isPeakHour } from '@/lib/constants'
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useBookingHistory } from '@/hooks/useBookingHistory';
 import { ChallengeForm, ChallengeFormData } from '@/components/ChallengeForm';
+import { useVenue, venueName } from "@/hooks/useVenue";
 
 export default function Landing() {
+  const venue = useVenue();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
@@ -234,7 +236,7 @@ export default function Landing() {
           {!inVenue && (
             <p className="mt-3 flex max-w-md items-start gap-2 text-sm leading-relaxed text-muted-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
-              Your time starts when you pay, so book when you're nearly at A3.
+              Your time starts when you pay, so book when you're nearly at {venueName(venue)}.
             </p>
           )}
           </div>

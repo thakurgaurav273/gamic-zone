@@ -11,6 +11,7 @@ import { formatCurrency, QRContext } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { useBookingHistory } from '@/hooks/useBookingHistory';
 import { useWebSocket } from '@/hooks/useWebSocket';
+import { useVenue, venueName } from "@/hooks/useVenue";
 
 declare global {
   interface Window {
@@ -29,6 +30,7 @@ interface PaymentProps {
 }
 
 export default function Payment(props?: PaymentProps) {
+  const venue = useVenue();
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -295,7 +297,7 @@ export default function Payment(props?: PaymentProps) {
         amount: paymentOrder.amount,
         currency: paymentOrder.currency,
         order_id: paymentOrder.orderId,
-        name: 'A3 House of Friends',
+        name: venue?.name ?? 'Joyrack',
         description,
         handler: async (response: any) => {
           try {
@@ -580,7 +582,7 @@ export default function Payment(props?: PaymentProps) {
             <p className="mt-5 flex gap-2.5 rounded-2xl border border-primary/25 bg-primary/5 p-4 text-sm text-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <span>
-                Booking from outside A3? Your station is held after you pay, and your time starts when you check in at the venue.
+                Booking from outside {venueName(venue)}? Your station is held after you pay, and your time starts when you check in at the venue.
               </span>
             </p>
           )}

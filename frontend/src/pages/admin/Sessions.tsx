@@ -395,8 +395,8 @@ export default function AdminSessions() {
                   <CardHeader>
                     <div className="flex items-start justify-between">
                       <div>
-                        <CardTitle className="text-lg flex items-center gap-2">
-                          {session.activityId?.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase()) || 'Activity'}
+                        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                          {session.unitName || session.activityName || 'Station'}
                           {isPaused && (
                             <Badge variant="outline" className="bg-warning/20 text-warning border-warning/50">
                               <Pause className="w-3 h-3 mr-1" />
@@ -410,7 +410,7 @@ export default function AdminSessions() {
                           )}
                         </CardTitle>
                         <CardDescription className="mt-1">
-                          Unit ID: {session.unitId}
+                          {session.activityName || 'Session'}
                         </CardDescription>
                       </div>
                     </div>

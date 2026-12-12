@@ -154,13 +154,22 @@ export const deleteActivity = async (req: Request, res: Response, next: NextFunc
 export const createUnit = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const { activityId } = req.params;
-    const { name } = req.body;
+    const { name, status, notes } = req.body;
 
     if (!name) {
       throw new AppError('Unit name is required', 400);
     }
 
-    const unit = await prisma.activityUnit.create({ data: { activityId, name: String(name).trim() } });
+    // The add-station form lets you add one straight into maintenance; anything else starts available.
+    const unit = await prisma.activityUnit.create({
+      data: {
+        activityId,
+        name: String(name).trim(),
+        status: status === 'maintenance' ? 'maintenance' : 'available',
+        ...(typeof notes === 'string' && notes.trim() ? { notes: notes.trim().slice(0, 500) } : {}),
+        ...(typeof req.body.location === 'string' && req.body.location.trim() ? { location: req.body.location.trim().slice(0, 120) } : {}),
+      },
+    });
     res.status(201).json({ id: unit.id, activityId: unit.activityId, name: unit.name, status: unit.status });
   } catch (error) {
     next(error);

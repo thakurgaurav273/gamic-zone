@@ -155,15 +155,18 @@ export default function AdminQueue() {
   const bookingsCount = allQueue.filter(e => e.type === 'reservation' || e.type === 'session').length;
   const ordersCount = allQueue.filter(e => e.type === 'order').length;
 
+  // Filters come from what is actually waiting at this venue, not a fixed list of activities.
+  const serviceIds = Array.from(new Set(allQueue.map((e) => e.service).filter(Boolean))) as ServiceType[];
+  const labelFor = (id: string) =>
+    id === 'general' ? 'Food' : allQueue.find((e) => e.service === id && e.activityName && e.activityName !== 'Unknown Activity')?.activityName ?? id.charAt(0).toUpperCase() + id.slice(1);
   const filters: { id: FilterType; label: string; icon?: React.ReactElement; count: number }[] = [
-    { id: 'all', label: 'All', icon: <Users className="h-4 w-4" />, count: stats?.total || 0 },
-    ...SERVICES.filter(s => s.id !== 'general').map(s => ({
-      id: s.id as ServiceType,
-      label: s.name,
-      icon: getServiceIcon(s.id),
-      count: stats?.byService?.[s.id] || 0,
+    { id: 'all', label: 'All', icon: <Users className="h-4 w-4" />, count: allQueue.length },
+    ...serviceIds.map((id) => ({
+      id,
+      label: labelFor(id),
+      icon: getServiceIcon(id),
+      count: allQueue.filter((e) => e.service === id).length,
     })),
-    { id: 'general' as ServiceType, label: 'Cafe', icon: getServiceIcon('general'), count: stats?.byService?.general || 0 },
   ];
 
   const handleAssign = async (entry: any) => {
@@ -393,7 +396,7 @@ function QueueGrid({
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
       {queue.map((entry, index) => (
         <motion.div
           key={entry.id}

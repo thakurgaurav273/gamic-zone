@@ -165,7 +165,7 @@ export default function OrderHistory() {
       ) : (
         <>
           <div className="w-full">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {orders.map((order, index) => (
                 <motion.div
                   key={order.id}
@@ -179,12 +179,12 @@ export default function OrderHistory() {
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <CardTitle className="text-lg mb-2 truncate">{order.customerName}</CardTitle>
+                            <CardTitle className="mb-2 truncate text-base">{order.customerName}</CardTitle>
                             <div className="flex items-center gap-2 flex-wrap mb-2">
                               {getStatusBadge(order.status)}
                               {getPaymentStatusBadge(order.paymentStatus)}
                             </div>
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-sm text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                               <div className="flex items-center gap-1">
                                 <Phone className="w-4 h-4 flex-shrink-0" />
                                 <span className="truncate">{order.customerPhone}</span>
@@ -196,7 +196,7 @@ export default function OrderHistory() {
                             </div>
                           </div>
                           <div className="flex-shrink-0">
-                            <p className="text-xl sm:text-2xl font-bold text-primary">
+                            <p className="tabular text-lg font-semibold text-foreground">
                               {formatCurrency(order.totalAmount || 0)}
                             </p>
                           </div>

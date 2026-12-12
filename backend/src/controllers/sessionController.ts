@@ -1,3 +1,5 @@
+import { activateScheduledSession } from '../lib/sessionStart.js';
+import { resolveStaffUser } from '../middleware/auth.js';
 import { Request, Response, NextFunction } from 'express';
 import { Session } from '@prisma/client';
 import { prisma } from '../config/database.js';
@@ -62,6 +64,12 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
         qrContext: qrContext || {},
       },
     }));
+
+    // A walk-in added at the counter starts now, not at the next run of the auto-start job.
+    if (await resolveStaffUser(req)) {
+      const started = await activateScheduledSession(session.id, 'check_in');
+      if (started) Object.assign(session, started);
+    }
 
     res.status(201).json({
       id: session.id,
@@ -205,7 +213,7 @@ export const getAllSessions = async (req: Request, res: Response, next: NextFunc
     const [sessions, total] = await Promise.all([
       prisma.session.findMany({
         where,
-        include: { activity: { select: { type: true } } },
+        include: { activity: { select: { type: true, name: true } }, unit: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: limit,
         skip: offset,
@@ -218,7 +226,9 @@ export const getAllSessions = async (req: Request, res: Response, next: NextFunc
         id: s.id,
         activityId: s.activity?.type || s.activityType,
         activityType: s.activityType,
+        activityName: s.activity?.name ?? null,
         unitId: s.unitId,
+        unitName: s.unit?.name ?? null,
         customerName: s.customerName,
         customerPhone: s.customerPhone,
         startTime: s.startTime,

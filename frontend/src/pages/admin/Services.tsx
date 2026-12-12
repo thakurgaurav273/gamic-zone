@@ -292,7 +292,7 @@ export default function Services() {
                       <span className="font-medium">{activity.units?.length || 0}</span>
                     </div>
                   </div>
-                  <div className="flex gap-2 pt-4 mt-auto">
+                  <div className="mt-auto flex flex-wrap gap-2 pt-4">
                     <Button
                       variant="outline"
                       size="sm"

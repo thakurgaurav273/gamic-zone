@@ -193,6 +193,12 @@ export function AdminLayout({ children }: { children?: React.ReactNode }) {
   const venue = staffVenue();
 
   useEffect(() => {
+    document.documentElement.classList.add("staff-ui");
+    document.title = `${staffVenue()?.name ?? "Venue"} | Joyrack admin`;
+    return () => document.documentElement.classList.remove("staff-ui");
+  }, []);
+
+  useEffect(() => {
     authAPI.getProfile().then((p) => setMe(p)).catch(() => {});
   }, []);
 

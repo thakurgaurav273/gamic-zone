@@ -38,13 +38,13 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
       )}
     >
       {/* Header */}
-      <div className="p-3 md:p-4 flex items-start justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 md:w-12 md:h-12 rounded-xl bg-primary flex items-center justify-center">
-            <span className="text-primary-foreground font-bold text-sm md:text-base">#{entry.position}</span>
+      <div className="flex items-start justify-between gap-3 p-3 md:p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-primary/10">
+            <span className="tabular text-sm font-semibold text-primary">#{entry.position}</span>
           </div>
-          <div>
-            <h3 className="font-bold text-sm md:text-base text-foreground">{entry.name}</h3>
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold text-foreground md:text-base">{entry.name}</h3>
             <a
               href={`tel:${entry.phone}`}
               className="text-primary text-xs md:text-sm flex items-center gap-1 hover:underline"

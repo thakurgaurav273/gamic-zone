@@ -218,7 +218,7 @@ export default function SessionHistory() {
       ) : (
         <>
           <div className="w-full">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {sessions.map((session, index) => (
                 <motion.div
                   key={session.id}
@@ -232,12 +232,12 @@ export default function SessionHistory() {
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <CardTitle className="text-lg mb-2 truncate">{session.customerName}</CardTitle>
+                            <CardTitle className="mb-2 truncate text-base">{session.customerName}</CardTitle>
                             <div className="flex items-center gap-2 flex-wrap mb-2">
                               {getStatusBadge(session.status)}
                               {getPaymentStatusBadge(session.paymentStatus)}
                             </div>
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-sm text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                               <div className="flex items-center gap-1">
                                 <Phone className="w-4 h-4 flex-shrink-0" />
                                 <span className="truncate">{session.customerPhone}</span>
@@ -249,7 +249,7 @@ export default function SessionHistory() {
                             </div>
                           </div>
                           <div className="flex-shrink-0">
-                            <p className="text-xl sm:text-2xl font-bold text-primary">
+                            <p className="tabular text-lg font-semibold text-foreground">
                               {formatCurrency(session.finalAmount ?? session.totalAmount ?? 0)}
                             </p>
                             {(() => {
@@ -273,7 +273,7 @@ export default function SessionHistory() {
                         <div className="grid grid-cols-2 gap-3">
                           <div className="bg-secondary/30 rounded-lg p-3">
                             <p className="text-xs text-muted-foreground mb-1">Activity</p>
-                            <p className="font-semibold text-foreground text-sm break-words">{session.activityType}</p>
+                            <p className="font-semibold text-foreground text-sm break-words">{session.activityName || session.activityType}</p>
                           </div>
                           <div className="bg-secondary/30 rounded-lg p-3">
                             <p className="text-xs text-muted-foreground mb-1">Duration</p>

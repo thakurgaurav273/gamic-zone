@@ -25,7 +25,9 @@ interface UseWebSocketOptions {
 }
 
 export function useWebSocket(options: UseWebSocketOptions = {}) {
-  const { namespace = 'customer', authToken, onConnect, onDisconnect, onError } = options;
+  const { namespace = 'customer', onConnect, onDisconnect, onError } = options;
+  // Staff namespaces need the staff sign-in; pages don't have to pass it themselves.
+  const authToken = options.authToken ?? (namespace !== 'customer' ? localStorage.getItem('authToken') || undefined : undefined);
   const [isConnected, setIsConnected] = useState(false);
   const [socket, setSocket] = useState<Socket | null>(null);
   const socketRef = useRef<Socket | null>(null);

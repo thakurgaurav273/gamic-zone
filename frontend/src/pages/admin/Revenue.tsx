@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, ErrorState, loadErrorMessage } from "@/components/admin/kit";
+import { EmptyState, ErrorState, StatusPill, loadErrorMessage } from "@/components/admin/kit";
 
 export default function Revenue() {
   const { toast } = useToast();
@@ -241,10 +241,10 @@ export default function Revenue() {
                 <Card className="glass">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
-                    <span className="text-primary font-bold text-lg">₹</span>
+                    
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold text-foreground">₹{summary.totalRevenue?.toLocaleString() || 0}</div>
+                    <div className="tabular text-2xl font-semibold text-foreground">₹{summary.totalRevenue?.toLocaleString() || 0}</div>
                     <p className="text-xs text-muted-foreground mt-1">
                       {dateFilter === 'today' ? 'Today' : dateFilter === 'week' ? 'Last 7 days' : dateFilter === 'month' ? 'Last 30 days' : 'All time'}
                     </p>
@@ -254,10 +254,10 @@ export default function Revenue() {
                 <Card className="glass">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardTitle className="text-sm font-medium text-muted-foreground">Session Revenue</CardTitle>
-                    <TrendingUp className="h-4 w-4 text-success" />
+                    
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold text-foreground">₹{summary.sessionRevenue?.toLocaleString() || 0}</div>
+                    <div className="tabular text-2xl font-semibold text-foreground">₹{summary.sessionRevenue?.toLocaleString() || 0}</div>
                     <p className="text-xs text-muted-foreground mt-1">
                       {summary.sessionCount || 0} {summary.sessionCount === 1 ? 'session' : 'sessions'}
                     </p>
@@ -267,10 +267,10 @@ export default function Revenue() {
                 <Card className="glass">
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
                     <CardTitle className="text-sm font-medium text-muted-foreground">Food & Beverages</CardTitle>
-                    <TrendingUp className="h-4 w-4 text-accent" />
+                    
                   </CardHeader>
                   <CardContent>
-                    <div className="text-2xl font-bold text-foreground">₹{summary.orderRevenue?.toLocaleString() || 0}</div>
+                    <div className="tabular text-2xl font-semibold text-foreground">₹{summary.orderRevenue?.toLocaleString() || 0}</div>
                     <p className="text-xs text-muted-foreground mt-1">
                       {summary.orderCount || 0} {summary.orderCount === 1 ? 'order' : 'orders'}
                     </p>
@@ -427,9 +427,7 @@ export default function Revenue() {
                           })}
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline" className={item.type === 'session' ? "bg-primary/10 text-primary" : "bg-accent/10 text-accent"}>
-                            {item.type}
-                          </Badge>
+                          <StatusPill tone="muted">{item.type === 'session' ? 'Session' : 'Food'}</StatusPill>
                         </TableCell>
                         <TableCell>{item.category}</TableCell>
                         <TableCell>
@@ -439,11 +437,9 @@ export default function Revenue() {
                           </div>
                         </TableCell>
                         <TableCell>{item.description}</TableCell>
-                        <TableCell className="font-bold">₹{item.amount.toLocaleString()}</TableCell>
+                        <TableCell className="tabular font-medium">₹{item.amount.toLocaleString("en-IN")}</TableCell>
                         <TableCell>
-                          <Badge variant="outline" className={item.paymentMethod === 'Online' ? "text-success border-success" : "text-warning border-warning"}>
-                            {item.paymentMethod}
-                          </Badge>
+                          <StatusPill tone="muted">{item.paymentMethod === 'Online' ? 'Online' : 'Cash'}</StatusPill>
                         </TableCell>
                       </TableRow>
                     ))

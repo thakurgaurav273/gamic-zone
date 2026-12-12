@@ -384,7 +384,7 @@ export function WalkInModal({ isOpen, onClose, onSuccess }: WalkInModalProps) {
                                                     <div key={item.id} className="flex items-center justify-between p-2 hover:bg-secondary/50 rounded-md group transition-colors">
                                                         <div className="text-sm">
                                                             <div className="font-medium">{item.name}</div>
-                                                            <div className="text-primary font-bold text-xs">₹{item.price}</div>
+                                                            <div className="tabular text-xs font-semibold text-foreground">₹{item.price}</div>
                                                         </div>
                                                         <Button
                                                             type="button"
@@ -404,7 +404,7 @@ export function WalkInModal({ isOpen, onClose, onSuccess }: WalkInModalProps) {
                                 <div className="border border-border/50 rounded-lg p-2 flex flex-col bg-card/30">
                                     <Label className="mb-2 px-1 flex justify-between">
                                         Order Cart
-                                        {cart.length > 0 && <span className="text-xs text-primary font-bold">Total: ₹{totalCartAmount}</span>}
+                                        {cart.length > 0 && <span className="tabular text-xs font-semibold text-foreground">Total: ₹{totalCartAmount}</span>}
                                     </Label>
                                     <ScrollArea className="flex-1">
                                         {cart.length === 0 ? (
@@ -428,7 +428,7 @@ export function WalkInModal({ isOpen, onClose, onSuccess }: WalkInModalProps) {
                                                             </Button>
                                                         </div>
                                                         <div className="flex items-center justify-between">
-                                                            <span className="text-xs font-bold text-primary">₹{item.price * item.quantity}</span>
+                                                            <span className="tabular text-xs font-semibold text-foreground">₹{item.price * item.quantity}</span>
                                                             <div className="flex items-center gap-2">
                                                                 <Button
                                                                     type="button"

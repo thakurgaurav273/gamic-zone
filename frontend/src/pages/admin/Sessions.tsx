@@ -376,7 +376,7 @@ export default function AdminSessions() {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {sessions.map((session) => {
             const isPaused = session.status === 'paused';
             const isHeld = session.status === 'scheduled';
@@ -398,7 +398,7 @@ export default function AdminSessions() {
                         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
                           {session.unitName || session.activityName || 'Station'}
                           {isPaused && (
-                            <Badge variant="outline" className="bg-warning/20 text-warning border-warning/50">
+                            <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning">
                               <Pause className="w-3 h-3 mr-1" />
                               Paused
                             </Badge>
@@ -424,7 +424,7 @@ export default function AdminSessions() {
                       </div>
                       <div className="flex items-center gap-2 text-sm">
                         <Phone className="w-4 h-4 text-muted-foreground" />
-                        <a href={`tel:${session.customerPhone}`} className="text-primary hover:underline">
+                        <a href={`tel:${session.customerPhone}`} className="tabular text-muted-foreground hover:text-foreground">
                           {session.customerPhone}
                         </a>
                       </div>
@@ -472,7 +472,7 @@ export default function AdminSessions() {
                       </div>
                       <div>
                         <p className="text-muted-foreground text-xs mb-1">Remaining</p>
-                        <p className="font-semibold text-primary">{formatDuration(remaining)}</p>
+                        <p className="tabular font-semibold text-foreground">{formatDuration(remaining)}</p>
                       </div>
                       {pausedDuration > 0 && (
                         <div className="col-span-2">
@@ -512,7 +512,7 @@ export default function AdminSessions() {
                           <div className="text-xs text-muted-foreground space-y-1">
                             <p>Total Players: {session.challengeData.totalPlayers}</p>
                             {session.challengeData.winner && (
-                              <p className="text-success font-medium">
+                              <p className="font-medium text-foreground">
                                 Winner: {session.challengeData.winner} (Selected by {session.challengeData.winnerSelectedBy})
                               </p>
                             )}
@@ -544,9 +544,9 @@ export default function AdminSessions() {
                       )}
                       {isPaused ? (
                         <Button
-                          variant="glow"
+                          variant="outline"
                           size="sm"
-                          className="flex-1 bg-success hover:bg-success/90"
+                          className="flex-1"
                           onClick={() => {
                             setSelectedSession(session.id);
                             setResumeDialogOpen(true);
@@ -572,12 +572,13 @@ export default function AdminSessions() {
                         </Button>
                       )}
                       <Button
-                        variant="outline-destructive"
                         size="sm"
+                        className="flex-1"
                         onClick={() => handleEndSession(session.id)}
                         disabled={isLoading}
                       >
                         <LogOut className="w-4 h-4" />
+                        End and bill
                       </Button>
                     </div>
                   </CardContent>

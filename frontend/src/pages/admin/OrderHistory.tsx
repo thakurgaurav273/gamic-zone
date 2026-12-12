@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
+import { EmptyState, ErrorState, LoadingCards, StatusPill, loadErrorMessage } from "@/components/admin/kit";
 import { ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ordersAPI } from "@/lib/api";
@@ -71,32 +71,33 @@ export default function OrderHistory() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'pending':
-        return <Badge className="bg-warning/20 text-warning border-warning/30"><Clock className="w-3 h-3 mr-1" /> Pending</Badge>;
+        return <StatusPill tone="warning">New</StatusPill>;
       case 'preparing':
-        return <Badge className="bg-primary/20 text-primary border-primary/30"><UtensilsCrossed className="w-3 h-3 mr-1" /> Preparing</Badge>;
+        return <StatusPill tone="info">Preparing</StatusPill>;
       case 'ready':
-        return <Badge className="bg-success/20 text-success border-success/30"><CheckCircle className="w-3 h-3 mr-1" /> Ready</Badge>;
+        return <StatusPill tone="free">Ready to serve</StatusPill>;
       case 'served':
       case 'completed':
-        return <Badge className="bg-success/20 text-success border-success/30 hover:bg-success/20 hover:text-success"><CheckCircle className="w-3 h-3 mr-1" /> Completed</Badge>;
+        return <StatusPill tone="muted">Served</StatusPill>;
       case 'cancelled':
-        return <Badge className="bg-destructive/20 text-destructive border-destructive/30"><XCircle className="w-3 h-3 mr-1" /> Cancelled</Badge>;
+        return <StatusPill tone="muted">Cancelled</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 
   const getPaymentStatusBadge = (status: string) => {
     switch (status) {
       case 'paid':
+        return <StatusPill tone="free">Paid online</StatusPill>;
       case 'offline':
-        return <Badge className="bg-success/20 text-success border-success/30 hover:bg-success/20 hover:text-success">Paid</Badge>;
+        return <StatusPill tone="free">Paid cash</StatusPill>;
       case 'pending':
-        return <Badge className="bg-warning/20 text-warning border-warning/30">Pending</Badge>;
+        return <StatusPill tone="warning">Not paid yet</StatusPill>;
       case 'failed':
-        return <Badge className="bg-destructive/20 text-destructive border-destructive/30">Failed</Badge>;
+        return <StatusPill tone="busy">Payment failed</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 

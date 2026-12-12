@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
+import { EmptyState, ErrorState, LoadingCards, StatusPill, loadErrorMessage } from "@/components/admin/kit";
 import { History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,27 +99,33 @@ export default function SessionHistory() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'active':
-        return <Badge className="bg-success/20 text-success border-success/30">Active</Badge>;
+        return <StatusPill tone="info">Playing</StatusPill>;
       case 'paused':
-        return <Badge className="bg-warning/20 text-warning border-warning/30 flex items-center gap-1"><Pause className="w-3 h-3" /> Paused</Badge>;
+        return <StatusPill tone="warning"><Pause className="h-3 w-3" />Paused</StatusPill>;
+      case 'scheduled':
+        return <StatusPill tone="info">Waiting to check in</StatusPill>;
       case 'completed':
       case 'ended':
-        return <Badge className="bg-primary/20 text-primary border-primary/30 hover:bg-primary/20 hover:text-primary flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Completed</Badge>;
+        return <StatusPill tone="muted">Finished</StatusPill>;
+      case 'cancelled':
+        return <StatusPill tone="muted">Cancelled</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 
   const getPaymentStatusBadge = (status: string) => {
     switch (status) {
       case 'paid':
-        return <Badge className="bg-success/20 text-success border-success/30 hover:bg-success/20 hover:text-success">Paid</Badge>;
+        return <StatusPill tone="free">Paid online</StatusPill>;
+      case 'offline':
+        return <StatusPill tone="free">Paid cash</StatusPill>;
       case 'pending':
-        return <Badge className="bg-warning/20 text-warning border-warning/30">Pending</Badge>;
+        return <StatusPill tone="warning">Not paid yet</StatusPill>;
       case 'failed':
-        return <Badge className="bg-destructive/20 text-destructive border-destructive/30">Failed</Badge>;
+        return <StatusPill tone="busy">Payment failed</StatusPill>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <StatusPill tone="muted">{status}</StatusPill>;
     }
   };
 

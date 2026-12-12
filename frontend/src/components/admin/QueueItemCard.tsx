@@ -47,7 +47,7 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
             <h3 className="truncate text-sm font-semibold text-foreground md:text-base">{entry.name}</h3>
             <a
               href={`tel:${entry.phone}`}
-              className="text-primary text-xs md:text-sm flex items-center gap-1 hover:underline"
+              className="tabular flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground md:text-sm"
             >
               <Phone className="h-3 w-3" />
               {entry.phone}
@@ -61,7 +61,7 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
               ? (entry as any).orderStatus === 'preparing'
                 ? "bg-primary/10 text-primary"
                 : (entry as any).orderStatus === 'ready'
-                  ? "bg-success/15 text-success"
+                  ? "bg-free/10 text-free"
                   : (entry as any).orderStatus === 'served'
                     ? "bg-muted/15 text-muted-foreground"
                     : "bg-warning/15 text-warning"
@@ -190,9 +190,11 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
                   : 'Assign'}
           </Button>
           <Button
-            variant="outline-destructive"
+            variant="ghost"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             size="icon-sm"
             onClick={onRemove}
+            aria-label="Remove from queue"
             disabled={entry.type === 'order' && (entry as any).orderStatus === 'served'}
           >
             <X className="h-4 w-4" />

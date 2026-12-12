@@ -108,7 +108,7 @@ export default function ChefInventory() {
             <CardTitle className="text-sm font-medium">Low Stock</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-orange-500">{lowStockItems.length}</div>
+            <div className="text-2xl font-bold text-warning">{lowStockItems.length}</div>
           </CardContent>
         </Card>
         <Card>
@@ -260,7 +260,7 @@ export default function ChefInventory() {
                             <div className="flex items-center gap-2">
                               <span>{item.currentStock || 0} {item.unit || 'pieces'}</span>
                               {item.currentStock <= item.minStockLevel && (
-                                <AlertTriangle className="h-4 w-4 text-orange-500" />
+                                <AlertTriangle className="h-4 w-4 text-warning" />
                               )}
                               <span className="text-xs text-muted-foreground">
                                 (min: {item.minStockLevel || 0})

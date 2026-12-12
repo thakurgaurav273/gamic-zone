@@ -2,7 +2,9 @@ import { Request, Response, NextFunction } from 'express';
 import Razorpay from 'razorpay';
 import type { Server as SocketIOServer } from 'socket.io';
 import type { Session } from '@prisma/client';
-import { prisma } from '../config/database.js';
+import { basePrisma, prisma } from '../config/database.js';
+import { runWithContext } from '../lib/requestContext.js';
+import { bookingPaid } from '../lib/bookingEmails.js';
 import { isUuid } from '../types/domain.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
@@ -44,9 +46,22 @@ const loadPayable = async (type: PayableType, entityId: string) => {
   return { amount: o.totalAmount, providerOrderId: o.razorpayOrderId, paid: o.paymentStatus === 'paid', paymentId: o.paymentId };
 };
 
+/** Venue of the entity a webhook is about (looked up without the tenancy filter). */
+async function webhookTenant(entityType: string, entityId: string): Promise<{ tenantId: string; branchId: string | null } | null> {
+  if (!isUuid(entityId)) return null;
+  const select = { tenantId: true, branchId: true } as const;
+  const row =
+    entityType === 'session'
+      ? await basePrisma.session.findUnique({ where: { id: entityId }, select })
+      : entityType === 'reservation'
+        ? await basePrisma.reservation.findUnique({ where: { id: entityId }, select })
+        : await basePrisma.foodOrder.findUnique({ where: { id: entityId }, select });
+  return row?.tenantId ? { tenantId: row.tenantId, branchId: row.branchId ?? null } : null;
+}
+
 const emitAdmin = async (event: string, payload: Record<string, unknown>) => {
-  const { getIO } = await import('../websocket/server.js');
-  getIO()?.of('/admin').emit(event, { ...payload, timestamp: new Date().toISOString() });
+  const { getIO, toAdmins } = await import('../websocket/server.js');
+  toAdmins(getIO())?.emit(event, { ...payload, timestamp: new Date().toISOString() });
 };
 
 const getRazorpay = (): Razorpay => {
@@ -319,6 +334,7 @@ export const verifyPayment = async (
           data: {
           reservationId: reservation.id,
           accessTokenHash: reservation.accessTokenHash,
+          customerId: reservation.customerId ?? null,
           activityId: activity.id,
           activityType: activity.type,
           unitId: unit.id,
@@ -355,7 +371,7 @@ export const verifyPayment = async (
           });
         }
 
-        const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+        const { getIO, notifyCustomerByPhone, toAdmins } = await import('../websocket/server.js');
         const io = getIO() as any;
         if (io && !held) {
           notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
@@ -366,21 +382,21 @@ export const verifyPayment = async (
           });
 
           // Instantly update admin panel
-          io.of('/admin').emit('queue_updated', {
+          toAdmins(io)?.emit('queue_updated', {
             action: 'assigned',
             entryId: reservation.id,
             type: 'reservation',
             sessionId: session.id
           });
 
-          io.of('/admin').emit('payment_completed', {
+          toAdmins(io)?.emit('payment_completed', {
             type: 'reservation',
             reservationId: entityId,
             status: 'active',
             message: 'Payment verified. Session started.',
           });
         } else if (io && held) {
-          io.of('/admin').emit('payment_completed', {
+          toAdmins(io)?.emit('payment_completed', {
             type: 'reservation',
             reservationId: entityId,
             status: 'scheduled',
@@ -393,6 +409,7 @@ export const verifyPayment = async (
           session_id: session.id,
         });
         broadcastAvailabilityChange(reservation.activityId, 'occupied');
+        bookingPaid(session.id);
 
         res.json({
           success: true,
@@ -424,10 +441,10 @@ export const verifyPayment = async (
 
         await redisUtils.delete(`reservation:${reservation.id}`);
 
-        const { getIO } = await import('../websocket/server.js');
+        const { getIO, toAdmins } = await import('../websocket/server.js');
         const io = getIO() as SocketIOServer | null;
         if (io) {
-          (io as any).of('/admin').emit('payment_completed', {
+          toAdmins(io)?.emit('payment_completed', {
             type: 'reservation',
             reservationId: entityId,
             status: 'queued',
@@ -514,10 +531,10 @@ export const markOfflinePayment = async (
 
       await redisUtils.delete(`reservation:${reservation.id}`);
 
-      const { getIO } = await import('../websocket/server.js');
+      const { getIO, toAdmins } = await import('../websocket/server.js');
       const io = getIO() as SocketIOServer | null;
       if (io) {
-        (io as any).of('/admin').emit('pending_approval', {
+        toAdmins(io)?.emit('pending_approval', {
           type: 'reservation',
           reservationId: reservation.id,
           customerName: reservation.customerName,
@@ -605,12 +622,6 @@ export const handleWebhook = async (
       throw new AppError('Invalid webhook payload', 400);
     }
 
-    const isNew = await logPaymentEvent(body, providerEventId);
-    if (!isNew) {
-      res.json({ received: true, duplicate: true });
-      return;
-    }
-
     const event = body.event;
     const payment = body?.payload?.payment?.entity || {};
     const order = body?.payload?.order?.entity;
@@ -618,18 +629,31 @@ export const handleWebhook = async (
     const entityType = notes?.type as string | undefined;
     const entityId = notes?.entityId as string | undefined;
 
+    // Webhooks come from Razorpay, not from a venue: run them as the venue that owns the booking or order.
+    const tenant = entityType && entityId ? await webhookTenant(entityType, entityId) : null;
+    const asVenue = <T>(fn: () => Promise<T>) =>
+      tenant ? runWithContext({ tenantId: tenant.tenantId, branchId: tenant.branchId, source: 'default', path: 'webhook' }, fn) : fn();
+
+    const isNew = await asVenue(() => logPaymentEvent(body, providerEventId));
+    if (!isNew) {
+      res.json({ received: true, duplicate: true });
+      return;
+    }
+
     if (event === 'payment.failed' && entityType && entityId) {
-      await applyWebhookPayment('failed', entityType, entityId, payment);
-      await emitAdmin('payment_failed', {
-        type: entityType,
-        entityId,
-        paymentId: payment.id,
-        message: 'Payment failed webhook received',
+      await asVenue(async () => {
+        await applyWebhookPayment('failed', entityType, entityId, payment);
+        await emitAdmin('payment_failed', {
+          type: entityType,
+          entityId,
+          paymentId: payment.id,
+          message: 'Payment failed webhook received',
+        });
       });
     }
 
     if (event === 'payment.captured' && entityType && entityId) {
-      await applyWebhookPayment('captured', entityType, entityId, payment);
+      await asVenue(() => applyWebhookPayment('captured', entityType, entityId, payment));
     }
 
     res.json({ received: true });

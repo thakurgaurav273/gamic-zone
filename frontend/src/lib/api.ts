@@ -1,7 +1,15 @@
 import { guestTokensHeader, saveGuestToken } from './guestAccess';
 import { getCustomerToken, signOutCustomer } from './customerAuth';
+import { playerVenue, setStaffVenue, staffVenue } from './venue';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+
+/** An API error with a machine-readable code, e.g. `email_unverified`. */
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code: string, public body: Record<string, any> = {}) {
+    super(message);
+  }
+}
 
 async function apiRequest<T>(
   endpoint: string,
@@ -11,6 +19,8 @@ async function apiRequest<T>(
   const token = localStorage.getItem('authToken');
   const guestTokens = guestTokensHeader();
   const customerToken = getCustomerToken();
+  const venue = playerVenue();
+  const staffVenueId = token ? staffVenue()?.id : null;
 
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
@@ -19,6 +29,9 @@ async function apiRequest<T>(
     ...(guestTokens && { 'X-Guest-Tokens': guestTokens }),
     // Signed-in customer (phone + OTP): lets them see and act on bookings made on any device.
     ...(customerToken && { 'X-Customer-Token': customerToken }),
+    // Venue picked from a QR code / link (players) and the venue staff signed in to.
+    ...(venue && { 'X-Venue': venue }),
+    ...(staffVenueId && { 'X-Tenant': staffVenueId }),
     ...options.headers,
   };
 
@@ -35,12 +48,19 @@ async function apiRequest<T>(
   if (!response.ok) {
     let errorMessage = `HTTP error! status: ${response.status}`;
     let errorCode: string | undefined;
+    let errorBody: Record<string, any> = {};
     try {
       const error = await response.json();
+      errorBody = error ?? {};
       errorMessage = error.error || error.message || errorMessage;
       errorCode = error.code;
     } catch {
       errorMessage = response.statusText || errorMessage;
+    }
+
+    if (errorCode && errorCode !== 'customer_auth_required') {
+      // Errors the screen can act on (e.g. "email_unverified"): keep the code and extra fields.
+      throw new ApiError(errorMessage, response.status, errorCode, errorBody);
     }
 
     if (response.status === 401 && errorCode === 'customer_auth_required') {
@@ -63,33 +83,96 @@ async function apiRequest<T>(
   return response.json();
 }
 
+export interface StaffUser {
+  id: string;
+  username: string;
+  email: string | null;
+  pendingEmail: string | null;
+  role: 'admin' | 'staff' | 'chef';
+  name: string;
+  branchId: string | null;
+}
+export interface Venue {
+  id: string;
+  name: string;
+  slug: string;
+  status?: string;
+}
+export interface AuthResult {
+  token: string;
+  user: StaffUser;
+  venue: Venue | null;
+}
+export interface TeamMember {
+  userId: string;
+  name: string;
+  username: string;
+  email: string | null;
+  role: 'admin' | 'staff' | 'chef';
+  joinedAt: string;
+  isYou: boolean;
+}
+export interface PendingInvite {
+  id: string;
+  email: string;
+  role: 'admin' | 'staff' | 'chef';
+  createdAt: string;
+  expiresAt: string;
+}
+
+const post = <T,>(endpoint: string, body: unknown) =>
+  apiRequest<T>(endpoint, { method: 'POST', body: JSON.stringify(body) });
+
+/** Keeps the sign-in and its venue together. */
+function signedIn(data: AuthResult) {
+  if (data.token) localStorage.setItem('authToken', data.token);
+  setStaffVenue(data.venue ? { id: data.venue.id, name: data.venue.name, slug: data.venue.slug } : null);
+  return data;
+}
+
 export const authAPI = {
-  register: async (username: string, email: string, password: string, name: string, role?: 'admin' | 'staff' | 'chef') => {
-    const data = await apiRequest<{ token: string; user: any }>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ username, email, password, name, role }),
-    });
-    // Registration is done by a logged-in admin for someone else: keep the admin's own session.
-    return data;
-  },
+  /** Username or email. */
+  login: async (identifier: string, password: string) =>
+    signedIn(await post<AuthResult>('/auth/login', { username: identifier, password })),
 
-  login: async (username: string, password: string) => {
-    const data = await apiRequest<{ token: string; user: any }>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    });
-    if (data.token) {
-      localStorage.setItem('authToken', data.token);
-    }
-    return data;
-  },
+  signupStatus: () => apiRequest<{ open: boolean; emailEnabled: boolean }>('/auth/signup'),
+  signup: (data: { venueName: string; name: string; email: string; password: string }) =>
+    post<{ email: string; verificationSent: boolean }>('/auth/signup', data),
+  verifyEmail: async (token: string) => signedIn(await post<AuthResult>('/auth/verify-email', { token })),
+  resendVerification: (email: string) => post<{ sent: boolean }>('/auth/resend-verification', { email }),
 
-  getProfile: async () => {
-    return apiRequest<any>('/auth/profile');
-  },
+  forgotPassword: (email: string) => post<{ sent: boolean }>('/auth/forgot-password', { email }),
+  resetPassword: async (token: string, password: string) =>
+    signedIn(await post<AuthResult>('/auth/reset-password', { token, password })),
+  changePassword: async (currentPassword: string, newPassword: string) =>
+    signedIn(await post<AuthResult>('/auth/password', { currentPassword, newPassword })),
+
+  getProfile: () => apiRequest<StaffUser & { venue: Venue | null; venueCount: number }>('/auth/profile'),
+  updateProfile: (data: { name?: string; email?: string }) =>
+    apiRequest<{ user: StaffUser; confirmationSentTo: string | null }>('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  confirmEmail: (token: string) => post<{ user: StaffUser; email: string }>('/auth/confirm-email', { token }),
+
+  team: () => apiRequest<{ members: TeamMember[]; invites: PendingInvite[] }>('/auth/team'),
+  invite: (email: string, role: TeamMember['role']) => post<{ invite: PendingInvite }>('/auth/invites', { email, role }),
+  resendInvite: (id: string) => post<{ invite: PendingInvite }>(`/auth/invites/${id}/resend`, {}),
+  revokeInvite: (id: string) => apiRequest<{ revoked: boolean }>(`/auth/invites/${id}`, { method: 'DELETE' }),
+  setRole: (userId: string, role: TeamMember['role']) =>
+    apiRequest<{ role: string }>(`/auth/team/${userId}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  removeMember: (userId: string) => apiRequest<{ removed: boolean }>(`/auth/team/${userId}`, { method: 'DELETE' }),
+
+  getInvite: (token: string) =>
+    apiRequest<{ venueName: string; email: string; role: TeamMember['role']; hasAccount: boolean }>(
+      `/auth/invite?token=${encodeURIComponent(token)}`
+    ),
+  acceptInvite: async (token: string, data: { name?: string; password: string }) =>
+    signedIn(await post<AuthResult>('/auth/invite/accept', { token, ...data })),
 
   logout: () => {
     localStorage.removeItem('authToken');
+    setStaffVenue(null);
     sessionStorage.removeItem('currentSession');
   },
 };
@@ -447,6 +530,7 @@ export const reservationsAPI = {
     duration: number;
     customerName: string;
     customerPhone: string;
+    customerEmail?: string;
     qrContext?: any;
     paymentId?: string;
     paymentStatus?: 'paid' | 'offline';
@@ -725,20 +809,38 @@ export interface CustomerBookingItem {
   createdAt: string;
 }
 
+export interface CustomerAccount {
+  id: string;
+  phone: string | null;
+  email: string | null;
+  name: string | null;
+}
+
 export const customerAPI = {
+  signInOptions: async () => apiRequest<{ email: boolean; phone: boolean }>('/customer/auth/options'),
+  requestEmailCode: async (email: string) =>
+    apiRequest<{ sent: boolean; email: string; expiresInSeconds: number }>('/customer/auth/email/request', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  verifyEmailCode: async (email: string, code: string, name?: string) =>
+    apiRequest<{ token: string; customer: CustomerAccount }>('/customer/auth/email/verify', {
+      method: 'POST',
+      body: JSON.stringify({ email, code, name }),
+    }),
   requestOtp: async (phone: string) =>
     apiRequest<{ sent: boolean; phone: string; devMode: boolean; expiresInSeconds: number }>('/customer/auth/request-otp', {
       method: 'POST',
       body: JSON.stringify({ phone }),
     }),
   verifyOtp: async (phone: string, code: string, name?: string) =>
-    apiRequest<{ token: string; customer: { id: string; phone: string; name: string | null } }>('/customer/auth/verify-otp', {
+    apiRequest<{ token: string; customer: CustomerAccount }>('/customer/auth/verify-otp', {
       method: 'POST',
       body: JSON.stringify({ phone, code, name }),
     }),
-  me: async () => apiRequest<{ customer: { id: string; phone: string; name: string | null } }>('/customer/me'),
+  me: async () => apiRequest<{ customer: CustomerAccount }>('/customer/me'),
   updateName: async (name: string) =>
-    apiRequest<{ customer: { id: string; phone: string; name: string | null } }>('/customer/me', {
+    apiRequest<{ customer: CustomerAccount }>('/customer/me', {
       method: 'PATCH',
       body: JSON.stringify({ name }),
     }),

@@ -1,3 +1,4 @@
+import { resolveCustomer } from '../middleware/customerAuth.js';
 import { Request, Response, NextFunction } from 'express';
 import { Prisma, FoodOrder, FoodOrderItem } from '@prisma/client';
 import { prisma } from '../config/database.js';
@@ -285,9 +286,11 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
     const totalAmount = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
     const guest = issueGuestToken();
+    const signedIn = await resolveCustomer(req);
     const order = await prisma.foodOrder.create({
       data: {
         accessTokenHash: guest.hash,
+        customerId: signedIn?.customerId ?? null,
         totalAmount,
         customerName,
         customerPhone,
@@ -298,10 +301,10 @@ export const createOrder = async (req: Request, res: Response, next: NextFunctio
       include: itemInclude,
     });
 
-    const { getIO, broadcastQueueUpdate } = await import('../websocket/server.js');
+    const { getIO, broadcastQueueUpdate, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
-      io.of('/admin').emit('order_created', {
+      toAdmins(io)?.emit('order_created', {
         orderId: order.id,
         customerName: order.customerName,
         customerPhone: order.customerPhone,
@@ -434,7 +437,7 @@ export const updateOrderStatus = async (req: Request, res: Response, next: NextF
     const order = await prisma.foodOrder.update({ where: { id }, data });
 
     if (status) {
-      const { getIO, notifyCustomerByPhone, notifyCustomerById } = await import('../websocket/server.js');
+      const { getIO, notifyCustomerByPhone, notifyCustomerById, toAdmins } = await import('../websocket/server.js');
       const io = getIO();
 
       const statusMessages: Record<string, string> = {
@@ -457,7 +460,7 @@ export const updateOrderStatus = async (req: Request, res: Response, next: NextF
       notifyCustomerById(order.id, 'order', 'order_status_update', payload);
 
       if (io) {
-        io.of('/admin').emit('queue_updated', { type: 'order', orderId: order.id, status: order.status });
+        toAdmins(io)?.emit('queue_updated', { type: 'order', orderId: order.id, status: order.status });
       }
     }
 

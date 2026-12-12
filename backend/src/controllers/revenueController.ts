@@ -1,3 +1,4 @@
+import { currentContext } from '../lib/requestContext.js';
 import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import { stringify } from 'csv-stringify/sync';
@@ -17,9 +18,12 @@ const parseRange = (startDate?: unknown, endDate?: unknown) => {
 /** SQL condition for one half of the revenue UNION; `alias` is the table alias (s = sessions, o = food_orders). */
 const paidWhere = (alias: 's' | 'o', range: ReturnType<typeof parseRange>) => {
   const t = Prisma.raw(alias);
+  // Raw SQL bypasses the Prisma tenancy extension, so the venue filter is written out here.
+  const ctx = currentContext();
+  const venue = ctx ? Prisma.sql` AND ${t}."tenantId" = ${ctx.tenantId}::uuid` : Prisma.empty;
   return range
-    ? Prisma.sql`${t}."paymentStatus" IN ('paid', 'offline') AND ${t}."createdAt" >= ${range.start}::timestamp AND ${t}."createdAt" <= ${range.end}::timestamp`
-    : Prisma.sql`${t}."paymentStatus" IN ('paid', 'offline')`;
+    ? Prisma.sql`${t}."paymentStatus" IN ('paid', 'offline') AND ${t}."createdAt" >= ${range.start}::timestamp AND ${t}."createdAt" <= ${range.end}::timestamp${venue}`
+    : Prisma.sql`${t}."paymentStatus" IN ('paid', 'offline')${venue}`;
 };
 
 const SESSION_AMOUNT = Prisma.sql`COALESCE(s."finalAmount", s."amount", s."baseAmount", 0)`;

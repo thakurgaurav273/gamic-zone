@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import { sessionsAPI, ordersAPI } from '@/lib/api';
 import { formatCurrency, formatDuration } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
+import { useVenue, venueName } from "@/hooks/useVenue";
 
 export default function Receipt() {
+  const venue = useVenue();
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -161,7 +163,7 @@ export default function Receipt() {
 
     const receipt = receiptData.data;
     const shareData = {
-      title: 'Receipt - A3 House of Friends',
+      title: `Receipt - ${venueName(venue, 'Joyrack')}`,
       text: `Receipt for ${receipt.customerName}\nAmount: ${formatCurrency(receipt.amount || receipt.totalAmount || receipt.baseAmount || 0)}`,
       url: window.location.href,
     };
@@ -175,7 +177,7 @@ export default function Receipt() {
       }
     } else {
       // Fallback: Copy to clipboard
-      const text = `Receipt - A3 House of Friends\nCustomer: ${receipt.customerName}\nAmount: ${formatCurrency(receipt.amount || receipt.totalAmount || receipt.baseAmount || 0)}`;
+      const text = `Receipt - ${venueName(venue, 'Joyrack')}\nCustomer: ${receipt.customerName}\nAmount: ${formatCurrency(receipt.amount || receipt.totalAmount || receipt.baseAmount || 0)}`;
       try {
         await navigator.clipboard.writeText(text);
         toast({
@@ -248,7 +250,7 @@ export default function Receipt() {
           <header className="border-b border-dashed border-border px-6 pb-5 pt-6 text-center">
             <img src="/joyrack-logo-on-light.svg" alt="Joyrack" className="mx-auto block h-7 w-auto dark:hidden" />
             <img src="/joyrack-logo-on-dark.svg" alt="Joyrack" className="mx-auto hidden h-7 w-auto dark:block" />
-            <p className="mt-2 text-sm text-muted-foreground">A3 House of Friends</p>
+            <p className="mt-2 text-sm text-muted-foreground">{venueName(venue, "")}</p>
             <p className="tabular mt-5 font-display text-[2.25rem] font-bold leading-none tracking-[-0.03em] text-foreground">{formatCurrency(total)}</p>
             <span className={cn('chip mt-3', paid ? 'bg-free/15 text-free' : 'bg-accent/15 text-accent')}>{paymentLabel}</span>
           </header>
@@ -309,7 +311,7 @@ export default function Receipt() {
             Share
           </Button>
         </div>
-        <p className="mt-6 text-center text-xs text-muted-foreground">Thanks for playing at A3 House of Friends.</p>
+        <p className="mt-6 text-center text-xs text-muted-foreground">Thanks for playing at {venueName(venue)}.</p>
       </div>
     </div>
   );

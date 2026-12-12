@@ -17,8 +17,10 @@ import { getQRContext } from '@/lib/qr-context';
 import { getCustomerProfile } from '@/lib/customerAuth';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { useVenue, venueName } from "@/hooks/useVenue";
 
 export default function BookActivity() {
+  const venue = useVenue();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -36,6 +38,7 @@ export default function BookActivity() {
   const signedIn = getCustomerProfile();
   const [customerName, setCustomerName] = useState(signedIn?.name || '');
   const [customerPhone, setCustomerPhone] = useState(signedIn?.phone || '');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -128,6 +131,7 @@ export default function BookActivity() {
           duration,
           customerName: customerName.trim(),
           customerPhone: customerPhone.replace(/\D/g, ''),
+          customerEmail: customerEmail.trim() || undefined,
           qrContext,
           paymentStatus: 'offline',
         });
@@ -182,6 +186,7 @@ export default function BookActivity() {
         duration,
         customerName: customerName.trim(),
         customerPhone: customerPhone.replace(/\D/g, ''),
+        customerEmail: customerEmail.trim() || undefined,
         qrContext,
       });
 
@@ -438,6 +443,24 @@ export default function BookActivity() {
                 />
               </div>
             </div>
+            {!signedIn?.email && (
+              <div className="space-y-2">
+                <Label htmlFor="email">
+                  Email <span className="font-normal text-muted-foreground">(optional, for your receipt)</span>
+                </Label>
+                <Input
+                  id="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  className="h-12 rounded-xl bg-card"
+                />
+              </div>
+            )}
           </section>
 
           <div className="space-y-8 lg:hidden">
@@ -471,7 +494,7 @@ export default function BookActivity() {
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <p>
                 <span className="font-semibold">Your time starts as soon as you pay.</span>{' '}
-                If you're not at A3 yet, book when you're a few minutes away.
+                If you're not at {venueName(venue)} yet, book when you're a few minutes away.
               </p>
             </div>
           )}
@@ -510,7 +533,7 @@ export default function BookActivity() {
             {!inVenue && !queueing && (
               <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Your time starts as soon as you pay. Book when you're a few minutes from A3.
+                Your time starts as soon as you pay. Book when you're a few minutes from {venueName(venue)}.
               </p>
             )}
             {queueing && (

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight, LogOut, UtensilsCrossed, Gamepad2, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { customerAPI, CustomerBookingItem } from '@/lib/api';
-import { CustomerProfile, initials, signOutCustomer } from '@/lib/customerAuth';
+import { CustomerProfile, initials, contactOf, signOutCustomer } from '@/lib/customerAuth';
 import { formatCurrency, formatDuration } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -72,11 +72,11 @@ export function AccountBookings({ customer }: { customer: CustomerProfile }) {
     <div className="space-y-6">
       <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 font-display text-sm font-bold text-primary">
-          {initials(customer.name, customer.phone)}
+          {initials(customer.name, customer.email ?? customer.phone)}
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-foreground">{customer.name || 'Signed in'}</p>
-          <p className="tabular text-sm text-muted-foreground">+91 {customer.phone}</p>
+          <p className="tabular truncate text-sm text-muted-foreground">{contactOf(customer)}</p>
         </div>
         <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={signOutCustomer}>
           <LogOut />

@@ -4,6 +4,11 @@ import { redisUtils } from '../config/redis.js';
 import { broadcastTimerUpdate, broadcastSessionEvent } from '../websocket/server.js';
 import { processWaitingQueue } from '../lib/queueManager.js';
 import { activateScheduledSession } from '../lib/sessionStart.js';
+import { runWithContext } from '../lib/requestContext.js';
+
+/** Runs `fn` as the row's venue, so its queries and staff events stay inside that venue. */
+const inVenue = <T>(row: { tenantId: string | null; branchId?: string | null }, fn: () => T): T =>
+  row.tenantId ? runWithContext({ tenantId: row.tenantId, branchId: row.branchId ?? null, source: 'default', path: 'cron' }, fn) : fn();
 
 cron.schedule('* * * * *', async () => {
   try {
@@ -13,11 +18,12 @@ cron.schedule('* * * * *', async () => {
 
     const sessionsToStart = await prisma.session.findMany({
       where: { status: 'scheduled', startTime: { lte: now, gte: lookBack } },
-      select: { id: true },
+      select: { id: true, tenantId: true, branchId: true },
     });
 
-    for (const { id } of sessionsToStart) {
-      const started = await activateScheduledSession(id, 'auto');
+    for (const row of sessionsToStart) {
+      const id = row.id;
+      const started = await inVenue(row, () => activateScheduledSession(id, 'auto'));
       if (started) console.log('✅ Auto-started session:', id);
     }
   } catch (error) {
@@ -32,7 +38,7 @@ cron.schedule('*/30 * * * * *', async () => {
       where: { status: 'active', endTime: { lte: now } },
     });
 
-    for (const session of sessionsToEnd) {
+    for (const session of sessionsToEnd) await inVenue(session, async () => {
       await prisma.session.update({
         where: { id: session.id },
         data: { status: 'completed', endTime: now, actualEndTime: now },
@@ -65,7 +71,7 @@ cron.schedule('*/30 * * * * *', async () => {
       });
 
       console.log('✅ Auto-ended session:', session.id);
-    }
+    });
   } catch (error) {
     console.error('Error auto-ending sessions:', error);
   }
@@ -104,7 +110,7 @@ cron.schedule('*/10 * * * * *', async () => {
         is_paused: isPaused.toString(),
       });
 
-      broadcastTimerUpdate(session.id, elapsed, remaining);
+      inVenue(session, () => broadcastTimerUpdate(session.id, elapsed, remaining));
     }
   } catch (error) {
     console.error('Error broadcasting timers:', error);
@@ -148,10 +154,12 @@ cron.schedule('* * * * *', async () => {
     });
 
     for (const session of sessions) {
-      broadcastSessionEvent('session_ending_soon', {
-        session_id: session.id,
-        remaining_seconds: Math.floor((new Date(session.endTime).getTime() - now.getTime()) / 1000),
-      });
+      inVenue(session, () =>
+        broadcastSessionEvent('session_ending_soon', {
+          session_id: session.id,
+          remaining_seconds: Math.floor((new Date(session.endTime).getTime() - now.getTime()) / 1000),
+        })
+      );
     }
   } catch (error) {
     console.error('Error sending warnings:', error);

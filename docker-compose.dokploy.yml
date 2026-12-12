@@ -68,7 +68,18 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       SEED_TENANT_SLUG: ${SEED_TENANT_SLUG:-a3-house}
       SEED_TENANT_NAME: ${SEED_TENANT_NAME:-A3 House of Friends}
-      TENANCY_MODE: ${TENANCY_MODE:-log}
+      # enforce = each venue only ever sees its own data (required for venue sign-up). log/off are for debugging only.
+      TENANCY_MODE: ${TENANCY_MODE:-enforce}
+      # Venue sign-up from the site: open | closed (closed shows a "talk to us" page instead)
+      VENUE_SIGNUP: ${VENUE_SIGNUP:-open}
+      # Email (Resend). Without RESEND_API_KEY: no sign-up, password reset, invites or email sign-in codes.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Joyrack <no-reply@rentrik.in>}
+      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
+      # Links in emails point here
+      APP_URL: ${PUBLIC_APP_URL:-https://app-joyrack.rentrik.in}
+      # on = email venue admins on every paid booking
+      BOOKING_ALERTS: ${BOOKING_ALERTS:-on}
       # Phone sign-in. Empty = off. "dev" = fixed code OTP_DEV_CODE (demo only, anyone can sign in as any number)
       OTP_PROVIDER: ${OTP_PROVIDER:-}
       OTP_DEV_CODE: ${OTP_DEV_CODE:-123456}
@@ -98,6 +109,7 @@ services:
         # Baked into the bundle at build time: change them, then redeploy
         VITE_API_URL: ${PUBLIC_API_URL:-https://api-joyrack.rentrik.in/api}
         VITE_WS_URL: ${PUBLIC_WS_URL:-https://api-joyrack.rentrik.in}
+        VITE_SITE_URL: ${PUBLIC_SITE_URL:-https://joyrack.rentrik.in}
     restart: unless-stopped
     expose:
       - "80"

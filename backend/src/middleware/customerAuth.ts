@@ -16,7 +16,9 @@ const TTL = '30d';
 export interface CustomerClaims {
   customerId: string;
   tenantId: string;
-  phone: string;
+  /** Only a phone the customer proved with a code: it unlocks every booking made with that number. */
+  phone: string | null;
+  email: string | null;
 }
 
 export interface CustomerRequest extends Request {
@@ -24,7 +26,7 @@ export interface CustomerRequest extends Request {
 }
 
 export const signCustomerToken = (c: CustomerClaims): string =>
-  jwt.sign({ typ: 'customer', tid: c.tenantId, phone: c.phone }, jwtSecret(), {
+  jwt.sign({ typ: 'customer', tid: c.tenantId, phone: c.phone ?? undefined, email: c.email ?? undefined }, jwtSecret(), {
     subject: c.customerId,
     audience: AUDIENCE,
     expiresIn: TTL,
@@ -44,10 +46,15 @@ export async function resolveCustomer(req: Request): Promise<CustomerClaims | nu
   if (!token) return null;
   try {
     const decoded = jwt.verify(token, jwtSecret(), { audience: AUDIENCE }) as jwt.JwtPayload;
-    if (decoded.typ !== 'customer' || !decoded.sub || !decoded.tid || !decoded.phone) return null;
+    if (decoded.typ !== 'customer' || !decoded.sub || !decoded.tid || (!decoded.phone && !decoded.email)) return null;
     const tenantId = await requestTenantId();
     if (tenantId && tenantId !== decoded.tid) return null; // token from another venue
-    return { customerId: decoded.sub, tenantId: decoded.tid, phone: String(decoded.phone) };
+    return {
+      customerId: decoded.sub,
+      tenantId: decoded.tid,
+      phone: decoded.phone ? String(decoded.phone) : null,
+      email: decoded.email ? String(decoded.email) : null,
+    };
   } catch {
     return null;
   }
@@ -56,7 +63,7 @@ export async function resolveCustomer(req: Request): Promise<CustomerClaims | nu
 export const requireCustomer = async (req: CustomerRequest, res: Response, next: NextFunction): Promise<void> => {
   const customer = await resolveCustomer(req);
   if (!customer) {
-    res.status(401).json({ error: 'Please sign in with your phone number.', code: 'customer_auth_required' });
+    res.status(401).json({ error: 'Please sign in again.', code: 'customer_auth_required' });
     return;
   }
   req.customer = customer;

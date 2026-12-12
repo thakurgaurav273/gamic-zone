@@ -1,3 +1,4 @@
+import { bookingPaid } from '../lib/bookingEmails.js';
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/database.js';
 import { withClaimedUnit } from '../lib/units.js';
@@ -119,6 +120,7 @@ export const approveCashPayment = async (
       data: {
       reservationId: reservation.id,
       accessTokenHash: reservation.accessTokenHash,
+      customerId: reservation.customerId ?? null,
       activityId: activityId,
       activityType: activityType,
       unitId: assignedUnitId!,
@@ -154,8 +156,9 @@ export const approveCashPayment = async (
     });
 
     broadcastAvailabilityChange(reservation.activityId, 'occupied');
+    bookingPaid(session.id);
 
-    const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+    const { getIO, notifyCustomerByPhone, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       notifyCustomerByPhone(reservation.customerPhone, 'session_started', {
@@ -181,14 +184,14 @@ export const approveCashPayment = async (
         timestamp: new Date().toISOString(),
       });
 
-      io.of('/admin').emit('approval_processed', {
+      toAdmins(io)?.emit('approval_processed', {
         reservationId: reservation.id,
         sessionId: session.id,
         status: 'payment_confirmed',
         action: 'approved',
       });
 
-      io.of('/admin').emit('queue_updated', {
+      toAdmins(io)?.emit('queue_updated', {
         action: 'approved',
         reservationId: reservation.id,
         sessionId: session.id,
@@ -237,7 +240,7 @@ export const rejectCashPayment = async (
 
     await redisUtils.delete(`reservation:${reservation.id}`);
 
-    const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+    const { getIO, notifyCustomerByPhone, toAdmins } = await import('../websocket/server.js');
     const io = getIO();
     if (io) {
       notifyCustomerByPhone(reservation.customerPhone, 'booking_rejected', {
@@ -247,7 +250,7 @@ export const rejectCashPayment = async (
         timestamp: new Date().toISOString(),
       });
 
-      io.of('/admin').emit('approval_processed', {
+      toAdmins(io)?.emit('approval_processed', {
         reservationId: reservation.id,
         action: 'rejected',
       });

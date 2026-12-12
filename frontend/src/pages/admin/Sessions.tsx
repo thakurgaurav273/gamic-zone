@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sessionsAPI } from "@/lib/api";
+import { BillDialog } from "@/components/admin/CounterDialogs";
 import { useToast } from "@/hooks/use-toast";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { PauseSessionDialog } from "@/components/PauseSessionDialog";
@@ -39,6 +40,7 @@ export default function AdminSessions() {
   const [pauseDialogOpen, setPauseDialogOpen] = useState(false);
   const [resumeDialogOpen, setResumeDialogOpen] = useState(false);
   const [winnerDialogOpen, setWinnerDialogOpen] = useState(false);
+  const [billFor, setBillFor] = useState<any | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [timerData, setTimerData] = useState<Record<string, { elapsed: number; remaining: number }>>({});
   const isEndingRef = useRef<Set<string>>(new Set());
@@ -263,42 +265,13 @@ export default function AdminSessions() {
     }
   };
 
-  const handleEndSession = async (sessionId: string) => {
-    if (isEndingRef.current.has(sessionId)) return;
-
-    confirm({
-      title: "End Session?",
-      description: "Are you sure you want to end this session? This action cannot be undone.",
-      variant: "destructive",
-      confirmText: "End Session",
-      cancelText: "Cancel",
-      onConfirm: async () => {
-        if (isEndingRef.current.has(sessionId)) return;
-        isEndingRef.current.add(sessionId);
-        setActionLoading(sessionId);
-
-        try {
-          await sessionsAPI.end(sessionId);
-          toast({
-            title: "Session Ended",
-            description: "The session has been ended successfully.",
-          });
-          await loadSessions();
-        } catch (error: any) {
-          toast({
-            title: "Error",
-            description: error.message || "Failed to end session.",
-            variant: "destructive",
-          });
-          isEndingRef.current.delete(sessionId);
-          throw error;
-        } finally {
-          setActionLoading(null);
-          setTimeout(() => {
-            isEndingRef.current.delete(sessionId);
-          }, 1000);
-        }
-      },
+  const handleEndSession = (sessionId: string) => {
+    const session = sessions.find((x: any) => x.id === sessionId);
+    setBillFor({
+      id: sessionId,
+      customerName: session?.customerName,
+      unitName: session?.unitName || session?.activityName,
+      paymentStatus: session?.paymentStatus,
     });
   };
 
@@ -657,6 +630,7 @@ export default function AdminSessions() {
         </>
       )}
       <ConfirmationDialog />
+      <BillDialog open={!!billFor} onOpenChange={(v) => !v && setBillFor(null)} session={billFor} onDone={loadSessions} />
     </div>
   );
 }

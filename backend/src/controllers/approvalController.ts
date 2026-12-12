@@ -1,4 +1,5 @@
 import { bookingPaid } from '../lib/bookingEmails.js';
+import { pickFreeUnit, startReservationOnUnit } from '../lib/stations.js';
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/database.js';
 import { withClaimedUnit } from '../lib/units.js';
@@ -81,74 +82,14 @@ export const approveCashPayment = async (
       throw new AppError('Reservation is not pending approval', 400);
     }
 
-    let assignedUnitId: string | null = unitId || reservation.unitId;
-
-    if (unitId) {
-      const unit = await prisma.activityUnit.findUnique({ where: { id: unitId } });
-      if (!unit) {
-        throw new AppError('Unit not found', 404);
-      }
-      if (unit.status !== 'available') {
-        throw new AppError('Unit is not available', 400);
-      }
-    } else {
-      const availableUnit = await findAvailableUnit(reservation.activityId);
-      if (!availableUnit) {
-        throw new AppError('No units available for this activity', 400);
-      }
-      assignedUnitId = availableUnit.id;
+    // The counter took the cash: start on the chosen station, else the booked one, else any free one.
+    const unit = await pickFreeUnit(reservation.activityId, unitId || reservation.unitId);
+    if (!unit) {
+      throw new AppError(unitId ? 'That station is no longer free.' : 'No station of this activity is free right now.', 409);
     }
-
-    await prisma.reservation.update({
-      where: { id: reservation.id },
-      data: { status: 'payment_confirmed', unitId: assignedUnitId, paymentId: 'offline', confirmedAt: new Date() },
-    });
-
-    await redisUtils.delete(`reservation:${reservation.id}`);
-
+    const session = await startReservationOnUnit(reservation, unit.id, 'offline');
     const activityId = reservation.activityId;
-    const activityType = reservation.activity.type;
-
-    if (!activityType) {
-      throw new AppError('Activity type is required', 400);
-    }
-
-    const startTime = new Date();
-    const endTime = new Date(startTime.getTime() + reservation.durationMinutes * 60 * 1000);
-
-    const session = await withClaimedUnit(assignedUnitId!, () => prisma.session.create({
-      data: {
-      reservationId: reservation.id,
-      accessTokenHash: reservation.accessTokenHash,
-      customerId: reservation.customerId ?? null,
-      activityId: activityId,
-      activityType: activityType,
-      unitId: assignedUnitId!,
-      startTime,
-      endTime,
-      durationMinutes: reservation.durationMinutes,
-      duration: reservation.durationMinutes,
-      baseAmount: reservation.amount,
-      amount: reservation.amount,
-      status: 'active',
-      actualStartTime: startTime,
-      customerName: reservation.customerName,
-      customerPhone: reservation.customerPhone,
-      qrContext: reservation.qrContext ?? {},
-      paymentStatus: 'offline',
-      },
-    }));
-
-    await prisma.waitingQueue.updateMany({
-      where: { reservationId: reservation.id, status: 'waiting' },
-      data: { status: 'assigned', assignedAt: new Date(), sessionId: session.id },
-    });
-
-    await redisUtils.setSessionState(session.id, {
-      status: 'active',
-      started_at: startTime.getTime().toString(),
-      elapsed_seconds: '0',
-    });
+    const startTime = session.actualStartTime ?? session.startTime;
 
     broadcastSessionEvent('booking_confirmed', {
       reservation_id: reservation.id,

@@ -7,6 +7,7 @@ import {
   getActiveSessions,
   getAllSessions,
   extendSession,
+  settleSession,
   endSession,
   getSessionsByPhone,
   pauseSession,
@@ -43,6 +44,7 @@ router.post('/:id/check-in', publicWriteLimiter, ownerOrStaff, checkInSession);
 router.get('/history', authenticate, requireStaff, getAllSessions);
 router.get('/', authenticate, requireStaff, getActiveSessions);
 router.post('/:id/extend', authenticate, requireStaff, extendSession);
+router.post('/:id/settle', authenticate, requireStaff, settleSession);
 router.post('/:id/select-winner', authenticate, requireStaff, selectWinner);
 router.delete('/:id', authenticate, requireStaff, deleteSession);
 

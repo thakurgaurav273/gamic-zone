@@ -258,6 +258,13 @@ export const sessionsAPI = {
     });
   },
 
+  /** Counter: record how the session was paid (cash, UPI or card). */
+  settle: async (id: string, method: 'cash' | 'upi' | 'card') =>
+    apiRequest<{ id: string; paymentStatus: string; method: string; amount: number }>(`/sessions/${id}/settle`, {
+      method: 'POST',
+      body: JSON.stringify({ method }),
+    }),
+
   end: async (id: string) => {
     return apiRequest<any>(`/sessions/${id}/end`, {
       method: 'POST',
@@ -460,10 +467,10 @@ export const queueAPI = {
     return apiRequest<any>(`/queue/status/${reservationId}`);
   },
 
-  assign: async (entryId: string, type: 'reservation' | 'order' | 'session') => {
+  assign: async (entryId: string, type: 'reservation' | 'order' | 'session', unitId?: string) => {
     return apiRequest<any>('/queue/assign', {
       method: 'POST',
-      body: JSON.stringify({ entryId, type }),
+      body: JSON.stringify({ entryId, type, unitId }),
     });
   },
 

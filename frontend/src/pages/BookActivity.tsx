@@ -6,7 +6,7 @@ import { ActivityArt, artKindFor } from '@/components/ActivityArt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { activitiesAPI, reservationsAPI } from '@/lib/api';
+import { activitiesAPI, reservationsAPI, ApiError } from '@/lib/api';
 import { ActivityType, QRContext, BookingRequest } from '@/lib/types';
 import { formatCurrency, formatDuration } from '@/lib/types';
 import { calculateActivityPrice, isPeakHour } from '@/lib/constants';
@@ -124,8 +124,9 @@ export default function BookActivity() {
     }
 
     let unitToBook = selectedUnitId || (availableUnits.length > 0 ? availableUnits[0].id : null);
-    
-    if (availableUnits.length === 0) {
+
+    // Joins the waiting list: when everything is busy, or when people are already waiting for a station.
+    const joinWaitingList = async () => {
       try {
         const queueResult = await reservationsAPI.joinQueue({
           activityId: activity.id,
@@ -175,6 +176,11 @@ export default function BookActivity() {
         });
         return;
       }
+    };
+
+    if (availableUnits.length === 0) {
+      await joinWaitingList();
+      return;
     }
 
     setIsSubmitting(true);
@@ -240,6 +246,12 @@ export default function BookActivity() {
         },
       });
     } catch (error: any) {
+      if (error instanceof ApiError && error.code === 'queue_waiting') {
+        // Someone was here first: queue up behind them instead of failing.
+        toast({ title: 'People are waiting for this', description: "We've added you to the line. You're next after them." });
+        await joinWaitingList();
+        return;
+      }
       toast({
         title: 'Booking Failed',
         description: error.message || 'Could not create booking. Please try again.',

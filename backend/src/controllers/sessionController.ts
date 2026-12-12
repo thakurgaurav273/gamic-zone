@@ -53,7 +53,15 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
 
     // Fairness: whoever is already waiting for this activity gets the next free station, unless the counter
     // deliberately overrides it.
-    if (!(staff && req.body.skipQueue === true)) await assertNobodyWaiting(activity.id);
+    if (!(staff && req.body.skipQueue === true)) {
+      try {
+        await assertNobodyWaiting(activity.id);
+      } catch (err) {
+        // Staff see who is waiting; players never see another customer's name or booking.
+        if (staff) throw err;
+        throw new AppError("People are already waiting for this. Join the queue and you'll be next after them.", 409, 'queue_waiting');
+      }
+    }
 
     // Someone may be paying online for this exact station right now.
     const payingOnline = await prisma.reservation.count({
@@ -380,10 +388,15 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
 
     let finalAmount = session.amount || 0;
 
-    if (!session.isChallengeSession) {
+    // Paid up front (online or at the counter): the bill stays what they paid; there is no refund flow, so
+    // lowering it would make Revenue disagree with the money actually taken.
+    // Pay-at-the-end: charge the time played, but never less than the activity's minimum.
+    const prepaid = session.paymentStatus === 'paid' || session.paymentStatus === 'offline';
+    if (!session.isChallengeSession && !prepaid) {
       const activity = await prisma.activity.findUnique({ where: { id: session.activityId } });
       if (activity && actualUsageMinutes < session.duration) {
-        finalAmount = calculateActivityPrice(activity, actualUsageMinutes, isPeakHour(actualStartTime));
+        const billable = Math.max(actualUsageMinutes, activity.minimumDuration || 0);
+        finalAmount = Math.min(session.amount || Infinity, calculateActivityPrice(activity, billable, isPeakHour(actualStartTime)));
       }
     }
 

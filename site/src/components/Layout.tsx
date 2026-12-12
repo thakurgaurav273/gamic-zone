@@ -38,7 +38,7 @@ function Header() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <a href={`${APP_URL}/admin/login`} className="hidden rounded-md px-3.5 py-2 text-sm font-medium text-mute hover:text-ink lg:inline-block">Venue login</a>
-          <Link to="/contact" className="btn-primary hidden h-10 sm:inline-flex">Book a demo</Link>
+          <a href={`${APP_URL}/admin/signup`} className="btn-primary hidden h-10 sm:inline-flex">Create venue account</a>
           <button
             type="button"
             className="btn-ghost h-10 w-10 px-0 md:hidden"
@@ -65,7 +65,10 @@ function Header() {
               <a href={`${APP_URL}/admin/login`} className="block rounded-md px-3 py-3 text-base font-medium text-mute">Venue login</a>
             </li>
             <li className="pt-2">
-              <Link to="/contact" className="btn-primary w-full">Book a demo</Link>
+              <a href={`${APP_URL}/admin/signup`} className="btn-primary w-full">Create venue account</a>
+            </li>
+            <li className="pt-2">
+              <Link to="/contact" className="btn-ghost w-full">Book a demo</Link>
             </li>
           </ul>
         </nav>
@@ -96,6 +99,7 @@ function Footer() {
           <p className="text-sm font-semibold text-ink">Talk to us</p>
           <ul className="mt-3 space-y-2 text-sm text-mute">
             <li><Link className="hover:text-ink" to="/contact">Book a demo</Link></li>
+            <li><a className="hover:text-ink" href={`${APP_URL}/admin/signup`}>Create venue account</a></li>
             <li><a className="hover:text-ink" href={`${APP_URL}/admin/login`}>Venue login</a></li>
             <li><a className="hover:text-ink" href={APP_URL}>Try the player app</a></li>
             <li><a className="hover:text-ink" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></li>

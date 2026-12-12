@@ -42,6 +42,9 @@ Open the **Environment** tab and paste `.env.dokploy.example`, filled in:
 - `RAZORPAY_*`: from the Razorpay dashboard. Leave empty to take only counter payments.
 - `OTP_PROVIDER`: leave **empty** (phone sign-in off) until an SMS/WhatsApp provider is added.
   `dev` turns on the fixed code `123456` for anyone: private demos only.
+- `RESEND_API_KEY`, `EMAIL_FROM`: email through Resend (see "Email" below). Without a key there is no venue
+  sign-up, password reset, staff invite or player email sign-in.
+- `TENANCY_MODE=enforce`: every venue only sees its own data. Keep it on; venue sign-up refuses to open without it.
 
 `PUBLIC_*` and `CONTACT_EMAIL` are baked into the app and site at build time. Change them, then redeploy.
 
@@ -82,9 +85,32 @@ starting on a half-migrated database.
 The database lives in the `pgdata` volume. Set up a scheduled backup in Dokploy (**Volume Backups**
 on the compose service, or a cron `pg_dump` to S3-compatible storage) before taking real bookings.
 
-## Adding another venue
+## Email (Resend)
 
-1. Create its tenant and branch (seed script or SQL).
+1. In Resend, add the domain `rentrik.in` and create the DNS records it lists (SPF, DKIM, and the MX for the
+   bounce subdomain) at your DNS provider. Wait until Resend shows it as **Verified**.
+2. Create an API key with **Sending access** and put it in `RESEND_API_KEY`.
+3. `EMAIL_FROM` must use that domain, e.g. `Joyrack <no-reply@rentrik.in>`. `EMAIL_REPLY_TO` is where replies go.
+4. Redeploy. Test: open `/admin/forgot-password` on the app and ask for a link for your admin email.
+
+Emails sent: confirm email (venue sign-up), password reset, staff invites, email change, player sign-in codes,
+booking confirmations to players who gave an email, and a "new booking" email to venue admins
+(`BOOKING_ALERTS=off` stops that one).
+
+## Venue accounts
+
+- New venues sign up at `https://app-joyrack.rentrik.in/admin/signup` (linked from the site). They confirm
+  their email, then land in their own empty admin panel. `VENUE_SIGNUP=closed` turns sign-up off.
+- Each venue's players book at `https://app-joyrack.rentrik.in/?v=<venue-slug>`. The admin **Team** page shows
+  the link to print as a QR code. Without `?v=` the app shows the original venue (`SEED_TENANT_SLUG`).
+- Owners invite staff and kitchen from **Team**; each person sets their own password from the email.
+- Everyone signs in with email or username at `/admin/login`, and can reset a forgotten password by email.
+  An account without an email (like the first `admin`) should add one under **Account** first.
+- Payments: every venue uses the Razorpay keys in this environment for now.
+
+## Adding a venue on its own domain
+
+1. Create the venue by sign-up (above), or its tenant and branch by SQL.
 2. Dokploy **Domains**: add `xyz.rentrik.in` to the `frontend` service, port 80, and redeploy.
 3. Map the hostname to the venue:
 
@@ -93,8 +119,7 @@ on the compose service, or a cron `pg_dump` to S3-compatible storage) before tak
    VALUES (gen_random_uuid(), '<tenant id>', '<branch id or NULL>', 'xyz.rentrik.in', now(), now(), now());
    ```
 
-4. With more than one venue, set `DEFAULT_TENANT_SLUG` so requests without a mapped domain stay with
-   the original venue, and turn on tenant enforcement before going live (it is log-only today).
+4. Requests without a mapped domain or `?v=` link use `DEFAULT_TENANT_SLUG`, else `SEED_TENANT_SLUG`.
 
 `FRONTEND_URL` already allows `https://*.rentrik.in`, so the API accepts the new subdomain without changes.
 

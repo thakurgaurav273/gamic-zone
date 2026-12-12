@@ -9,6 +9,7 @@ import { queueAPI } from "@/lib/api";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useConfirmation } from "@/components/ui/confirmation-dialog";
+import { EmptyState, ErrorState, LoadingCards, PageHeader, loadErrorMessage } from "@/components/admin/kit";
 import { Button } from "@/components/ui/button";
 import { UserPlus } from "lucide-react";
 import { WalkInModal } from "@/components/admin/WalkInModal";
@@ -42,6 +43,7 @@ export default function AdminQueue() {
   const [allQueue, setAllQueue] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
   const authToken = localStorage.getItem('authToken');
@@ -58,13 +60,10 @@ export default function AdminQueue() {
       const response = await queueAPI.getQueue(); // Load all data
       setAllQueue(response.queue || []);
       setStats(response.stats);
+      setLoadError(null);
     } catch (error: any) {
       console.error('Error loading queue:', error);
-      toast({
-        title: 'Error',
-        description: error.message || 'Failed to load queue data',
-        variant: 'destructive',
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -244,53 +243,47 @@ export default function AdminQueue() {
   return (
     <>
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <Users className="w-6 h-6 text-primary" />
-          <h2 className="text-lg md:text-xl font-bold text-foreground">Queue Management</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={() => setIsWalkInModalOpen(true)}
-            variant="outline"
-            size="sm"
-            className="flex items-center gap-2"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span className="hidden sm:inline">Add Walk-In</span>
-          </Button>
-          <button
-            onClick={loadQueue}
-            disabled={refreshing}
-            className="p-2 rounded-lg hover:bg-secondary transition-colors"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            <span className="sr-only">Refresh</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Queue"
+        description="Players waiting for a station and food orders waiting for the kitchen, oldest first."
+        actions={
+          <>
+            <Button variant="outline" size="icon" onClick={loadQueue} disabled={refreshing} aria-label="Refresh">
+              <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+            </Button>
+            <Button onClick={() => setIsWalkInModalOpen(true)}>
+              <UserPlus />
+              Add walk-in
+            </Button>
+          </>
+        }
+      />
+      {loadError && !loading && allQueue.length === 0 ? (
+        <ErrorState message={loadError} onRetry={loadQueue} />
+      ) : (
+      <>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabType)} className="mb-6">
-        <TabsList className="grid w-full grid-cols-3 mb-4 bg-muted/50">
-          <TabsTrigger value="all" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+        <TabsList className="mb-4 grid w-full grid-cols-3 sm:inline-flex sm:w-auto">
+          <TabsTrigger value="all" className="flex items-center gap-2">
             <Users className="w-4 h-4" />
             All
-            <span className="ml-1 px-1.5 py-0.5 rounded-md bg-background/50 text-xs font-medium">
+            <span className="tabular ml-1 rounded bg-background/60 px-1.5 text-xs font-medium">
               {allQueue.length}
             </span>
           </TabsTrigger>
-          <TabsTrigger value="bookings" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+          <TabsTrigger value="bookings" className="flex items-center gap-2">
             <Gamepad2 className="w-4 h-4" />
-            Game Bookings
-            <span className="ml-1 px-1.5 py-0.5 rounded-md bg-background/50 text-xs font-medium">
+            Stations
+            <span className="tabular ml-1 rounded bg-background/60 px-1.5 text-xs font-medium">
               {bookingsCount}
             </span>
           </TabsTrigger>
-          <TabsTrigger value="orders" className="flex items-center gap-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+          <TabsTrigger value="orders" className="flex items-center gap-2">
             <UtensilsCrossed className="w-4 h-4" />
-            Food Orders
-            <span className="ml-1 px-1.5 py-0.5 rounded-md bg-background/50 text-xs font-medium">
+            Food
+            <span className="tabular ml-1 rounded bg-background/60 px-1.5 text-xs font-medium">
               {ordersCount}
             </span>
           </TabsTrigger>
@@ -324,31 +317,24 @@ export default function AdminQueue() {
                 key={filter.id}
                 onClick={() => setActiveFilter(filter.id)}
                 className={cn(
-                  "flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all text-sm border-2",
+                  "flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors",
                   activeFilter === filter.id
-                    ? "bg-primary text-primary-foreground border-primary shadow-lg"
-                    : "bg-card/50 text-foreground border-border/50 hover:border-primary/40 hover:bg-card"
+                    ? "border-primary/40 bg-primary/10 text-foreground"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
                 )}
               >
                 {filter.icon && (
                   <span className={cn(
                     "flex items-center",
-                    activeFilter === filter.id ? "text-primary-foreground" : "text-primary/70"
+                    activeFilter === filter.id ? "text-primary" : "text-muted-foreground"
                   )}>
                     {filter.icon}
                   </span>
                 )}
-                <span className={cn(
-                  activeFilter === filter.id ? "text-primary-foreground" : "text-foreground"
-                )}>
+                <span>
                   {filter.label}
                 </span>
-                <span className={cn(
-                  "px-2 py-0.5 rounded-md text-xs font-bold min-w-[24px] text-center",
-                  activeFilter === filter.id
-                    ? "bg-primary-foreground/25 text-primary-foreground"
-                    : "bg-muted/80 text-foreground"
-                )}>
+                <span className="tabular min-w-[20px] rounded bg-raised px-1.5 text-center text-xs">
                   {count}
                 </span>
               </button>
@@ -367,6 +353,8 @@ export default function AdminQueue() {
           <QueueGrid queue={filteredQueue} loading={loading} onAssign={handleAssign} onRemove={handleRemove} />
         </TabsContent>
       </Tabs>
+      </>
+      )}
 
       <ConfirmationDialog />
       <WalkInModal
@@ -391,26 +379,16 @@ function QueueGrid({
   onRemove: (entry: any) => void;
 }) {
   if (loading) {
-    return (
-      <div className="text-center py-12">
-        <div className="text-muted-foreground">Loading queue...</div>
-      </div>
-    );
+    return <LoadingCards count={3} />;
   }
 
   if (queue.length === 0) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="text-center py-12 md:py-16"
-      >
-        <div className="flex justify-center mb-4">
-          <PartyPopper className="w-12 h-12 md:w-16 md:h-16 text-primary/60" />
-        </div>
-        <h3 className="text-lg md:text-xl font-bold text-foreground mb-2">No one waiting!</h3>
-        <p className="text-muted-foreground text-sm md:text-base">Queue is empty for this category.</p>
-      </motion.div>
+      <EmptyState
+        icon={Users}
+        title="Nobody's waiting"
+        body="When every station is busy, players who book join this queue. You assign them the moment a station frees up."
+      />
     );
   }
 

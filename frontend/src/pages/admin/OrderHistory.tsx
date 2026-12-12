@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
+import { ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ordersAPI } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -26,6 +28,7 @@ export default function OrderHistory() {
   const { toast } = useToast();
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [limit] = useState(20);
   const [offset, setOffset] = useState(0);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -56,13 +59,10 @@ export default function OrderHistory() {
 
       setOrders(processed);
       setTotal(filtered.length);
+      setLoadError(null);
     } catch (error: any) {
       console.error('Failed to load order history:', error);
-      toast({
-        title: "Error",
-        description: "Failed to load order history.",
-        variant: "destructive",
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -113,27 +113,17 @@ export default function OrderHistory() {
   const totalPages = Math.ceil(total / limit);
   const currentPage = Math.floor(offset / limit) + 1;
 
-  if (loading && orders.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 -mx-4 md:-mx-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Order History</h1>
-          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-            View all food and beverage orders
-          </p>
+          <h1 className="font-sans text-[1.5rem] font-semibold leading-tight tracking-[-0.015em] text-foreground">Order history</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Every food and drink order, newest first.</p>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-full sm:w-[180px]">
-              <Filter className="w-4 h-4 mr-2" />
+              <Filter className="h-4 w-4 text-muted-foreground" />
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
             <SelectContent>
@@ -157,12 +147,21 @@ export default function OrderHistory() {
         </div>
       </div>
 
-      {orders.length === 0 ? (
-        <Card className="glass text-center py-12">
-          <CardContent>
-            <p className="text-muted-foreground">No order history found.</p>
-          </CardContent>
-        </Card>
+      {loading && orders.length === 0 ? (
+        <LoadingCards count={6} />
+      ) : loadError && orders.length === 0 ? (
+        <ErrorState message={loadError} onRetry={loadOrders} />
+      ) : orders.length === 0 ? (
+        statusFilter !== 'all' ? (
+          <EmptyState
+            icon={Filter}
+            title="Nothing with this status"
+            body="No orders have this status. Try another filter."
+            action={<Button variant="outline" onClick={() => setStatusFilter('all')}>Show all</Button>}
+          />
+        ) : (
+          <EmptyState icon={ReceiptText} title="No food orders yet" body="Orders placed from players' phones or at the counter are listed here." />
+        )
       ) : (
         <>
           <div className="w-full">
@@ -175,7 +174,7 @@ export default function OrderHistory() {
                   transition={{ delay: index * 0.05 }}
                   className="w-full"
                 >
-                  <Card className="glass border-primary/20 hover:border-primary/30 transition-all w-full h-full flex flex-col">
+                  <Card className="flex h-full w-full flex-col">
                     <CardHeader className="pb-3">
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
@@ -207,7 +206,7 @@ export default function OrderHistory() {
                     <CardContent className="pt-0 flex-1 flex flex-col">
                       <div className="space-y-3 flex-1">
                         <div className="bg-secondary/30 rounded-lg p-3">
-                          <p className="text-xs text-muted-foreground uppercase tracking-wide mb-2">Order Items</p>
+                          <p className="text-xs text-muted-foreground mb-2">Items</p>
                           <div className="space-y-1.5">
                             {order.items?.map((item: any, idx: number) => (
                               <div key={idx} className="flex items-center justify-between text-sm gap-2">
@@ -224,13 +223,13 @@ export default function OrderHistory() {
 
                         <div className="grid grid-cols-2 gap-3 mt-auto">
                           <div className="bg-secondary/30 rounded-lg p-3">
-                            <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Total Items</p>
+                            <p className="text-xs text-muted-foreground mb-1">Item count</p>
                             <p className="font-semibold text-foreground text-sm">
                               {order.items?.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0) || 0} items
                             </p>
                           </div>
                           <div className="bg-secondary/30 rounded-lg p-3">
-                            <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Order ID</p>
+                            <p className="text-xs text-muted-foreground mb-1">Order</p>
                             <p className="font-semibold text-foreground text-xs font-mono break-all">
                               {order.id.slice(-8)}
                             </p>

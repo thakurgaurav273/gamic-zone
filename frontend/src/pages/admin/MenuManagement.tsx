@@ -41,11 +41,13 @@ import { useToast } from "@/hooks/use-toast";
 import { ordersAPI } from "@/lib/api";
 import { CATEGORY_LABELS } from "@/lib/constants";
 import { useConfirmation } from "@/components/ui/confirmation-dialog";
+import { EmptyState, ErrorState, PageHeader, loadErrorMessage } from "@/components/admin/kit";
 
 export default function MenuManagement() {
     const { toast } = useToast();
     const { confirm } = useConfirmation();
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [items, setItems] = useState<any[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [total, setTotal] = useState(0);
@@ -89,13 +91,10 @@ export default function MenuManagement() {
             });
             setItems(data.items);
             setTotal(data.total);
+            setLoadError(null);
         } catch (error) {
             console.error("Failed to load menu items", error);
-            toast({
-                title: "Error",
-                description: "Failed to load menu items. Please try again.",
-                variant: "destructive"
-            });
+            setLoadError(loadErrorMessage(error));
         } finally {
             setLoading(false);
         }
@@ -204,24 +203,25 @@ export default function MenuManagement() {
     const totalPages = Math.ceil(total / limit);
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <div>
                 <div>
-                    <h1 className="text-2xl font-bold flex items-center gap-2">
-                        <Utensils className="w-6 h-6 text-primary" />
-                        Menu Management
-                    </h1>
-                    <p className="text-muted-foreground">Manage your food and beverage offerings</p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" onClick={() => setIsCategoryModalOpen(true)} className="flex items-center gap-2">
-                        <Filter className="w-4 h-4" />
-                        Manage Categories
-                    </Button>
-                    <Button onClick={() => handleOpenModal()} className="flex items-center gap-2">
-                        <Plus className="w-4 h-4" />
-                        Add Item
-                    </Button>
+                    <PageHeader
+                        title="Food menu"
+                        description="What players can order from their phone. Hide an item when it runs out; it comes back with one tap."
+                        actions={
+                            <>
+                                <Button variant="outline" onClick={() => setIsCategoryModalOpen(true)}>
+                                    <Filter />
+                                    Categories
+                                </Button>
+                                <Button onClick={() => handleOpenModal()}>
+                                    <Plus />
+                                    Add item
+                                </Button>
+                            </>
+                        }
+                    />
                 </div>
             </div>
 
@@ -248,11 +248,6 @@ export default function MenuManagement() {
                                     {categories.map((cat) => (
                                         <SelectItem key={cat.id} value={cat.slug}>{cat.name}</SelectItem>
                                     ))}
-                                    {/* Fallback for legacy categories not yet in DB */}
-                                    {!categories.some(c => c.slug === 'chinese') && <SelectItem value="chinese">Chinese</SelectItem>}
-                                    {!categories.some(c => c.slug === 'sandwiches') && <SelectItem value="sandwiches">Sandwiches</SelectItem>}
-                                    {!categories.some(c => c.slug === 'pasta') && <SelectItem value="pasta">Pasta</SelectItem>}
-                                    {!categories.some(c => c.slug === 'beverages') && <SelectItem value="beverages">Beverages</SelectItem>}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -261,13 +256,13 @@ export default function MenuManagement() {
                 <CardContent className="p-0">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left">
-                            <thead className="bg-muted/30 text-xs font-semibold uppercase text-muted-foreground">
+                            <thead className="border-b border-border text-xs font-medium text-muted-foreground">
                                 <tr>
-                                    <th className="px-6 py-4">Item</th>
-                                    <th className="px-6 py-4">Category</th>
-                                    <th className="px-6 py-4">Price</th>
-                                    <th className="px-6 py-4">Status</th>
-                                    <th className="px-6 py-4 text-right">Actions</th>
+                                    <th className="px-6 py-3 font-medium">Item</th>
+                                    <th className="px-6 py-3 font-medium">Category</th>
+                                    <th className="px-6 py-3 font-medium">Price</th>
+                                    <th className="px-6 py-3 font-medium">Status</th>
+                                    <th className="px-6 py-3 text-right font-medium">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border/50">
@@ -281,13 +276,36 @@ export default function MenuManagement() {
                                             <td className="px-6 py-4 text-right"><Skeleton className="h-8 w-24 ml-auto" /></td>
                                         </tr>
                                     ))
+                                ) : loadError ? (
+                                    <tr>
+                                        <td colSpan={5}>
+                                            <ErrorState compact message={loadError} onRetry={loadItems} />
+                                        </td>
+                                    </tr>
                                 ) : items.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="px-6 py-12 text-center text-muted-foreground">
-                                            <div className="flex flex-col items-center gap-2">
-                                                <AlertCircle className="w-8 h-8 opacity-20" />
-                                                No menu items found
-                                            </div>
+                                        <td colSpan={5}>
+                                            {search || category !== "all" ? (
+                                                <EmptyState
+                                                    compact
+                                                    icon={Search}
+                                                    title="No items match"
+                                                    body={search ? `Nothing called "${search}"${category !== "all" ? " in this category" : ""}.` : "This category is empty."}
+                                                    action={<Button variant="outline" size="sm" onClick={() => { setSearch(""); setCategory("all"); }}>Clear filters</Button>}
+                                                />
+                                            ) : (
+                                                <EmptyState
+                                                    compact
+                                                    icon={Utensils}
+                                                    title="Your menu is empty"
+                                                    body={categories.length === 0
+                                                        ? "Start with a category (like Drinks or Snacks), then add what you serve. Players order from their phone and the kitchen sees it live."
+                                                        : "Add what you serve, with prices. Players order from their phone and the kitchen sees it live."}
+                                                    action={categories.length === 0
+                                                        ? <Button size="sm" onClick={() => setIsCategoryModalOpen(true)}><Plus />Add a category</Button>
+                                                        : <Button size="sm" onClick={() => handleOpenModal()}><Plus />Add your first item</Button>}
+                                                />
+                                            )}
                                         </td>
                                     </tr>
                                 ) : (
@@ -318,7 +336,7 @@ export default function MenuManagement() {
                                                         item.category}
                                                 </Badge>
                                             </td>
-                                            <td className="px-6 py-4 font-mono font-bold text-primary">
+                                            <td className="tabular px-6 py-4 font-medium text-foreground">
                                                 ₹{item.price}
                                             </td>
                                             <td className="px-6 py-4">
@@ -348,7 +366,7 @@ export default function MenuManagement() {
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="h-8 w-8 text-blue-500 hover:text-blue-600"
+                                                        className="h-8 w-8"
                                                         onClick={() => handleOpenModal(item)}
                                                     >
                                                         <Edit2 className="w-4 h-4" />
@@ -370,7 +388,7 @@ export default function MenuManagement() {
                         </table>
                     </div>
 
-                    <div className="px-6 py-4 border-t border-border/50 flex items-center justify-between">
+                    {total > limit && <div className="px-6 py-4 border-t border-border/50 flex items-center justify-between">
                         <span className="text-sm text-muted-foreground">
                             Total {total} items
                         </span>
@@ -397,7 +415,7 @@ export default function MenuManagement() {
                                 </Button>
                             </div>
                         </div>
-                    </div>
+                    </div>}
                 </CardContent>
             </Card>
 

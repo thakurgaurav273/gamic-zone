@@ -33,7 +33,7 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "glass rounded-2xl overflow-hidden",
+        "overflow-hidden rounded-lg border border-border bg-card",
         entry.status === 'next' && "border-primary/50"
       )}
     >
@@ -56,10 +56,10 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
         </div>
         <span
           className={cn(
-            "px-2 py-1 rounded-full text-xs font-bold uppercase shrink-0 flex items-center gap-1",
+            "px-2 py-0.5 rounded-md text-xs font-medium shrink-0 flex items-center gap-1",
             entry.type === 'order' && (entry as any).orderStatus
               ? (entry as any).orderStatus === 'preparing'
-                ? "bg-blue-500/15 text-blue-500"
+                ? "bg-primary/10 text-primary"
                 : (entry as any).orderStatus === 'ready'
                   ? "bg-success/15 text-success"
                   : (entry as any).orderStatus === 'served'

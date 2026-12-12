@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Check, Mail, RotateCw, X } from "lucide-react";
+import { Copy, Check, Mail, RotateCw, X, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -8,6 +8,7 @@ import { useConfirmation } from "@/components/ui/confirmation-dialog";
 import { authAPI, type PendingInvite, type TeamMember } from "@/lib/api";
 import { playerLink, staffVenue } from "@/lib/venue";
 import { Notice } from "@/components/auth/AuthShell";
+import { EmptyState, ErrorState, LoadingRows, PageHeader } from "@/components/admin/kit";
 
 type Role = TeamMember["role"];
 const ROLES: { value: Role; label: string; help: string }[] = [
@@ -130,12 +131,9 @@ export default function Team() {
   };
 
   return (
-    <div className="max-w-3xl space-y-10">
+    <div className="max-w-3xl space-y-10 [&>header]:mb-0">
       <ConfirmationDialog />
-      <header>
-        <h1 className="text-2xl font-bold">Team</h1>
-        <p className="text-muted-foreground">Who can sign in to {venue?.name ?? "your venue"}, and what they can do.</p>
-      </header>
+      <PageHeader title="Team" description={`Who can sign in to ${venue?.name ?? "your venue"}, and what they can do.`} />
 
       {link && (
         <section aria-labelledby="player-link" className="rounded-lg border border-border bg-card p-5">
@@ -199,7 +197,7 @@ export default function Team() {
         )}
       </section>
 
-      {loadError && <Notice tone="error">{loadError}</Notice>}
+      {loadError && <ErrorState compact message={loadError} onRetry={load} />}
 
       {invites.length > 0 && (
         <section aria-labelledby="pending">
@@ -236,7 +234,22 @@ export default function Team() {
           Members
         </h2>
         {loading ? (
-          <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
+          <LoadingRows rows={3} columns={3} className="mt-3 rounded-lg border border-border" />
+        ) : members.length <= 1 ? (
+          <>
+            <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+              {members.map((m) => (
+                <li key={m.userId} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{m.name}{m.isYou && <span className="ml-2 text-sm font-normal text-muted-foreground">(you)</span>}</p>
+                    <p className="truncate text-sm text-muted-foreground">{m.email ?? `Signs in as ${m.username}`}</p>
+                  </div>
+                  <span className="text-sm text-muted-foreground">{roleLabel(m.role)}</span>
+                </li>
+              ))}
+            </ul>
+            <EmptyState compact icon={UserPlus} title="It's just you so far" body="Invite your counter staff and kitchen above. Each person gets their own sign-in, so you can see who did what." />
+          </>
         ) : (
           <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
             {members.map((m) => (

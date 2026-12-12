@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { EmptyState, LoadingRows, PageHeader } from "@/components/admin/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,10 +92,7 @@ export default function ChefInventory() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Inventory Management</h1>
-        <p className="text-muted-foreground">View and update stock quantities</p>
-      </div>
+      <PageHeader title="Kitchen stock" description="Update quantities as you use or restock things. Low items are flagged for the admin." />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
@@ -208,17 +206,14 @@ export default function ChefInventory() {
         <CardHeader>
           <CardTitle>Inventory Items</CardTitle>
           <CardDescription>
-            {pagination.total} item(s) total • Page {pagination.page} of {pagination.pages}
+            {pagination.total} {pagination.total === 1 ? 'item' : 'items'}, page {pagination.page} of {Math.max(1, pagination.pages)}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
-            <div className="text-center py-8">Loading...</div>
+            <LoadingRows rows={5} columns={4} />
           ) : items.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              No items found
-            </div>
+            <EmptyState compact icon={Package} title="No stock items yet" body="The admin adds what the kitchen tracks under Inventory. It shows up here to update." />
           ) : (
             <>
               <Table>

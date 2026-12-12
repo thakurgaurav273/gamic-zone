@@ -30,6 +30,7 @@ import AdminSignup from "./pages/admin/Signup";
 import { AcceptInvite, ConfirmEmailChange, ForgotPassword, ResetPassword, VerifyEmail } from "./pages/admin/AccountLinks";
 import Team from "./pages/admin/Team";
 import Account from "./pages/admin/Account";
+import AdminNotFound from "./pages/admin/NotFound";
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminQueue from "./pages/admin/Queue";
 import AdminSessions from "./pages/admin/Sessions";
@@ -106,6 +107,7 @@ const AppContent = () => {
           <Route path="menu" element={<MenuManagement />} />
           <Route path="team" element={<Team />} />
           <Route path="account" element={<Account />} />
+          <Route path="*" element={<AdminNotFound />} />
         </Route>
 
         <Route path="/chef/login" element={<ChefLogin />} />

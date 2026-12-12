@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingCards, PageHeader, loadErrorMessage } from "@/components/admin/kit";
+import { Link } from "react-router-dom";
+import { Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sessionsAPI } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -31,6 +34,7 @@ export default function AdminSessions() {
   const { confirm, ConfirmationDialog } = useConfirmation();
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
   const [pauseDialogOpen, setPauseDialogOpen] = useState(false);
   const [resumeDialogOpen, setResumeDialogOpen] = useState(false);
@@ -208,13 +212,10 @@ export default function AdminSessions() {
         })),
       }));
       setSessions(processed);
+      setLoadError(null);
     } catch (error: any) {
+      setLoadError(loadErrorMessage(error));
       console.error('Failed to load sessions:', error);
-      toast({
-        title: "Error",
-        description: "Failed to load sessions.",
-        variant: "destructive",
-      });
     } finally {
       setLoading(false);
     }
@@ -346,39 +347,34 @@ export default function AdminSessions() {
     return session.totalPausedDuration || 0;
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Session Management</h1>
-          <p className="text-muted-foreground mt-1">
-            Manage all active gaming sessions
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          onClick={loadSessions}
-          disabled={loading}
-        >
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
-      </div>
+      <PageHeader
+        title="Sessions"
+        description="Everyone playing right now, and bookings waiting for the player to check in."
+        actions={
+          <Button variant="outline" onClick={() => { setLoading(true); loadSessions(); }} disabled={loading}>
+            <RefreshCw className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </Button>
+        }
+      />
 
-      {sessions.length === 0 ? (
-        <Card className="glass text-center py-12">
-          <CardContent>
-            <p className="text-muted-foreground">No active sessions found.</p>
-          </CardContent>
-        </Card>
+      {loading ? (
+        <LoadingCards count={3} />
+      ) : loadError && sessions.length === 0 ? (
+        <ErrorState message={loadError} onRetry={() => { setLoading(true); loadSessions(); }} />
+      ) : sessions.length === 0 ? (
+        <EmptyState
+          icon={Timer}
+          title="No one is playing right now"
+          body="Sessions start when a player pays from their phone or you add a walk-in. They show up here with a live timer."
+          action={
+            <Button asChild>
+              <Link to="/admin">Go to overview</Link>
+            </Button>
+          }
+        />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {sessions.map((session) => {
@@ -395,7 +391,7 @@ export default function AdminSessions() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
               >
-                <Card className={`glass-ios ${isPaused ? 'border-warning/50' : 'border-primary/20'}`}>
+                <Card className={isPaused ? 'border-warning/40' : ''}>
                   <CardHeader>
                     <div className="flex items-start justify-between">
                       <div>

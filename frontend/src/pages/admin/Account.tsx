@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { authAPI, type StaffUser } from "@/lib/api";
 import { Field, Notice, PasswordInput } from "@/components/auth/AuthShell";
+import { LoadingRows, PageHeader } from "@/components/admin/kit";
 
 export default function Account() {
   const { toast } = useToast();
@@ -70,18 +71,16 @@ export default function Account() {
     }
   };
 
-  if (!user) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!user) return <LoadingRows rows={4} columns={2} className="max-w-md rounded-lg border border-border" />;
 
   const dirty = name.trim() !== user.name || email.trim().toLowerCase() !== (user.email ?? "");
 
   return (
-    <div className="max-w-md space-y-10">
-      <header>
-        <h1 className="text-2xl font-bold">Your account</h1>
-        <p className="text-muted-foreground">
-          You sign in as <b className="text-foreground">{user.email ?? user.username}</b>.
-        </p>
-      </header>
+    <div className="max-w-md space-y-10 [&>header]:mb-0">
+      <PageHeader
+        title="Your account"
+        description={<>You sign in as <b className="text-foreground">{user.email ?? user.username}</b>.</>}
+      />
 
       <form onSubmit={saveProfile} className="space-y-5" noValidate>
         <h2 className="font-semibold">Details</h2>

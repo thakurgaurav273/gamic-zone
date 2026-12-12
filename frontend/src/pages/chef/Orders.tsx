@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, LoadingCards, PageHeader } from "@/components/admin/kit";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ordersAPI } from "@/lib/api";
@@ -161,19 +162,19 @@ export default function ChefOrders() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Kitchen Orders</h1>
-          <p className="text-muted-foreground">Manage and update order status in real-time</p>
-        </div>
-        <Button variant="outline" onClick={loadOrders} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
-      </div>
+      <PageHeader
+        title="Orders"
+        description="New orders arrive here live. Move each one along so the player sees when it's ready."
+        actions={
+          <Button variant="outline" onClick={loadOrders} disabled={loading}>
+            <RefreshCw className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </Button>
+        }
+      />
 
       {loading ? (
-        <div className="text-center py-12">Loading orders...</div>
+        <LoadingCards count={3} />
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
@@ -182,7 +183,7 @@ export default function ChefOrders() {
                 <CardTitle className="text-sm font-medium">Pending</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-orange-500">
+                <div className="text-2xl font-bold text-warning">
                   {pendingOrders.filter(o => o.status === 'pending').length}
                 </div>
               </CardContent>
@@ -192,7 +193,7 @@ export default function ChefOrders() {
                 <CardTitle className="text-sm font-medium">Preparing</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-blue-500">
+                <div className="text-2xl font-bold text-primary">
                   {pendingOrders.filter(o => o.status === 'preparing').length}
                 </div>
               </CardContent>
@@ -223,7 +224,7 @@ export default function ChefOrders() {
                     <CardHeader>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
-                          <UtensilsCrossed className="h-5 w-5 text-orange-500" />
+                          <UtensilsCrossed className="h-5 w-5 text-warning" />
                           <div>
                             <CardTitle className="text-lg">Order #{order.id?.slice(-6)}</CardTitle>
                             <p className="text-sm text-muted-foreground mt-1">
@@ -295,12 +296,11 @@ export default function ChefOrders() {
           )}
 
           {orders.length === 0 && (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <UtensilsCrossed className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">No orders at the moment</p>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={UtensilsCrossed}
+              title="No orders right now"
+              body="When a player orders food from their phone, it shows up here within seconds. Keep this screen open."
+            />
           )}
         </>
       )}

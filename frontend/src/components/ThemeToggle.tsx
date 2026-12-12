@@ -5,11 +5,12 @@ import { useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const STAFF_PREFIXES = ["/admin", "/chef"];
+/** Staff screens without their own header (sign-in, sign-up, emailed links) get the floating toggle. */
+const STAFF_AUTH_PAGES = ["/admin/login", "/admin/signup", "/admin/verify", "/admin/forgot-password", "/admin/reset-password", "/admin/invite", "/admin/confirm-email", "/chef/login"];
 
 /**
  * inline: rendered in a page header (customer app).
- * floating (default): bottom-right, only on staff screens; customer pages place it inline.
+ * floating (default): bottom-right, only on staff sign-in screens; layouts and customer pages place it inline.
  */
 export function ThemeToggle({ inline = false, className }: { inline?: boolean; className?: string }) {
   const { theme, setTheme, resolvedTheme } = useTheme();
@@ -21,7 +22,7 @@ export function ThemeToggle({ inline = false, className }: { inline?: boolean; c
   }, []);
 
   if (!mounted) return null;
-  const isStaff = STAFF_PREFIXES.some((p) => pathname.startsWith(p));
+  const isStaff = STAFF_AUTH_PAGES.includes(pathname.replace(/\/+$/, ""));
   if (!inline && !isStaff) return null;
 
   const isDark = theme === "dark" || resolvedTheme === "dark";

@@ -14,6 +14,7 @@ import { formatCurrency } from "@/lib/types";
 import { CSVImportDialog } from "@/components/admin/CSVImportDialog";
 import { useConfirmation } from "@/components/ui/confirmation-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState, loadErrorMessage } from "@/components/admin/kit";
 
 export default function Inventory() {
   const { toast } = useToast();
@@ -22,6 +23,7 @@ export default function Inventory() {
   const [categories, setCategories] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedType, setSelectedType] = useState<string>("all");
@@ -96,13 +98,10 @@ export default function Inventory() {
       if (itemsData.pagination) {
         setPagination(itemsData.pagination);
       }
+      setLoadError(null);
     } catch (error: any) {
       console.error("Failed to load inventory:", error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to load inventory data.",
-        variant: "destructive",
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -220,12 +219,12 @@ export default function Inventory() {
     <>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-2xl font-bold">Inventory Management</h1>
-            <p className="text-muted-foreground">Manage all inventory items, equipment, and stock</p>
+            <h1 className="font-sans text-[1.5rem] font-semibold leading-tight tracking-[-0.015em]">Inventory</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Equipment, consumables and kitchen stock, with alerts when something runs low.</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {selectedItems.size > 0 && (
               <Button
                 variant="destructive"
@@ -247,8 +246,8 @@ export default function Inventory() {
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
               <DialogTrigger asChild>
                 <Button onClick={() => setEditingItem(null)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Item
+                  <Plus className="h-4 w-4" />
+                  Add item
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -401,7 +400,7 @@ export default function Inventory() {
           <CardHeader>
             <CardTitle>Inventory Items</CardTitle>
             <CardDescription>
-              {pagination.total} item(s) total • Page {pagination.page} of {pagination.pages}
+              {pagination.total} {pagination.total === 1 ? 'item' : 'items'}, page {pagination.page} of {Math.max(1, pagination.pages)}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -448,8 +447,21 @@ export default function Inventory() {
                   ))
                 ) : items.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                      No items found
+                    <TableCell colSpan={9} className="p-0">
+                      {loadError ? (
+                        <ErrorState compact message={loadError} onRetry={() => loadData()} />
+                      ) : searchTerm || selectedCategory !== "all" || selectedType !== "all" || lowStockOnly ? (
+                        <EmptyState compact icon={Search} title="No items match these filters" body="Clear the search or filters to see everything." />
+                      ) : (
+                        <EmptyState
+                          compact
+                          icon={Package}
+                          title="Nothing tracked yet"
+                          body="Add controllers, cues, headsets and kitchen supplies to know what you have and get warned before it runs out. Have a spreadsheet? Import it as CSV."
+                          action={<Button size="sm" onClick={() => { setEditingItem(null); setIsDialogOpen(true); }}><Plus />Add an item</Button>}
+                          secondary={<Button size="sm" variant="outline" onClick={() => setIsImportDialogOpen(true)}>Import CSV</Button>}
+                        />
+                      )}
                     </TableCell>
                   </TableRow>
                 ) : (

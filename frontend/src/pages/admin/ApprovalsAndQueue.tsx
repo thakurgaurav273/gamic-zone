@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingRows, PageHeader, loadErrorMessage } from "@/components/admin/kit";
+import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { queueAPI, activitiesAPI } from "@/lib/api";
@@ -25,6 +27,7 @@ export default function ApprovalsAndQueue() {
   const [activities, setActivities] = useState<any[]>([]);
   const [selectedActivity, setSelectedActivity] = useState<string>("all");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<string>("");
@@ -37,7 +40,6 @@ export default function ApprovalsAndQueue() {
 
   const loadData = async () => {
     try {
-      setLoading(true);
       const [approvalsData, queueData, activitiesData] = await Promise.all([
         queueAPI.getPendingApprovals(),
         queueAPI.getWaitingQueue(selectedActivity !== "all" ? selectedActivity : undefined),
@@ -46,13 +48,10 @@ export default function ApprovalsAndQueue() {
       setPendingApprovals(approvalsData);
       setWaitingQueue(queueData);
       setActivities(activitiesData);
+      setLoadError(null);
     } catch (error: any) {
       console.error("Failed to load data:", error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to load approvals and queue data.",
-        variant: "destructive",
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -129,27 +128,13 @@ export default function ApprovalsAndQueue() {
     <>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Approvals & Queue</h1>
-            <p className="text-muted-foreground">
-              Manage cash payment approvals and waiting queue
-            </p>
-          </div>
-          <Button onClick={loadData} disabled={loading} variant="outline">
-            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-        </div>
-
-        {/* Activity Filter */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Filter by Activity</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <PageHeader
+          title="Approvals"
+          description="Players who chose to pay cash wait here until you take the money and approve. Approving starts their time."
+          meta="Refreshes every few seconds."
+          actions={
             <Select value={selectedActivity} onValueChange={setSelectedActivity}>
-              <SelectTrigger className="w-full md:w-[300px]">
+              <SelectTrigger className="w-[200px]" aria-label="Activity">
                 <SelectValue placeholder="All Activities" />
               </SelectTrigger>
               <SelectContent>
@@ -161,27 +146,28 @@ export default function ApprovalsAndQueue() {
                 ))}
               </SelectContent>
             </Select>
-          </CardContent>
-        </Card>
+          }
+        />
+        {loadError && pendingApprovals.length === 0 && waitingQueue.length === 0 && !loading && (
+          <ErrorState message={loadError} onRetry={loadData} />
+        )}
 
         {/* Pending Approvals */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 font-sans text-base font-semibold tracking-normal">
               <Clock className="w-5 h-5" />
-              Pending Approvals ({pendingApprovals.length})
+              Cash to collect ({pendingApprovals.length})
             </CardTitle>
             <CardDescription>
-              Cash payments waiting for admin approval
+              Take the cash at the counter, then approve.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
-              <div className="text-center py-8">Loading...</div>
+              <LoadingRows rows={2} columns={3} />
             ) : pendingApprovals.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                No pending approvals
-              </div>
+              <EmptyState compact icon={CheckCircle2} title="Nothing to approve" body="Cash bookings show up here as soon as a player chooses to pay at the venue." />
             ) : (
               <div className="space-y-4">
                 {pendingApprovals.map((approval) => (
@@ -243,21 +229,19 @@ export default function ApprovalsAndQueue() {
         {/* Waiting Queue */}
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 font-sans text-base font-semibold tracking-normal">
               <Users className="w-5 h-5" />
-              Waiting Queue ({waitingQueue.length})
+              Waiting for a station ({waitingQueue.length})
             </CardTitle>
             <CardDescription>
-              Customers waiting for available systems (FIFO order)
+              First come, first served. Assign the next free station to the top of the list.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
-              <div className="text-center py-8">Loading...</div>
+              <LoadingRows rows={2} columns={3} />
             ) : waitingQueue.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                No one in waiting queue
-              </div>
+              <EmptyState compact icon={Users} title="Nobody's waiting" body="Players join this list when every station of their activity is busy." />
             ) : (
               <div className="space-y-4">
                 {waitingQueue.map((entry, index) => (

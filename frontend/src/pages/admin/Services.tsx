@@ -11,16 +11,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { activitiesAPI, inventoryAPI } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Edit, Trash2, Package, Settings, Link as LinkIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Edit, Trash2, Package, Settings, Link as LinkIcon, ChevronLeft, ChevronRight, Gamepad2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/types";
 import { useConfirmation } from "@/components/ui/confirmation-dialog";
+import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
 
 export default function Services() {
   const { toast } = useToast();
   const { confirm, ConfirmationDialog } = useConfirmation();
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isServiceDialogOpen, setIsServiceDialogOpen] = useState(false);
   const [isInstanceDialogOpen, setIsInstanceDialogOpen] = useState(false);
   const [editingService, setEditingService] = useState<any>(null);
@@ -38,13 +40,10 @@ export default function Services() {
       setLoading(true);
       const activitiesData = await activitiesAPI.getAll();
       setActivities(activitiesData || []);
+      setLoadError(null);
     } catch (error: any) {
       console.error("Failed to load services:", error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to load services data.",
-        variant: "destructive",
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -108,11 +107,11 @@ export default function Services() {
         }
       );
 
-      if (!response.ok) throw new Error('Failed to create instance');
+      if (!response.ok) throw new Error("Couldn't add the station");
 
       toast({
         title: "Success",
-        description: "Service instance created successfully.",
+        description: "Station added.",
       });
       setIsInstanceDialogOpen(false);
       setEditingInstance(null);
@@ -120,7 +119,7 @@ export default function Services() {
     } catch (error: any) {
       toast({
         title: "Error",
-        description: error.message || "Failed to save instance.",
+        description: error.message || "Couldn't save the station.",
         variant: "destructive",
       });
     }
@@ -131,7 +130,7 @@ export default function Services() {
       await inventoryAPI.updateServiceInstance(instanceId, instanceData);
       toast({
         title: "Success",
-        description: "Service instance updated successfully.",
+        description: "Station updated.",
       });
       setIsInstanceDialogOpen(false);
       setEditingInstance(null);
@@ -139,7 +138,7 @@ export default function Services() {
     } catch (error: any) {
       toast({
         title: "Error",
-        description: error.message || "Failed to update instance.",
+        description: error.message || "Couldn't update the station.",
         variant: "destructive",
       });
     }
@@ -147,8 +146,8 @@ export default function Services() {
 
   const handleDeleteService = async (serviceId: string) => {
     confirm({
-      title: "Delete Service?",
-      description: "Are you sure you want to delete this service and all its instances? This action cannot be undone.",
+      title: "Delete this activity?",
+      description: "This deletes the activity and all its stations. Past sessions are kept.",
       variant: "destructive",
       confirmText: "Delete",
       cancelText: "Cancel",
@@ -178,8 +177,8 @@ export default function Services() {
   const handleDeleteInstance = async (instanceId: string) => {
     console.log("handleDeleteInstance called for:", instanceId);
     confirm({
-      title: "Delete Instance?",
-      description: "Are you sure you want to delete this instance? This action cannot be undone.",
+      title: "Delete this station?",
+      description: "Players will no longer be able to book it. Past sessions on it are kept.",
       variant: "destructive",
       confirmText: "Delete",
       cancelText: "Cancel",
@@ -190,7 +189,7 @@ export default function Services() {
           console.log("Instance deleted successfully");
           toast({
             title: "Success",
-            description: "Service instance deleted successfully.",
+            description: "Station deleted.",
           });
 
           // Fix: if we are on a page that becomes empty, go back a page
@@ -201,10 +200,10 @@ export default function Services() {
           }
           loadData();
         } catch (error: any) {
-          console.error("Failed to delete instance:", error);
+          console.error("Couldn't delete the station.", error);
           toast({
             title: "Error",
-            description: error.message || "Failed to delete instance.",
+            description: error.message || "Couldn't delete the station.",
             variant: "destructive",
           });
           throw error;
@@ -217,21 +216,21 @@ export default function Services() {
     <>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold">Service Management</h1>
-            <p className="text-muted-foreground">Manage services and their instances</p>
+            <h1 className="font-sans text-[1.5rem] font-semibold leading-tight tracking-[-0.015em]">Stations & pricing</h1>
+            <p className="mt-1 text-sm text-muted-foreground">What you rent out, what it costs, and the stations players can book.</p>
           </div>
           <Dialog open={isServiceDialogOpen} onOpenChange={setIsServiceDialogOpen}>
             <DialogTrigger asChild>
               <Button onClick={() => setEditingService(null)}>
-                <Plus className="h-4 w-4 mr-2" />
-                Add Service
+                <Plus className="h-4 w-4" />
+                Add activity
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
-                <DialogTitle>{editingService ? "Edit Service" : "Add New Service"}</DialogTitle>
+                <DialogTitle>{editingService ? "Edit activity" : "Add an activity"}</DialogTitle>
               </DialogHeader>
               <ServiceForm
                 service={editingService}
@@ -248,43 +247,25 @@ export default function Services() {
         {/* Services List */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {loading ? (
-            Array.from({ length: 6 }).map((_, i) => (
-              <Card key={i} className="flex flex-col h-[280px]">
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <Skeleton className="h-6 w-3/4" />
-                    <Skeleton className="h-5 w-16" />
-                  </div>
-                  <Skeleton className="h-4 w-full mt-2" />
-                </CardHeader>
-                <CardContent className="flex-1 flex flex-col space-y-4">
-                  <div className="space-y-2 flex-1">
-                    <div className="flex justify-between">
-                      <Skeleton className="h-4 w-16" />
-                      <Skeleton className="h-4 w-24" />
-                    </div>
-                    <div className="flex justify-between">
-                      <Skeleton className="h-4 w-20" />
-                      <Skeleton className="h-4 w-12" />
-                    </div>
-                    <div className="flex justify-between">
-                      <Skeleton className="h-4 w-16" />
-                      <Skeleton className="h-4 w-8" />
-                    </div>
-                  </div>
-                  <div className="flex gap-2 pt-4 mt-auto">
-                    <Skeleton className="h-9 flex-1" />
-                    <Skeleton className="h-9 flex-1" />
-                    <Skeleton className="h-9 w-9" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))
+            <LoadingCards count={3} className="col-span-full" />
+          ) : loadError ? (
+            <ErrorState className="col-span-full" message={loadError} onRetry={loadData} />
           ) : activities.length === 0 ? (
-            <div className="col-span-full text-center py-8 text-muted-foreground">No services found</div>
+            <EmptyState
+              className="col-span-full"
+              icon={Gamepad2}
+              title="Add what you rent out"
+              body="Start with an activity like Snooker or PS5: set its price and minimum time, then add each table or console as a station."
+              action={
+                <Button onClick={() => { setEditingService(null); setIsServiceDialogOpen(true); }}>
+                  <Plus />
+                  Add your first activity
+                </Button>
+              }
+            />
           ) : (
             activities.map((activity) => (
-              <Card key={activity.id} className="hover:shadow-lg transition-shadow flex flex-col">
+              <Card key={activity.id} className="flex flex-col">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle>{activity.name}</CardTitle>
@@ -297,17 +278,17 @@ export default function Services() {
                 <CardContent className="flex-1 flex flex-col">
                   <div className="space-y-2 flex-1">
                     <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Pricing:</span>
+                      <span className="text-muted-foreground">Price</span>
                       <span className="font-medium">
                         {formatCurrency(activity.baseRate)} / {activity.pricingType === 'per-minute' ? 'min' : activity.pricingType === 'per-hour' ? 'hr' : 'session'}
                       </span>
                     </div>
                     <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Min Duration:</span>
+                      <span className="text-muted-foreground">Minimum time</span>
                       <span className="font-medium">{activity.minimumDuration} min</span>
                     </div>
                     <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Instances:</span>
+                      <span className="text-muted-foreground">Stations</span>
                       <span className="font-medium">{activity.units?.length || 0}</span>
                     </div>
                   </div>
@@ -321,7 +302,7 @@ export default function Services() {
                         setIsServiceDialogOpen(true);
                       }}
                     >
-                      <Edit className="h-4 w-4 mr-2" />
+                      <Edit className="h-4 w-4" />
                       Edit
                     </Button>
                     <Button
@@ -334,8 +315,8 @@ export default function Services() {
                         setEditingInstance(null);
                       }}
                     >
-                      <Plus className="h-4 w-4 mr-2" />
-                      Add Instance
+                      <Plus className="h-4 w-4" />
+                      Add station
                     </Button>
                     <Button
                       variant="outline"
@@ -353,17 +334,17 @@ export default function Services() {
         </div>
 
         {/* Instances Table */}
-        <Card>
+        {!loading && !loadError && activities.length > 0 && <Card>
           <CardHeader>
-            <CardTitle>Service Instances</CardTitle>
-            <CardDescription>Manage individual service instances</CardDescription>
+            <CardTitle className="font-sans text-base font-semibold tracking-normal">Stations</CardTitle>
+            <CardDescription>Every table, console and rig, and whether it can be booked right now.</CardDescription>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Service</TableHead>
-                  <TableHead>Instance Name</TableHead>
+                  <TableHead>Activity</TableHead>
+                  <TableHead>Station</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Location</TableHead>
                   <TableHead>Actions</TableHead>
@@ -401,8 +382,13 @@ export default function Services() {
                   if (paginatedInstances.length === 0) {
                     return (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                          No service instances found
+                        <TableCell colSpan={5} className="p-0">
+                          <EmptyState
+                            compact
+                            icon={Gamepad2}
+                            title="No stations yet"
+                            body="Players can only book stations. Use Add station on an activity above to add your first table or console."
+                          />
                         </TableCell>
                       </TableRow>
                     );
@@ -476,7 +462,7 @@ export default function Services() {
               return (
                 <div className="flex items-center justify-between pt-4 border-t border-border mt-4">
                   <div className="text-sm text-muted-foreground">
-                    Showing {(pagination.page - 1) * pagination.limit + 1} to {Math.min(pagination.page * pagination.limit, total)} of {total} instances
+                    Showing {(pagination.page - 1) * pagination.limit + 1} to {Math.min(pagination.page * pagination.limit, total)} of {total} stations
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
@@ -515,14 +501,14 @@ export default function Services() {
               );
             })()}
           </CardContent>
-        </Card>
+        </Card>}
 
         {/* Instance Dialog */}
         <Dialog open={isInstanceDialogOpen} onOpenChange={setIsInstanceDialogOpen}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
-                {editingInstance ? "Edit Instance" : "Add New Instance"}
+                {editingInstance ? "Edit station" : "Add a station"}
               </DialogTitle>
             </DialogHeader>
             <InstanceForm

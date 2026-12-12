@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingCards, loadErrorMessage } from "@/components/admin/kit";
+import { History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -39,6 +41,7 @@ export default function SessionHistory() {
   const { toast } = useToast();
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [total, setTotal] = useState(0);
   const [limit] = useState(20);
   const [offset, setOffset] = useState(0);
@@ -84,13 +87,10 @@ export default function SessionHistory() {
       }));
       setSessions(processed);
       setTotal(data.total);
+      setLoadError(null);
     } catch (error: any) {
       console.error('Failed to load session history:', error);
-      toast({
-        title: "Error",
-        description: "Failed to load session history.",
-        variant: "destructive",
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -168,27 +168,17 @@ export default function SessionHistory() {
   const totalPages = Math.ceil(total / limit);
   const currentPage = Math.floor(offset / limit) + 1;
 
-  if (loading && sessions.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <RefreshCw className="w-8 h-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 -mx-4 md:-mx-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Session History</h1>
-          <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-            View all gaming sessions and their details
-          </p>
+          <h1 className="font-sans text-[1.5rem] font-semibold leading-tight tracking-[-0.015em] text-foreground">Session history</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Every session played here, newest first.</p>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-full sm:w-[180px]">
-              <Filter className="w-4 h-4 mr-2" />
+              <Filter className="h-4 w-4 text-muted-foreground" />
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
             <SelectContent>
@@ -210,12 +200,21 @@ export default function SessionHistory() {
         </div>
       </div>
 
-      {sessions.length === 0 ? (
-        <Card className="glass text-center py-12">
-          <CardContent>
-            <p className="text-muted-foreground">No session history found.</p>
-          </CardContent>
-        </Card>
+      {loading && sessions.length === 0 ? (
+        <LoadingCards count={6} />
+      ) : loadError && sessions.length === 0 ? (
+        <ErrorState message={loadError} onRetry={loadSessions} />
+      ) : sessions.length === 0 ? (
+        statusFilter !== 'all' ? (
+          <EmptyState
+            icon={Filter}
+            title="Nothing with this status"
+            body="No sessions have this status. Try another filter."
+            action={<Button variant="outline" onClick={() => setStatusFilter('all')}>Show all</Button>}
+          />
+        ) : (
+          <EmptyState icon={History} title="No sessions yet" body="Finished and running sessions are listed here with who played, for how long, and what they paid." />
+        )
       ) : (
         <>
           <div className="w-full">
@@ -228,7 +227,7 @@ export default function SessionHistory() {
                   transition={{ delay: index * 0.05 }}
                   className="w-full"
                 >
-                  <Card className="glass border-primary/20 hover:border-primary/30 transition-all w-full h-full flex flex-col">
+                  <Card className="flex h-full w-full flex-col">
                     <CardHeader className="pb-3">
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
@@ -273,22 +272,22 @@ export default function SessionHistory() {
                       <div className="flex-1 flex flex-col">
                         <div className="grid grid-cols-2 gap-3">
                           <div className="bg-secondary/30 rounded-lg p-3">
-                            <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Service</p>
+                            <p className="text-xs text-muted-foreground mb-1">Activity</p>
                             <p className="font-semibold text-foreground text-sm break-words">{session.activityType}</p>
                           </div>
                           <div className="bg-secondary/30 rounded-lg p-3">
-                            <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Duration</p>
+                            <p className="text-xs text-muted-foreground mb-1">Duration</p>
                             <p className="font-semibold text-foreground text-sm">{formatDuration(getElapsedTime(session))}</p>
                           </div>
                           <div className="bg-secondary/30 rounded-lg p-3 col-span-2">
-                            <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Start Time</p>
+                            <p className="text-xs text-muted-foreground mb-1">Started</p>
                             <p className="font-semibold text-foreground text-xs break-words">
                               {formatDate(session.actualStartTime || session.startTime)}
                             </p>
                           </div>
                           {session.actualEndTime && (
                             <div className="bg-secondary/30 rounded-lg p-3 col-span-2">
-                              <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">End Time</p>
+                              <p className="text-xs text-muted-foreground mb-1">Ended</p>
                               <p className="font-semibold text-foreground text-xs break-words">
                                 {formatDate(session.actualEndTime)}
                               </p>
@@ -339,12 +338,12 @@ export default function SessionHistory() {
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button
-                              variant="destructive"
+                              variant="ghost"
                               size="sm"
-                              className="w-full"
+                              className="w-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                             >
-                              <Trash2 className="w-4 h-4 mr-2" />
-                              Delete Session
+                              <Trash2 className="w-4 h-4" />
+                              Delete
                             </Button>
                           </AlertDialogTrigger>
                           <AlertDialogContent>

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState, loadErrorMessage } from "@/components/admin/kit";
 
 export default function Revenue() {
   const { toast } = useToast();
@@ -26,6 +27,7 @@ export default function Revenue() {
   const [summary, setSummary] = useState<any>({ totalRevenue: 0, sessionRevenue: 0, orderRevenue: 0 });
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, pages: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('today');
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const [exportStartDate, setExportStartDate] = useState('');
@@ -84,13 +86,10 @@ export default function Revenue() {
       setRevenueData(data.data || []);
       setSummary(data.summary || {});
       setPagination(data.pagination || { ...pagination, page });
+      setLoadError(null);
     } catch (error: any) {
       console.error('Failed to load revenue data:', error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to load revenue data.",
-        variant: "destructive",
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -140,10 +139,10 @@ export default function Revenue() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <TrendingUp className="w-6 h-6 text-primary" />
-          <h2 className="text-2xl font-bold text-foreground">Revenue Tracking</h2>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="font-sans text-[1.5rem] font-semibold leading-tight tracking-[-0.015em] text-foreground">Revenue</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Money taken for sessions and food, online and cash.</p>
         </div>
         <Dialog open={isExportDialogOpen} onOpenChange={setIsExportDialogOpen}>
           <DialogTrigger asChild>
@@ -171,7 +170,7 @@ export default function Revenue() {
                       onChange={(e) => setExportStartDate(e.target.value)}
                       className="date-input-white"
                     />
-                    <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-white pointer-events-none" />
+                    <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -184,7 +183,7 @@ export default function Revenue() {
                       onChange={(e) => setExportEndDate(e.target.value)}
                       className="date-input-white"
                     />
-                    <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-white pointer-events-none" />
+                    <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   </div>
                 </div>
               </div>
@@ -217,9 +216,9 @@ export default function Revenue() {
       }}>
         <TabsList className="grid w-full max-w-md grid-cols-4">
           <TabsTrigger value="today">Today</TabsTrigger>
-          <TabsTrigger value="week">This Week</TabsTrigger>
-          <TabsTrigger value="month">This Month</TabsTrigger>
-          <TabsTrigger value="all">All Time</TabsTrigger>
+          <TabsTrigger value="week">This week</TabsTrigger>
+          <TabsTrigger value="month">This month</TabsTrigger>
+          <TabsTrigger value="all">All time</TabsTrigger>
         </TabsList>
 
         <TabsContent value={dateFilter} className="mt-6">
@@ -314,13 +313,13 @@ export default function Revenue() {
                             {summary.totalRevenue > 0 ? ((item.amount / summary.totalRevenue) * 100).toFixed(1) : 0}% of total
                           </div>
                         </div>
-                        <div className="text-lg font-bold text-primary">
+                        <div className="tabular text-base font-semibold text-foreground">
                           ₹{item.amount.toLocaleString()}
                         </div>
                       </motion.div>
                     ))
                   ) : (
-                    <div className="text-center py-8 text-muted-foreground">No revenue data available</div>
+                    <EmptyState compact icon={TrendingUp} title="No paid sessions or orders yet" body={dateFilter === "all" ? "Revenue shows up here once players start paying." : "Nothing paid in this period. Try a longer range."} />
                   )}
                 </div>
               </CardContent>
@@ -374,7 +373,7 @@ export default function Revenue() {
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-8 text-muted-foreground">No data available</div>
+                  <EmptyState compact icon={TrendingUp} title="No days to chart yet" body="The daily trend starts with the first paid session." />
                 )}
               </CardContent>
             </Card>
@@ -450,8 +449,12 @@ export default function Revenue() {
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                        No transactions found
+                      <TableCell colSpan={7} className="p-0">
+                        {loadError ? (
+                          <ErrorState compact message={loadError} onRetry={() => loadData()} />
+                        ) : (
+                          <EmptyState compact icon={TrendingUp} title="No payments in this period" body="Each paid session and food order is listed here with how it was paid." />
+                        )}
                       </TableCell>
                     </TableRow>
                   )}

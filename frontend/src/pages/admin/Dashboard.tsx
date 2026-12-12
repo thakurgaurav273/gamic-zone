@@ -1,14 +1,14 @@
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
 import { StationCard } from "@/components/admin/StationCard";
-import { RevenueCard, QueuePreviewCard } from "@/components/admin/StatsCards";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { sessionsAPI, activitiesAPI, ordersAPI } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useWebSocket } from "@/hooks/useWebSocket";
-import { Activity, UserPlus } from "lucide-react";
+import { UserPlus, UtensilsCrossed } from "lucide-react";
+import { ErrorState, EmptyState, LoadingCards, LoadingRows, PageHeader, Panel, StatTile, StatusPill, loadErrorMessage } from "@/components/admin/kit";
+import { playerLink, staffVenue } from "@/lib/venue";
+import { cn } from "@/lib/utils";
 import { calculateRevenueBreakdown, calculateTotalRevenue } from "@/lib/revenue";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WalkInModal } from "@/components/admin/WalkInModal";
@@ -20,6 +20,7 @@ export default function AdminDashboard() {
   const [sessions, setSessions] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
 
   const { on, isConnected } = useWebSocket({ namespace: 'admin' });
@@ -124,7 +125,8 @@ export default function AdminDashboard() {
             id: unit.id,
             name: unit.name,
             type: activity.id,
-            status: session ? 'occupied' : 'available',
+            activityName: activity.name,
+            status: session ? 'occupied' : unit.status === 'maintenance' ? 'maintenance' : 'available',
             currentCustomer: session ? {
               name: session.customerName,
               phone: session.customerPhone,
@@ -147,13 +149,10 @@ export default function AdminDashboard() {
       });
 
       setStations(stationsData);
+      setLoadError(null);
     } catch (error: any) {
       console.error('Failed to load dashboard data:', error);
-      toast({
-        title: "Error",
-        description: "Failed to load dashboard data.",
-        variant: "destructive",
-      });
+      setLoadError(loadErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -304,155 +303,235 @@ export default function AdminDashboard() {
   const revenueBreakdown = calculateRevenueBreakdown(todaySessions, todayOrders, true);
   const todayRevenue = calculateTotalRevenue(todaySessions, todayOrders, true);
 
-  const pendingOrders = orders.filter((o: any) =>
-    o.status === 'pending' || o.status === 'preparing' || o.status === 'ready'
-  ).slice(0, 5);
+  type Group = { id: string; name: string; units: any[] };
+  const groups: Group[] = Object.values(
+    stations.reduce((acc: Record<string, { id: string; name: string; units: any[] }>, s: any) => {
+      (acc[s.type] ||= { id: s.type, name: s.activityName || s.type, units: [] }).units.push(s);
+      return acc;
+    }, {} as Record<string, Group>)
+  );
+  const busyCount = stations.filter((s) => s.status === "occupied").length;
+  const freeCount = stations.filter((s) => s.status === "available").length;
+  const openOrders = orders.filter((o: any) => ["pending", "preparing", "ready"].includes(o.status));
+  const venue = staffVenue();
+
+  const walkInButton = (
+    <Button onClick={() => setIsWalkInModalOpen(true)} disabled={stations.length === 0}>
+      <UserPlus />
+      Add walk-in
+    </Button>
+  );
 
   return (
-    <div className="grid lg:grid-cols-3 gap-4 md:gap-6">
-      <div className="lg:col-span-2">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between mb-4"
-        >
-          <div className="flex items-center gap-2">
-            <Activity className="w-5 h-5 text-success" />
-            <h2 className="text-lg md:text-xl font-bold text-foreground">Live Stations</h2>
-            <span className="w-2 h-2 bg-success rounded-full pulse-glow" />
-          </div>
-          <Button
-            onClick={() => setIsWalkInModalOpen(true)}
-            variant="secondary"
-            size="sm"
-            className="flex items-center gap-2"
-          >
-            <UserPlus className="w-4 h-4" />
-            Add Walk-In
-          </Button>
-        </motion.div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
-          {loading ? (
-            Array.from({ length: 9 }).map((_, i) => (
-              <Card key={i} className="glass border-border/50 h-[300px] flex flex-col">
-                <CardHeader className="pb-2">
-                  <div className="flex justify-between items-center">
-                    <Skeleton className="h-5 w-20" />
-                    <Skeleton className="h-5 w-12 rounded-full" />
-                  </div>
-                </CardHeader>
-                <CardContent className="flex-1 flex flex-col items-center justify-center space-y-4">
-                  <Skeleton className="h-20 w-20 rounded-full" />
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-10 w-full rounded-xl mt-4" />
-                </CardContent>
-              </Card>
-            ))
-          ) : (
-            stations.map((station, index) => (
-              <motion.div
-                key={station.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
-              >
-                <StationCard
-                  station={station}
-                  session={station.session}
-                  onExtend={() => handleExtend(station.id)}
-                  onEndSession={() => handleEndSession(station.id)}
-                  onAssign={() => handleAssign(station.id)}
-                  onPause={() => handlePause(station.id)}
-                  onResume={() => handleResume(station.id)}
-                />
-              </motion.div>
-            ))
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        {loading ? (
-          <div className="space-y-4">
-            <Card className="glass p-4 md:p-5">
-              <div className="flex items-center gap-2 mb-3">
-                <Skeleton className="h-5 w-5 rounded-full" />
-                <Skeleton className="h-5 w-32" />
-              </div>
-              <Skeleton className="h-10 w-48 mb-4" />
-              <div className="grid grid-cols-2 gap-2">
-                <Skeleton className="h-16 w-full rounded-xl" />
-                <Skeleton className="h-16 w-full rounded-xl" />
-                <Skeleton className="h-16 w-full rounded-xl" />
-                <Skeleton className="h-16 w-full rounded-xl" />
-              </div>
-            </Card>
-
-            <Card className="glass">
-              <CardHeader>
-                <Skeleton className="h-6 w-32" />
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="flex justify-between items-center">
-                      <div className="space-y-1">
-                        <Skeleton className="h-4 w-24" />
-                        <Skeleton className="h-3 w-16" />
-                      </div>
-                      <div className="space-y-1 text-right">
-                        <Skeleton className="h-4 w-12 ml-auto" />
-                        <Skeleton className="h-3 w-10 ml-auto" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        ) : (
-          <>
-            <RevenueCard total={todayRevenue} breakdown={revenueBreakdown} />
-
-            {pendingOrders.length > 0 && (
-              <Card className="glass">
-                <CardHeader>
-                  <CardTitle className="text-lg">Recent Orders</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {pendingOrders.map((order: any) => (
-                      <div key={order.id} className="flex justify-between items-center text-sm">
-                        <div>
-                          <div className="font-medium">{order.customerName}</div>
-                          <div className="text-muted-foreground text-xs">
-                            {order.items?.length || 0} items • {order.status}
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-medium">₹{order.totalAmount}</div>
-                          <div className={`text-xs ${order.paymentStatus === 'paid' || order.paymentStatus === 'offline'
-                            ? 'text-success'
-                            : 'text-warning'
-                            }`}>
-                            {order.paymentStatus}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </>
-        )}
-      </div>
-      <WalkInModal
-        isOpen={isWalkInModalOpen}
-        onClose={() => setIsWalkInModalOpen(false)}
-        onSuccess={loadData}
+    <div>
+      <PageHeader
+        title="Overview"
+        description={`Every station at ${venue?.name ?? "your venue"}, live.`}
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            <span className={cn("dot", isConnected ? "dot-free live" : "dot-idle")} />
+            {isConnected ? "Live updates on" : "Reconnecting… numbers refresh every 30 seconds"}
+          </span>
+        }
+        actions={walkInButton}
       />
+
+      {loadError && !loading && stations.length === 0 ? (
+        <ErrorState message={loadError} onRetry={() => { setLoading(true); loadData(); }} />
+      ) : !loading && stations.length === 0 ? (
+        <SetupChecklist />
+      ) : (
+        <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
+          <div className="min-w-0 space-y-8">
+            <div className="grid grid-cols-3 gap-3">
+              <StatTile label="Free now" value={freeCount} tone="free" loading={loading} hint={`of ${stations.length} stations`} />
+              <StatTile label="Playing" value={busyCount} loading={loading} />
+              <StatTile label="Open food orders" value={openOrders.length} tone={openOrders.length ? "warning" : "default"} loading={loading} />
+            </div>
+
+            {loading ? (
+              <LoadingCards count={6} />
+            ) : (
+              groups.map((g) => {
+                const free = g.units.filter((u) => u.status === "available").length;
+                return (
+                  <section key={g.id} aria-labelledby={`grp-${g.id}`}>
+                    <div className="mb-3 flex items-baseline justify-between gap-3">
+                      <h2 id={`grp-${g.id}`} className="font-sans text-base font-semibold tracking-normal text-foreground">
+                        {g.name}
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        {free} of {g.units.length} free
+                      </p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                      {g.units.map((station: any) => (
+                        <StationCard
+                          key={station.id}
+                          station={station}
+                          session={station.session}
+                          onExtend={() => handleExtend(station.id)}
+                          onEndSession={() => handleEndSession(station.id)}
+                          onAssign={() => setIsWalkInModalOpen(true)}
+                          onPause={() => handlePause(station.id)}
+                          onResume={() => handleResume(station.id)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })
+            )}
+          </div>
+
+          <aside className="space-y-4">
+            <Panel title="Today's revenue" description="Paid sessions and food">
+              {loading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-8 w-32" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-3/4" />
+                </div>
+              ) : (
+                <>
+                  <p className="tabular text-3xl font-semibold tracking-tight text-foreground">
+                    ₹{Math.round(todayRevenue).toLocaleString("en-IN")}
+                  </p>
+                  {revenueBreakdown.filter((b: any) => b.amount > 0).length > 0 ? (
+                    <ul className="mt-4 space-y-2 text-sm">
+                      {revenueBreakdown
+                        .filter((b: any) => b.amount > 0)
+                        .map((b: any) => (
+                          <li key={b.label} className="flex justify-between gap-3">
+                            <span className="truncate text-muted-foreground">{b.label}</span>
+                            <span className="tabular font-medium text-foreground">₹{Math.round(b.amount).toLocaleString("en-IN")}</span>
+                          </li>
+                        ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-muted-foreground">Nothing paid yet today. It adds up here as sessions and orders are paid.</p>
+                  )}
+                </>
+              )}
+            </Panel>
+
+            <Panel
+              title="Food orders"
+              flush
+              actions={
+                <Button asChild variant="ghost" size="sm">
+                  <Link to="/admin/order-history">All orders</Link>
+                </Button>
+              }
+            >
+              {loading ? (
+                <LoadingRows rows={3} columns={2} />
+              ) : openOrders.length === 0 ? (
+                <EmptyState compact icon={UtensilsCrossed} title="No open orders" body="New food orders show up here until they're served." />
+              ) : (
+                <ul className="divide-y divide-border">
+                  {openOrders.slice(0, 6).map((order: any) => (
+                    <li key={order.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">{order.customerName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {order.items?.length || 0} {(order.items?.length || 0) === 1 ? "item" : "items"}, {order.status}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="tabular text-sm font-medium text-foreground">₹{order.totalAmount}</p>
+                        <StatusPill tone={order.paymentStatus === "paid" || order.paymentStatus === "offline" ? "free" : "warning"}>
+                          {order.paymentStatus === "paid" || order.paymentStatus === "offline" ? "Paid" : "Unpaid"}
+                        </StatusPill>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          </aside>
+        </div>
+      )}
+
+      <WalkInModal isOpen={isWalkInModalOpen} onClose={() => setIsWalkInModalOpen(false)} onSuccess={loadData} />
     </div>
+  );
+}
+
+/** First run: a brand-new venue has no stations yet. */
+function SetupChecklist() {
+  const venue = staffVenue();
+  const [copied, setCopied] = useState(false);
+  const link = venue ? playerLink(venue.slug) : null;
+  const steps = [
+    {
+      title: "Add your stations and prices",
+      body: "Snooker tables, PS5s, racing rigs: each with its rate and how many you have.",
+      action: (
+        <Button asChild size="sm">
+          <Link to="/admin/services">Add stations</Link>
+        </Button>
+      ),
+    },
+    {
+      title: "Add your food menu",
+      body: "Optional. Players order from their phone and the kitchen gets it live.",
+      action: (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/admin/menu">Add menu items</Link>
+        </Button>
+      ),
+    },
+    {
+      title: "Invite your team",
+      body: "Counter staff run sessions; the kitchen sees food orders. Everyone gets their own sign-in.",
+      action: (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/admin/team">Invite people</Link>
+        </Button>
+      ),
+    },
+    {
+      title: "Share your booking link",
+      body: link ? <span className="break-all font-mono text-xs">{link}</span> : "Print it as a QR code for each table.",
+      action: link ? (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            navigator.clipboard?.writeText(link).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            });
+          }}
+        >
+          {copied ? "Copied" : "Copy link"}
+        </Button>
+      ) : null,
+    },
+  ];
+  return (
+    <section className="max-w-3xl rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-5 py-5 sm:px-6">
+        <h2 className="font-sans text-lg font-semibold tracking-normal text-foreground">Set up {venue?.name ?? "your venue"}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Four steps and you're taking bookings. Your stations will show up here, live, once they're added.
+        </p>
+      </div>
+      <ol className="divide-y divide-border">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
+            <span className="tabular grid h-7 w-7 shrink-0 place-items-center rounded-md border border-border text-xs font-semibold text-muted-foreground">
+              {i + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-foreground">{s.title}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{s.body}</p>
+            </div>
+            {s.action && <div className="sm:shrink-0">{s.action}</div>}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

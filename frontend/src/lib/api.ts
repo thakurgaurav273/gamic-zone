@@ -519,6 +519,21 @@ export const revenueAPI = {
   },
 };
 
+/**
+ * A session by its id. Older saved bookings hold the booking (reservation) id instead: when that isn't a
+ * session, find the session the booking became.
+ */
+export async function loadSessionOrBooking(id: string): Promise<any> {
+  try {
+    return await sessionsAPI.getById(id);
+  } catch (err: any) {
+    if (!/not found|404/i.test(err?.message || '')) throw err;
+    const reservation = await reservationsAPI.getById(id).catch(() => null);
+    if (reservation?.sessionId) return sessionsAPI.getById(reservation.sessionId);
+    throw err;
+  }
+}
+
 export const reservationsAPI = {
   create: async (reservationData: any) => {
     const reservation = await apiRequest<any>('/reservations', {

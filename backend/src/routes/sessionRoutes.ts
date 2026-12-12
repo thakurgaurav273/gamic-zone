@@ -1,3 +1,4 @@
+import { followBookingVenue } from '../middleware/bookingVenue.js';
 import { Router } from 'express';
 import {
   createSession,
@@ -22,6 +23,9 @@ import { publicWriteLimiter } from '../middleware/rateLimit.js';
 import { staffOrGuest, sessionTokenHash } from '../middleware/guestAccess.js';
 
 const router = Router();
+
+// Players open a booking by id from any venue's page: run it as the booking's venue.
+router.param('id', followBookingVenue('session'));
 
 router.post('/', publicWriteLimiter, validate(createSessionSchema), createSession);
 router.post('/challenge', publicWriteLimiter, createChallengeSession);

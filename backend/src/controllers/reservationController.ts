@@ -411,7 +411,11 @@ export const getReservation = async (
     const { id } = req.params;
     const reservation = await prisma.reservation.findUnique({
       where: { id },
-      include: { activity: { select: { type: true } } },
+      include: {
+        activity: { select: { type: true, name: true } },
+        // The session this booking turned into once paid, so the app can open it from the booking.
+        sessions: { select: { id: true, status: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
     });
 
     if (!reservation) {
@@ -420,6 +424,9 @@ export const getReservation = async (
 
     res.json({
       id: reservation.id,
+      sessionId: reservation.sessions[0]?.id ?? null,
+      sessionStatus: reservation.sessions[0]?.status ?? null,
+      activityName: reservation.activity.name,
       activityId: reservation.activity.type,
       unitId: reservation.unitId,
       startTime: reservation.startTime,

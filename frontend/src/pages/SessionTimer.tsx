@@ -5,7 +5,7 @@ import { Plus, UtensilsCrossed, Receipt, LogOut, Pause, Users, ArrowLeft, MapPin
 import { ActivityArt, artKindFor } from '@/components/ActivityArt';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { sessionsAPI } from '@/lib/api';
+import { sessionsAPI, loadSessionOrBooking } from '@/lib/api';
 import { Session, QRContext } from '@/lib/types';
 import { formatDuration } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
@@ -60,7 +60,7 @@ export default function SessionTimer() {
           
           if (sessionId) {
             try {
-              const freshSession = await sessionsAPI.getById(sessionId);
+              const freshSession = await loadSessionOrBooking(sessionId);
               
               if (freshSession.status === 'ended' || freshSession.status === 'completed' || freshSession.status === 'cancelled') {
                 sessionStorage.removeItem('currentSession');
@@ -172,7 +172,7 @@ export default function SessionTimer() {
 
     const refreshInterval = setInterval(async () => {
       try {
-        const freshSession = await sessionsAPI.getById(session.id);
+        const freshSession = await loadSessionOrBooking(session.id);
         
         if (freshSession.status === 'ended' || freshSession.status === 'completed' || freshSession.status === 'cancelled') {
           sessionStorage.removeItem('currentSession');

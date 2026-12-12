@@ -18,6 +18,7 @@ import { getCustomerProfile } from '@/lib/customerAuth';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useVenue, venueName } from "@/hooks/useVenue";
+import { VenueChip } from "@/components/VenueGate";
 
 export default function BookActivity() {
   const venue = useVenue();
@@ -145,6 +146,7 @@ export default function BookActivity() {
           id: queueResult.reservationId,
           type: 'reservation',
           name: activity.name,
+          amount: price,
           customerName: customerName.trim(),
           customerPhone: customerPhone.replace(/\D/g, ''),
           status: 'waiting',
@@ -195,6 +197,7 @@ export default function BookActivity() {
         id: reservation.id,
         type: 'reservation',
         name: activity.name,
+        amount: price,
         customerName: customerName.trim(),
         customerPhone: customerPhone.replace(/\D/g, ''),
         status: 'pending_payment',
@@ -414,6 +417,7 @@ export default function BookActivity() {
                 )}
               </p>
             </div>
+            <VenueChip prefix="Booking at" />
             <div className="space-y-2">
               <Label htmlFor="name">Name</Label>
               <Input

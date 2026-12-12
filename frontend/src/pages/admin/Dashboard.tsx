@@ -7,7 +7,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { UserPlus, UtensilsCrossed } from "lucide-react";
 import { ErrorState, EmptyState, LoadingCards, LoadingRows, PageHeader, Panel, StatTile, StatusPill, loadErrorMessage } from "@/components/admin/kit";
-import { playerLink, staffVenue } from "@/lib/venue";
+import { staffVenue } from "@/lib/venue";
 import { cn } from "@/lib/utils";
 import { calculateRevenueBreakdown, calculateTotalRevenue } from "@/lib/revenue";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -433,7 +433,7 @@ export default function AdminDashboard() {
                   {openOrders.slice(0, 6).map((order: any) => (
                     <li key={order.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">{order.customerName}</p>
+                        <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{order.customerName}</p>
                         <p className="text-xs text-muted-foreground">
                           {order.items?.length || 0} {(order.items?.length || 0) === 1 ? "item" : "items"}, {order.status}
                         </p>
@@ -461,8 +461,6 @@ export default function AdminDashboard() {
 /** First run: a brand-new venue has no stations yet. */
 function SetupChecklist() {
   const venue = staffVenue();
-  const [copied, setCopied] = useState(false);
-  const link = venue ? playerLink(venue.slug) : null;
   const steps = [
     {
       title: "Add your stations and prices",
@@ -492,22 +490,13 @@ function SetupChecklist() {
       ),
     },
     {
-      title: "Share your booking link",
-      body: link ? <span className="break-all font-mono text-xs">{link}</span> : "Print it as a QR code for each table.",
-      action: link ? (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            navigator.clipboard?.writeText(link).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            });
-          }}
-        >
-          {copied ? "Copied" : "Copy link"}
+      title: "Print your QR codes",
+      body: "One poster for your entrance and a code for each station, made for you from your stations.",
+      action: (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/admin/venue">Get QR codes</Link>
         </Button>
-      ) : null,
+      ),
     },
   ];
   return (

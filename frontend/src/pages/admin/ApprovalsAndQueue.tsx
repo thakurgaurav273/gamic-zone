@@ -175,8 +175,8 @@ export default function ApprovalsAndQueue() {
                     <CardContent className="pt-6">
                       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                         <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            <h3 className="font-semibold text-lg">{approval.customerName}</h3>
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
+                            <h3 className="text-lg font-semibold [overflow-wrap:anywhere]">{approval.customerName}</h3>
                             <Badge variant="outline">{approval.customerPhone}</Badge>
                           </div>
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm text-muted-foreground">
@@ -249,11 +249,11 @@ export default function ApprovalsAndQueue() {
                     <CardContent className="pt-6">
                       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                         <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
                             <Badge variant="default" className="text-lg px-3 py-1">
                               #{entry.position}
                             </Badge>
-                            <h3 className="font-semibold text-lg">{entry.customerName}</h3>
+                            <h3 className="text-lg font-semibold [overflow-wrap:anywhere]">{entry.customerName}</h3>
                             <Badge variant="outline">{entry.customerPhone}</Badge>
                             <Badge
                               variant={entry.paymentStatus === "paid" ? "default" : "secondary"}

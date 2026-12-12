@@ -17,6 +17,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { useBookingHistory } from '@/hooks/useBookingHistory';
 import { ChallengeForm, ChallengeFormData } from '@/components/ChallengeForm';
 import { useVenue, venueName } from "@/hooks/useVenue";
+import { VenueChip } from "@/components/VenueGate";
 
 export default function Landing() {
   const venue = useVenue();
@@ -218,9 +219,16 @@ export default function Landing() {
           className="mt-7 md:mt-10 lg:mt-0 lg:flex lg:items-end lg:justify-between lg:gap-10"
         >
           <div>
+          <VenueChip className="mb-4 lg:hidden" />
           <h1 className="max-w-[14ch] font-display text-[1.95rem] font-bold leading-[1.08] tracking-[-0.035em] text-foreground md:text-5xl lg:max-w-none lg:text-[3.5rem]">
             What are we playing?
           </h1>
+          {venue && (
+            <p className="mt-3 text-[15px] text-muted-foreground [overflow-wrap:anywhere]">
+              At <span className="font-medium text-foreground">{venue.name}</span>
+              {venue.address ? `, ${venue.address}` : ""}
+            </p>
+          )}
           </div>
           <div className="lg:max-w-sm lg:pb-1.5">
 
@@ -236,7 +244,7 @@ export default function Landing() {
           {!inVenue && (
             <p className="mt-3 flex max-w-md items-start gap-2 text-sm leading-relaxed text-muted-foreground">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
-              Your time starts when you pay, so book when you're nearly at {venueName(venue)}.
+              Booking from outside {venueName(venue)}? We hold your station after you pay, and your time starts when you check in.
             </p>
           )}
           </div>

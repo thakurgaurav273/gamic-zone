@@ -49,12 +49,12 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
   return (
     <article
       className={cn(
-        "flex h-full flex-col rounded-lg border bg-card",
+        "flex h-full min-w-0 flex-col rounded-lg border bg-card",
         isOccupied ? (isPaused ? "border-warning/40" : "border-busy/30") : "border-border"
       )}
     >
       <header className="flex items-center justify-between gap-2 px-4 pt-3.5">
-        <h3 className="truncate font-sans text-[0.95rem] font-semibold tracking-normal text-foreground">{station.name}</h3>
+        <h3 className="min-w-0 font-sans text-[0.95rem] font-semibold tracking-normal text-foreground [overflow-wrap:anywhere]">{station.name}</h3>
         {inMaintenance ? (
           <StatusPill tone="muted">
             <Wrench className="h-3 w-3" />
@@ -79,8 +79,8 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
 
       {isOccupied && station.currentCustomer ? (
         <div className="flex flex-1 flex-col px-4 pb-4 pt-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="truncate text-sm font-medium text-foreground">{station.currentCustomer.name}</p>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <p className="min-w-0 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{station.currentCustomer.name}</p>
             {station.currentCustomer.phone && (
               <a
                 href={`tel:${station.currentCustomer.phone}`}

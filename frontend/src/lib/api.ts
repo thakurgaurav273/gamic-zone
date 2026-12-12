@@ -177,6 +177,21 @@ export const authAPI = {
   },
 };
 
+export interface VenueDetails {
+  name: string;
+  slug: string;
+  address: string | null;
+  branchId: string | null;
+  timezone?: string;
+  currency?: string;
+}
+
+export const venueAPI = {
+  get: () => apiRequest<VenueDetails>('/venue'),
+  update: (data: { name?: string; address?: string }) =>
+    apiRequest<{ name: string; slug: string; address: string | null }>('/venue', { method: 'PATCH', body: JSON.stringify(data) }),
+};
+
 export const activitiesAPI = {
   getAll: async (enabledOnly = false) => {
     return apiRequest<any[]>(`/activities?enabled=${enabledOnly}`);

@@ -23,12 +23,15 @@ import ViewBooking from "./pages/ViewBooking";
 import JoinQueue from "./pages/JoinQueue";
 import QueueStatus from "./pages/QueueStatus";
 import Login from "./pages/Login";
+import Venues from "./pages/Venues";
+import { VenueGate } from "./components/VenueGate";
 
 // Admin Pages
 import AdminLogin from "./pages/admin/Login";
 import AdminSignup from "./pages/admin/Signup";
 import { AcceptInvite, ConfirmEmailChange, ForgotPassword, ResetPassword, VerifyEmail } from "./pages/admin/AccountLinks";
 import Team from "./pages/admin/Team";
+import VenueQR from "./pages/admin/VenueQR";
 import Account from "./pages/admin/Account";
 import AdminNotFound from "./pages/admin/NotFound";
 import AdminDashboard from "./pages/admin/Dashboard";
@@ -59,19 +62,20 @@ const AppContent = () => {
     <>
       <DesktopHeader />
       <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/book" element={<BookActivity />} />
+        <Route path="/" element={<VenueGate><Landing /></VenueGate>} />
+        <Route path="/book" element={<VenueGate><BookActivity /></VenueGate>} />
         <Route path="/payment" element={<Payment />} />
         <Route path="/session" element={<SessionTimer />} />
         <Route path="/extend" element={<ExtendSession />} />
-        <Route path="/menu" element={<Menu />} />
-        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/menu" element={<VenueGate><Menu /></VenueGate>} />
+        <Route path="/checkout" element={<VenueGate><Checkout /></VenueGate>} />
         <Route path="/order-confirmation" element={<OrderConfirmation />} />
         <Route path="/receipt" element={<Receipt />} />
         <Route path="/smoking-room" element={<SmokingRoom />} />
         <Route path="/my-bookings" element={<MyBookings />} />
         <Route path="/view-booking" element={<ViewBooking />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/venues" element={<Venues />} />
 
         {/* Legacy Routes (for backward compatibility) */}
         <Route path="/join-queue" element={<JoinQueue />} />
@@ -106,6 +110,7 @@ const AppContent = () => {
           <Route path="approvals-queue" element={<ApprovalsAndQueue />} />
           <Route path="menu" element={<MenuManagement />} />
           <Route path="team" element={<Team />} />
+          <Route path="venue" element={<VenueQR />} />
           <Route path="account" element={<Account />} />
           <Route path="*" element={<AdminNotFound />} />
         </Route>

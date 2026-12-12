@@ -30,7 +30,24 @@ const write = (key: string, value: string | null) => {
 export function captureVenueFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const slug = (params.get('v') ?? params.get('venue'))?.trim().toLowerCase();
-  if (slug && SLUG.test(slug)) write(PLAYER_KEY, slug);
+  if (slug && SLUG.test(slug)) setPlayerVenue(slug);
+}
+
+/** Chosen from the venue picker or a venue's QR code. Forgets the player's sign-in, which belongs to one venue. */
+export function setPlayerVenue(slug: string) {
+  if (!SLUG.test(slug)) return;
+  const previous = read(PLAYER_KEY);
+  write(PLAYER_KEY, slug);
+  if (previous && previous !== slug) {
+    for (const k of ['customerToken', 'customerProfile', 'currentSession']) {
+      try {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 }
 
 export const playerVenue = () => {
@@ -57,3 +74,15 @@ export const setStaffVenue = (venue: StaffVenue | null) => write(STAFF_KEY, venu
 
 /** The player link for a venue, for staff to share or print as a QR code. */
 export const playerLink = (slug: string) => `${window.location.origin}/?v=${encodeURIComponent(slug)}`;
+
+/**
+ * Link printed as a QR code at the venue. `branch` (entrance poster) or `table` (one station) tells the app the
+ * player is on site, so their time starts as soon as they pay instead of waiting for check-in.
+ */
+export const qrLink = (slug: string, at: { branchId?: string | null; unitId?: string }) => {
+  const url = new URL('/', window.location.origin);
+  url.searchParams.set('v', slug);
+  if (at.unitId) url.searchParams.set('table', at.unitId);
+  else if (at.branchId) url.searchParams.set('branch', at.branchId);
+  return url.toString();
+};

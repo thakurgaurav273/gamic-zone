@@ -238,7 +238,7 @@ export default function SessionHistory() {
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <CardTitle className="mb-2 truncate text-base">{session.customerName}</CardTitle>
+                            <CardTitle className="mb-2 text-base [overflow-wrap:anywhere]">{session.customerName}</CardTitle>
                             <div className="flex items-center gap-2 flex-wrap mb-2">
                               {getStatusBadge(session.status)}
                               {getPaymentStatusBadge(session.paymentStatus)}

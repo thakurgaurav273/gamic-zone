@@ -384,7 +384,7 @@ export default function MyBookings() {
           <div className="flex items-center gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-4">
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-foreground">See bookings from every device</p>
-              <p className="text-sm text-muted-foreground">Sign in with your phone number. No password.</p>
+              <p className="text-sm text-muted-foreground">Sign in with your email. We send you a code, no password.</p>
             </div>
             <Button size="sm" onClick={() => navigate('/login', { state: { from: '/my-bookings' } })}>Sign in</Button>
           </div>
@@ -409,18 +409,17 @@ export default function MyBookings() {
                                 {getDisplayStatus(booking) === 'ready' && <Package className="w-4 h-4" />}
                                 {getDisplayStatus(booking) === 'served' && <CheckCircle className="w-4 h-4" />}
                                 {!['preparing', 'ready', 'served'].includes(getDisplayStatus(booking)) && '🍽️'}
-                                Food Order
+                                Food order
                               </>
                             ) : (
-                              <>
-                                🎮 Activity Session
-                              </>
+                              <span className="[overflow-wrap:anywhere]">{booking.activityName || booking.name || 'Station booking'}</span>
                             )}
                           </CardTitle>
-                          <CardDescription>
+                          <CardDescription className="[overflow-wrap:anywhere]">
                             {booking.type === 'order'
-                              ? `${booking.details?.items?.length || 0} items`
-                              : booking.activityName || booking.details?.activityId?.replace('-', ' ') || 'Activity'}
+                              ? `${booking.details?.items?.length || 0} ${(booking.details?.items?.length || 0) === 1 ? 'item' : 'items'}`
+                              : 'Station booking'}
+                            {booking.venueName ? ` at ${booking.venueName}` : ''}
                           </CardDescription>
                         </div>
                         <div className={`flex items-center gap-2 ${getStatusColor(getDisplayStatus(booking))}`}>

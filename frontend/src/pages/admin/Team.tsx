@@ -208,7 +208,7 @@ export default function Team() {
             {invites.map((inv) => (
               <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{inv.email}</p>
+                  <p className="font-medium [overflow-wrap:anywhere]">{inv.email}</p>
                   <p className="text-sm text-muted-foreground">
                     {roleLabel(inv.role)}, link expires in {days(inv.expiresAt)} {days(inv.expiresAt) === 1 ? "day" : "days"}
                   </p>
@@ -241,8 +241,8 @@ export default function Team() {
               {members.map((m) => (
                 <li key={m.userId} className="flex items-center justify-between gap-4 px-4 py-3">
                   <div className="min-w-0">
-                    <p className="truncate font-medium">{m.name}{m.isYou && <span className="ml-2 text-sm font-normal text-muted-foreground">(you)</span>}</p>
-                    <p className="truncate text-sm text-muted-foreground">{m.email ?? `Signs in as ${m.username}`}</p>
+                    <p className="font-medium [overflow-wrap:anywhere]">{m.name}{m.isYou && <span className="ml-2 text-sm font-normal text-muted-foreground">(you)</span>}</p>
+                    <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{m.email ?? `Signs in as ${m.username}`}</p>
                   </div>
                   <span className="text-sm text-muted-foreground">{roleLabel(m.role)}</span>
                 </li>
@@ -255,11 +255,11 @@ export default function Team() {
             {members.map((m) => (
               <li key={m.userId} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">
+                  <p className="font-medium [overflow-wrap:anywhere]">
                     {m.name}
                     {m.isYou && <span className="ml-2 text-sm font-normal text-muted-foreground">(you)</span>}
                   </p>
-                  <p className="truncate text-sm text-muted-foreground">{m.email ?? `Signs in as ${m.username}`}</p>
+                  <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{m.email ?? `Signs in as ${m.username}`}</p>
                 </div>
                 {m.isYou ? (
                   <span className="text-sm text-muted-foreground">{roleLabel(m.role)}</span>

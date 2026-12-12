@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { VenueChip } from "@/components/VenueGate";
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ShoppingBag, Plus, Minus, ChevronRight } from 'lucide-react';
@@ -149,6 +150,7 @@ export default function Menu() {
           </Button>
           <div className="mt-2 flex items-end justify-between gap-4">
             <h1 className="font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">Food and drinks</h1>
+            <VenueChip prefix="At" className="mt-2" />
             {where && (
               <span className="chip mb-1 shrink-0 bg-raised text-foreground">Delivering to {where}</span>
             )}

@@ -1,3 +1,4 @@
+import { followBookingVenue } from '../middleware/bookingVenue.js';
 import { Router } from 'express';
 import {
   createSession,
@@ -6,6 +7,7 @@ import {
   getActiveSessions,
   getAllSessions,
   extendSession,
+  settleSession,
   endSession,
   getSessionsByPhone,
   pauseSession,
@@ -23,6 +25,9 @@ import { staffOrGuest, sessionTokenHash } from '../middleware/guestAccess.js';
 
 const router = Router();
 
+// Players open a booking by id from any venue's page: run it as the booking's venue.
+router.param('id', followBookingVenue('session'));
+
 router.post('/', publicWriteLimiter, validate(createSessionSchema), createSession);
 router.post('/challenge', publicWriteLimiter, createChallengeSession);
 // Looking up history by phone number is staff-only (phone numbers are guessable).
@@ -39,6 +44,7 @@ router.post('/:id/check-in', publicWriteLimiter, ownerOrStaff, checkInSession);
 router.get('/history', authenticate, requireStaff, getAllSessions);
 router.get('/', authenticate, requireStaff, getActiveSessions);
 router.post('/:id/extend', authenticate, requireStaff, extendSession);
+router.post('/:id/settle', authenticate, requireStaff, settleSession);
 router.post('/:id/select-winner', authenticate, requireStaff, selectWinner);
 router.delete('/:id', authenticate, requireStaff, deleteSession);
 

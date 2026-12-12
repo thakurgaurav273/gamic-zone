@@ -44,7 +44,7 @@ export function QueueItemCard({ entry, onAssign, onRemove }: QueueItemCardProps)
             <span className="tabular text-sm font-semibold text-primary">#{entry.position}</span>
           </div>
           <div className="min-w-0">
-            <h3 className="truncate text-sm font-semibold text-foreground md:text-base">{entry.name}</h3>
+            <h3 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere] md:text-base">{entry.name}</h3>
             <a
               href={`tel:${entry.phone}`}
               className="tabular flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground md:text-sm"

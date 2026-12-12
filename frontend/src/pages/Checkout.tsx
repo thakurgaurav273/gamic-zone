@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { VenueChip } from "@/components/VenueGate";
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ShoppingBag } from 'lucide-react';
@@ -213,6 +214,7 @@ export default function Checkout() {
             Edit order
           </Button>
           <h1 className="mt-2 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.03em] text-foreground">Checkout</h1>
+            <VenueChip prefix="At" className="mt-2" />
           <p className="mt-1 text-muted-foreground">
             {itemCount} {itemCount === 1 ? 'item' : 'items'}{where ? `, brought to ${where}` : ''}.
           </p>

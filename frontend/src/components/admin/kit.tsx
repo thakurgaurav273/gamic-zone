@@ -61,7 +61,7 @@ export function Panel({
             {title && <h2 className="font-sans text-[0.95rem] font-semibold tracking-normal text-foreground">{title}</h2>}
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
       <div className={cn(!flush && "p-4 sm:p-5", bodyClassName)}>{children}</div>

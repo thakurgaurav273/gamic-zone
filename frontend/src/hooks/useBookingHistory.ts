@@ -1,9 +1,16 @@
+import { cachedVenue } from '@/hooks/useVenue';
+import { playerVenue } from '@/lib/venue';
 import { useState, useEffect } from 'react';
 
 export interface BookingHistoryItem {
   id: string;
   type: 'session' | 'order' | 'reservation';
   activityName?: string;
+  /** What was booked, as shown when it was made (older entries use this instead of activityName). */
+  name?: string;
+  /** Venue it was made at. */
+  venueName?: string;
+  venueSlug?: string;
   customerName: string;
   customerPhone: string;
   amount: number;
@@ -34,7 +41,9 @@ export function useBookingHistory() {
   }, []);
 
   const addBooking = (booking: BookingHistoryItem) => {
-    const updated = [booking, ...history.filter(h => h.id !== booking.id)];
+    const v = cachedVenue();
+    const stamped = { venueName: v?.name, venueSlug: v?.slug ?? playerVenue() ?? undefined, ...booking };
+    const updated = [stamped, ...history.filter(h => h.id !== booking.id)];
     setHistory(updated);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   };

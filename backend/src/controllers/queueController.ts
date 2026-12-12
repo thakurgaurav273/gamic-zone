@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../config/database.js';
 import { withClaimedUnit } from '../lib/units.js';
+import { paidOnline, pickFreeUnit, releaseUnitIfIdle, renumberQueue, startReservationOnUnit } from '../lib/stations.js';
+import { processWaitingQueue } from '../lib/queueManager.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
 import { getStartOfBusinessDay } from '../lib/dateUtils.js';
@@ -14,7 +16,8 @@ export const getQueue = async (
     const { service } = req.query;
 
     const pendingReservations = await prisma.reservation.findMany({
-      where: { status: { in: ['pending_payment', 'pending_approval', 'payment_confirmed'] } },
+      // Not 'pending_payment': those players are still in online checkout, not waiting at the counter.
+      where: { status: { in: ['pending_approval', 'payment_confirmed'] } },
       include: {
         activity: true,
         unit: true,
@@ -294,83 +297,28 @@ export const assignQueueEntry = async (
         throw new AppError('Reservation not found', 404);
       }
 
-      if (reservation.status !== 'pending_payment' && reservation.status !== 'pending_approval' && reservation.status !== 'payment_confirmed') {
-        throw new AppError('Reservation is not in a valid state for assignment', 400);
+      if (reservation.status === 'pending_payment') {
+        // Still paying online: giving them a station now would start an unpaid session (and a paid one later).
+        throw new AppError("This player is still paying online. They'll appear here once paid, or ask them to pay at the counter.", 400);
+      }
+      if (reservation.status !== 'pending_approval' && reservation.status !== 'payment_confirmed') {
+        throw new AppError('This booking was already completed or cancelled.', 400);
       }
 
       const existingSession = await prisma.session.findFirst({
         where: { reservationId: reservation.id, status: { in: ['active', 'scheduled', 'paused'] } },
       });
-
       if (existingSession) {
-        if (existingSession.status === 'active') {
-          res.json({
-            success: true,
-            message: 'Session is already active',
-            sessionId: existingSession.id,
-            reservationId: reservation.id,
-          });
-          return;
-        }
-        throw new AppError('Session is already active for this reservation', 400);
+        res.json({ success: true, message: 'Already playing', sessionId: existingSession.id, reservationId: reservation.id });
+        return;
       }
 
+      const unit = await pickFreeUnit(reservation.activityId, req.body?.unitId || reservation.unitId);
+      if (!unit) throw new AppError('No station of this activity is free right now.', 409);
+
+      // Assigning a cash booking means the counter took the money; an online booking keeps "paid online".
+      const session = await startReservationOnUnit(reservation, unit.id, paidOnline(reservation) ? 'paid' : 'offline');
       const activityId = reservation.activityId;
-      const activityType = reservation.activity.type;
-
-      if (!activityType) {
-        throw new AppError('Activity type is required', 400);
-      }
-
-      // Queue reservations have no unit yet: pick any available one
-      let unitId = reservation.unitId;
-      if (!unitId) {
-        const { findAvailableUnit } = await import('../lib/queueManager.js');
-        const freeUnit = await findAvailableUnit(activityId);
-        if (!freeUnit) {
-          throw new AppError('No units available for this activity', 400);
-        }
-        unitId = freeUnit.id;
-      }
-
-      await prisma.reservation.update({
-        where: { id: reservation.id },
-        data: { unitId, status: 'payment_confirmed', paymentId: 'admin_assigned', confirmedAt: new Date() },
-      });
-
-      const session = await withClaimedUnit(unitId, () => prisma.session.create({
-        data: {
-        reservationId: reservation.id,
-        accessTokenHash: reservation.accessTokenHash,
-        activityId: activityId,
-        activityType: activityType,
-        unitId: unitId,
-        startTime: new Date(),
-        endTime: new Date(Date.now() + reservation.durationMinutes * 60 * 1000),
-        durationMinutes: reservation.durationMinutes,
-        duration: reservation.durationMinutes,
-        baseAmount: reservation.amount,
-        amount: reservation.amount,
-        status: 'active',
-        actualStartTime: new Date(),
-        customerName: reservation.customerName,
-        customerPhone: reservation.customerPhone,
-        qrContext: reservation.qrContext ?? {},
-        paymentStatus: 'offline',
-        },
-      }));
-
-      // Initialize Redis state immediately for sync
-      await redisUtils.setSessionState(session.id, {
-        status: 'active',
-        started_at: session.actualStartTime!.getTime().toString(),
-        elapsed_seconds: '0',
-      });
-
-      await prisma.waitingQueue.updateMany({
-        where: { reservationId: reservation.id, status: 'waiting' },
-        data: { status: 'assigned', assignedAt: new Date(), sessionId: session.id },
-      });
 
       result = {
         type: 'reservation',
@@ -569,14 +517,18 @@ export const removeQueueEntry = async (
       }
 
       await prisma.reservation.update({ where: { id: reservation.id }, data: { status: 'cancelled' } });
-
       await redisUtils.delete(`reservation:${reservation.id}`);
 
-      if (reservation.unitId) {
-        await prisma.activityUnit.updateMany({
-          where: { id: reservation.unitId, status: 'occupied' },
-          data: { status: 'available' },
-        });
+      // Off the waiting list too, and close the gap so everyone behind moves up.
+      const { count: leftQueue } = await prisma.waitingQueue.updateMany({
+        where: { reservationId: reservation.id, status: 'waiting' },
+        data: { status: 'cancelled' },
+      });
+      if (leftQueue) await renumberQueue(reservation.activityId);
+
+      // Only free the station if nobody is playing on it (it may belong to someone else by now).
+      if (await releaseUnitIfIdle(reservation.unitId)) {
+        await processWaitingQueue(reservation.activityId).catch(() => {});
       }
 
       result = {
@@ -664,7 +616,8 @@ export const removeQueueEntry = async (
       const { redisUtils } = await import('../config/redis.js');
       await redisUtils.delete(`session:${session.id}`);
 
-      await prisma.activityUnit.update({ where: { id: session.unitId }, data: { status: 'available' } });
+      await releaseUnitIfIdle(session.unitId);
+      await processWaitingQueue(session.activityId).catch(() => {});
       if (session.reservationId) {
         await prisma.reservation.updateMany({
           where: { id: session.reservationId, status: 'payment_confirmed' },

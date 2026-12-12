@@ -7,7 +7,7 @@ import { ArrowLeft, Clock, Receipt, Calendar, CheckCircle, XCircle, Trash2, Chef
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Logo } from '@/components/Logo';
-import { sessionsAPI, ordersAPI } from '@/lib/api';
+import { sessionsAPI, ordersAPI, reservationsAPI } from '@/lib/api';
 import { formatCurrency, formatDuration } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { useBookingHistory, BookingHistoryItem } from '@/hooks/useBookingHistory';
@@ -170,8 +170,19 @@ export default function MyBookings() {
       const details = await Promise.all(
         history.map(async (item: BookingHistoryItem) => {
           try {
-            if (item.type === 'session' && item.sessionId) {
-              const session = await sessionsAPI.getById(item.sessionId);
+            // A paid booking (reservation) becomes a session: follow it, finding it from the booking if needed.
+            let sessionId = item.sessionId || (item.type === 'session' ? item.id : undefined);
+            if (!sessionId && item.type === 'reservation') {
+              const reservation = await reservationsAPI.getById(item.id).catch(() => null);
+              if (reservation?.sessionId) {
+                sessionId = reservation.sessionId;
+                updateBooking(item.id, { sessionId });
+              } else if (reservation) {
+                return { ...item, details: { ...reservation, isReservation: true }, status: reservation.status };
+              }
+            }
+            if (sessionId) {
+              const session = await sessionsAPI.getById(sessionId);
 
               if (session.status === 'ended' || session.status === 'completed' || session.status === 'cancelled') {
                 updateBooking(item.id, { status: session.status });
@@ -183,7 +194,7 @@ export default function MyBookings() {
                 }
               }
 
-              return { ...item, details: session, status: session.status };
+              return { ...item, sessionId, details: session, status: session.status };
             } else if (item.type === 'order' && item.orderId) {
               const order = await ordersAPI.getById(item.orderId);
               return { ...item, details: order, status: order.status };
@@ -210,19 +221,20 @@ export default function MyBookings() {
     console.log('View Details clicked for booking:', booking);
 
     try {
-      const sessionId = booking.sessionId || booking.details?.id || booking.id;
+      const sessionId = booking.sessionId || (booking.type === 'session' ? booking.id : undefined);
       const orderId = booking.orderId || booking.details?.id || booking.id;
 
       const isOrder = booking.type === 'order' || booking.details?.items;
-      const isSession = booking.type === 'session' || booking.type === 'activity' || booking.details?.activityId;
+      // Only a real session opens the timer; a booking that hasn't become one yet opens its booking page.
+      const isSession = Boolean(sessionId) && !booking.details?.isReservation;
 
       if (isOrder && orderId) {
         const orderData = booking.details || booking;
         console.log('Navigating to order confirmation with:', orderData);
         navigate('/order-confirmation', { state: { order: orderData } });
       } else if (isSession && sessionId) {
-        const sessionData = booking.details || booking;
-        const isActive = sessionData.status === 'active' || booking.status === 'active';
+        const sessionData = booking.details?.id === sessionId ? booking.details : { id: sessionId };
+        const isActive = ['active', 'paused', 'scheduled'].includes(sessionData.status || booking.status);
 
         if (isActive) {
           console.log('Navigating to session timer with:', sessionData);
@@ -384,7 +396,7 @@ export default function MyBookings() {
           <div className="flex items-center gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-4">
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-foreground">See bookings from every device</p>
-              <p className="text-sm text-muted-foreground">Sign in with your phone number. No password.</p>
+              <p className="text-sm text-muted-foreground">Sign in with your email. We send you a code, no password.</p>
             </div>
             <Button size="sm" onClick={() => navigate('/login', { state: { from: '/my-bookings' } })}>Sign in</Button>
           </div>
@@ -409,18 +421,17 @@ export default function MyBookings() {
                                 {getDisplayStatus(booking) === 'ready' && <Package className="w-4 h-4" />}
                                 {getDisplayStatus(booking) === 'served' && <CheckCircle className="w-4 h-4" />}
                                 {!['preparing', 'ready', 'served'].includes(getDisplayStatus(booking)) && '🍽️'}
-                                Food Order
+                                Food order
                               </>
                             ) : (
-                              <>
-                                🎮 Activity Session
-                              </>
+                              <span className="[overflow-wrap:anywhere]">{booking.activityName || booking.name || 'Station booking'}</span>
                             )}
                           </CardTitle>
-                          <CardDescription>
+                          <CardDescription className="[overflow-wrap:anywhere]">
                             {booking.type === 'order'
-                              ? `${booking.details?.items?.length || 0} items`
-                              : booking.activityName || booking.details?.activityId?.replace('-', ' ') || 'Activity'}
+                              ? `${booking.details?.items?.length || 0} ${(booking.details?.items?.length || 0) === 1 ? 'item' : 'items'}`
+                              : 'Station booking'}
+                            {booking.venueName ? ` at ${booking.venueName}` : ''}
                           </CardDescription>
                         </div>
                         <div className={`flex items-center gap-2 ${getStatusColor(getDisplayStatus(booking))}`}>
@@ -467,19 +478,29 @@ export default function MyBookings() {
                         </div>
                       </div>
                       <div className="flex gap-2 mt-4">
-                        {(booking.type === 'session' || (booking.type === 'reservation' && (booking.sessionId || booking.details?.id))) && (
+                        {(booking.type === 'session' || (booking.type === 'reservation' && booking.sessionId)) && (
                           <Button
                             variant={['ended', 'completed', 'cancelled', 'expired'].includes(getDisplayStatus(booking)) ? "outline" : "glow"}
                             className="flex-1"
                             disabled={['ended', 'completed', 'cancelled', 'expired'].includes(getDisplayStatus(booking))}
                             onClick={(e) => {
                               e.stopPropagation();
-                              const sessionData = booking.details || booking;
-                              const sessionId = booking.sessionId || booking.details?.id || booking.id;
-                              if (sessionId) {
-                                sessionStorage.setItem('currentSession', JSON.stringify(sessionData));
-                                navigate('/session', { state: { session: sessionData } });
-                              }
+                              // Always open the session itself, never the booking it came from (different id).
+                              const sessionId = booking.sessionId || (booking.type === 'session' ? booking.id : undefined);
+                              if (!sessionId) return;
+                              sessionsAPI
+                                .getById(sessionId)
+                                .then((fresh) => {
+                                  sessionStorage.setItem('currentSession', JSON.stringify(fresh));
+                                  navigate('/session', { state: { session: fresh } });
+                                })
+                                .catch((err) =>
+                                  toast({
+                                    title: "Couldn't open your session",
+                                    description: err?.message || 'Check your connection and try again.',
+                                    variant: 'destructive',
+                                  })
+                                );
                             }}
                           >
                             {['ended', 'completed', 'cancelled', 'expired'].includes(getDisplayStatus(booking)) ? "Session Ended" : "Go to Session"}
@@ -487,7 +508,7 @@ export default function MyBookings() {
                         )}
                         <Button
                           variant="outline"
-                          className={(booking.type === 'session' || (booking.type === 'reservation' && (booking.sessionId || booking.details?.id))) ? "flex-1" : "w-full"}
+                          className={(booking.type === 'session' || (booking.type === 'reservation' && booking.sessionId)) ? "flex-1" : "w-full"}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleViewDetails(booking);

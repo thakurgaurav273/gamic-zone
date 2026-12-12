@@ -177,6 +177,21 @@ export const authAPI = {
   },
 };
 
+export interface VenueDetails {
+  name: string;
+  slug: string;
+  address: string | null;
+  branchId: string | null;
+  timezone?: string;
+  currency?: string;
+}
+
+export const venueAPI = {
+  get: () => apiRequest<VenueDetails>('/venue'),
+  update: (data: { name?: string; address?: string }) =>
+    apiRequest<{ name: string; slug: string; address: string | null }>('/venue', { method: 'PATCH', body: JSON.stringify(data) }),
+};
+
 export const activitiesAPI = {
   getAll: async (enabledOnly = false) => {
     return apiRequest<any[]>(`/activities?enabled=${enabledOnly}`);
@@ -242,6 +257,13 @@ export const sessionsAPI = {
       body: JSON.stringify({ additionalMinutes }),
     });
   },
+
+  /** Counter: record how the session was paid (cash, UPI or card). */
+  settle: async (id: string, method: 'cash' | 'upi' | 'card') =>
+    apiRequest<{ id: string; paymentStatus: string; method: string; amount: number }>(`/sessions/${id}/settle`, {
+      method: 'POST',
+      body: JSON.stringify({ method }),
+    }),
 
   end: async (id: string) => {
     return apiRequest<any>(`/sessions/${id}/end`, {
@@ -445,10 +467,10 @@ export const queueAPI = {
     return apiRequest<any>(`/queue/status/${reservationId}`);
   },
 
-  assign: async (entryId: string, type: 'reservation' | 'order' | 'session') => {
+  assign: async (entryId: string, type: 'reservation' | 'order' | 'session', unitId?: string) => {
     return apiRequest<any>('/queue/assign', {
       method: 'POST',
-      body: JSON.stringify({ entryId, type }),
+      body: JSON.stringify({ entryId, type, unitId }),
     });
   },
 
@@ -503,6 +525,21 @@ export const revenueAPI = {
     document.body.removeChild(a);
   },
 };
+
+/**
+ * A session by its id. Older saved bookings hold the booking (reservation) id instead: when that isn't a
+ * session, find the session the booking became.
+ */
+export async function loadSessionOrBooking(id: string): Promise<any> {
+  try {
+    return await sessionsAPI.getById(id);
+  } catch (err: any) {
+    if (!/not found|404/i.test(err?.message || '')) throw err;
+    const reservation = await reservationsAPI.getById(id).catch(() => null);
+    if (reservation?.sessionId) return sessionsAPI.getById(reservation.sessionId);
+    throw err;
+  }
+}
 
 export const reservationsAPI = {
   create: async (reservationData: any) => {

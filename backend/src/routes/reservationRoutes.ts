@@ -1,3 +1,4 @@
+import { followBookingVenue } from '../middleware/bookingVenue.js';
 import { Router } from 'express';
 import {
   createReservation,
@@ -13,6 +14,9 @@ import { publicWriteLimiter } from '../middleware/rateLimit.js';
 import { staffOrGuest, reservationTokenHash } from '../middleware/guestAccess.js';
 
 const router = Router();
+
+// Players open a booking by id from any venue's page: run it as the booking's venue.
+router.param('id', followBookingVenue('reservation'));
 
 router.post('/', publicWriteLimiter, validate(createSessionSchema), createReservation);
 router.post('/join-queue', publicWriteLimiter, validate(joinQueueSchema), joinWaitingQueue);

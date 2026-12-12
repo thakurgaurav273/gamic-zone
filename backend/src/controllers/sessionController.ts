@@ -1,5 +1,6 @@
 import { activateScheduledSession } from '../lib/sessionStart.js';
 import { resolveStaffUser } from '../middleware/auth.js';
+import { assertNobodyWaiting, releaseUnitIfIdle } from '../lib/stations.js';
 import { Request, Response, NextFunction } from 'express';
 import { Session } from '@prisma/client';
 import { prisma } from '../config/database.js';
@@ -21,7 +22,14 @@ const sessionOr404 = async (id: string): Promise<Session> => {
 
 export const createSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const { activityId, unitId, customerName, customerPhone, duration, qrContext } = req.body;
+    const { activityId, unitId, duration, qrContext } = req.body;
+    const staff = await resolveStaffUser(req);
+    // The counter may start a walk-in with no details; players booking themselves must give both.
+    const customerName = String(req.body.customerName ?? '').trim() || (staff ? 'Walk-in' : '');
+    const customerPhone = String(req.body.customerPhone ?? '').replace(/\D/g, '');
+    if (!staff && (!customerName || customerPhone.length !== 10)) {
+      throw new AppError('Enter your name and 10-digit phone number.', 400);
+    }
 
     const activity = await findActivityByIdOrType(String(activityId));
     if (!activity) {
@@ -43,6 +51,21 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
       throw new AppError(`Minimum duration is ${activity.minimumDuration} minutes`, 400);
     }
 
+    // Fairness: whoever is already waiting for this activity gets the next free station, unless the counter
+    // deliberately overrides it.
+    if (!(staff && req.body.skipQueue === true)) await assertNobodyWaiting(activity.id);
+
+    // Someone may be paying online for this exact station right now.
+    const payingOnline = await prisma.reservation.count({
+      where: { unitId: unit.id, status: 'pending_payment', expiresAt: { gt: new Date() } },
+    });
+    if (payingOnline > 0) {
+      throw new AppError(`${unit.name} is being booked online right now. Pick another station or try again in a few minutes.`, 409, 'paying_online');
+    }
+
+    // Counter only: was it paid up front? Otherwise it's collected when the session is billed.
+    const paidAtCounter = staff && ['cash', 'upi', 'card'].includes(req.body.payment) ? String(req.body.payment) : null;
+
     const amount = calculateActivityPrice(activity, duration, isPeakHour());
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
@@ -62,11 +85,12 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
         baseAmount: amount,
         amount,
         qrContext: qrContext || {},
+        ...(paidAtCounter ? { paymentStatus: 'offline', paymentId: paidAtCounter } : {}),
       },
     }));
 
     // A walk-in added at the counter starts now, not at the next run of the auto-start job.
-    if (await resolveStaffUser(req)) {
+    if (staff) {
       const started = await activateScheduledSession(session.id, 'check_in');
       if (started) Object.assign(session, started);
     }
@@ -376,7 +400,7 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
       },
     });
 
-    await prisma.activityUnit.update({ where: { id: session.unitId }, data: { status: 'available' } });
+    await releaseUnitIfIdle(session.unitId);
 
     // Close the booking too, so its original time window stops blocking new bookings of this
     // station (previously an early-ended session kept the station "booked" until its planned end).
@@ -420,6 +444,7 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
       finalAmount: endedSession.finalAmount,
       totalPausedDuration: endedSession.totalPausedDuration,
       actualUsageMinutes,
+      paymentStatus: endedSession.paymentStatus,
     });
   } catch (error) {
     next(error);
@@ -789,6 +814,35 @@ export const deleteSession = async (req: Request, res: Response, next: NextFunct
     toAdmins(getIO())?.emit('session_deleted', { session_id: id, timestamp: new Date().toISOString() });
 
     res.json({ success: true, message: 'Session deleted successfully', id });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+/**
+ * POST /api/sessions/:id/settle { method: 'cash' | 'upi' | 'card' } — staff record that the counter was paid.
+ * Revenue counts it from here. A session paid online can't be re-marked.
+ */
+export const settleSession = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const method = String(req.body?.method ?? '');
+    if (!['cash', 'upi', 'card'].includes(method)) throw new AppError('Choose cash, UPI or card.', 400);
+    const session = await sessionOr404(req.params.id);
+    if (session.paymentStatus === 'paid') throw new AppError('This session was already paid online.', 400);
+    const updated = await prisma.session.update({
+      where: { id: session.id },
+      data: { paymentStatus: 'offline', paymentId: method },
+    });
+    const { getIO, toAdmins } = await import('../websocket/server.js');
+    toAdmins(getIO())?.emit('payment_completed', {
+      type: 'session',
+      sessionId: session.id,
+      amount: updated.finalAmount ?? updated.amount ?? updated.baseAmount,
+      paymentMethod: method,
+      timestamp: new Date().toISOString(),
+    });
+    res.json({ id: updated.id, paymentStatus: updated.paymentStatus, method, amount: updated.finalAmount ?? updated.amount ?? updated.baseAmount });
   } catch (error) {
     next(error);
   }

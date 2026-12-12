@@ -47,16 +47,15 @@ export const addToWaitingQueue = async (
     },
   });
 
-  const { getIO, toAdmins } = await import('../websocket/server.js');
+  const { getIO, toAdmins, notifyCustomerByPhone } = await import('../websocket/server.js');
   const io = getIO();
   if (io) {
     toAdmins(io)?.emit('queue_updated', { action: 'added', queueEntry });
-
-    io.to(`customer:${customerPhone}`).emit('queue_status', {
+    notifyCustomerByPhone(customerPhone, 'queue_status', {
       reservationId,
       position: nextPosition,
       status: 'waiting',
-      message: `You are #${nextPosition} in the waiting queue`,
+      message: `You're #${nextPosition} in line`,
     });
   }
 
@@ -88,7 +87,7 @@ export const processWaitingQueue = async (activityId: string): Promise<void> => 
       unitName: availableUnit.name,
       amount: nextInQueue.amount,
       duration: nextInQueue.durationMinutes,
-      message: 'A system is now available! Please proceed to payment or exit the queue.',
+      message: `${availableUnit.name} is free. Head to the counter: you're next.`,
       timestamp: new Date().toISOString(),
     });
   }
@@ -106,17 +105,18 @@ export const reorderQueuePositions = async (activityId: string): Promise<void> =
     )
   );
 
-  const { getIO, toAdmins } = await import('../websocket/server.js');
-  const io = getIO();
-  if (!io) return;
+  const { getIO, notifyCustomerByPhone } = await import('../websocket/server.js');
+  if (!getIO()) return;
   waitingEntries.forEach((entry, i) => {
-    io.to(`customer:${entry.customerPhone}`).emit('queue_status', {
+    notifyCustomerByPhone(entry.customerPhone, 'queue_status', {
       reservationId: entry.reservationId,
       position: i + 1,
       status: 'waiting',
-      message: `You are now #${i + 1} in the waiting queue`,
+      message: `You're now #${i + 1} in line`,
     });
   });
+  const { toAdmins } = await import('../websocket/server.js');
+  toAdmins(getIO())?.emit('queue_updated', { action: 'reordered' });
 };
 
 /**

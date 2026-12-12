@@ -1,3 +1,4 @@
+import { followBookingVenue } from '../middleware/bookingVenue.js';
 import { Router } from 'express';
 import {
   getAllCategories,
@@ -22,6 +23,9 @@ import { validate, createOrderSchema } from '../middleware/validator.js';
 import { publicWriteLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
+
+// Players open a booking by id from any venue's page: run it as the booking's venue.
+router.param('id', followBookingVenue('foodOrder'));
 
 router.get('/menu', getAllMenuItems);
 router.get('/menu/categories', getAllCategories);

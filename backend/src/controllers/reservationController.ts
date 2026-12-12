@@ -10,6 +10,7 @@ import { calculateActivityPrice, isPeakHour } from '../lib/pricing.js';
 import { broadcastAvailabilityChange } from '../websocket/server.js';
 import { resolveCustomer } from '../middleware/customerAuth.js';
 import { bookingCustomer } from '../lib/bookingCustomer.js';
+import { assertNobodyWaiting, nextInLine } from '../lib/stations.js';
 
 export const createReservation = async (
   req: Request,
@@ -18,11 +19,21 @@ export const createReservation = async (
 ): Promise<void> => {
   try {
     const { activityId, unitId, startTime, duration, customerName, customerPhone, qrContext } = req.body;
+    if (!String(customerName ?? '').trim() || !/^\d{10}$/.test(String(customerPhone ?? ''))) {
+      throw new AppError('Enter your name and 10-digit phone number.', 400);
+    }
 
     const activity = await findActivityByIdOrType(String(activityId));
 
     if (!activity || !activity.enabled) {
       throw new AppError('Activity not found or disabled', 404);
+    }
+
+    // People already waiting for this activity get the next free station before new online bookings.
+    try {
+      await assertNobodyWaiting(activity.id);
+    } catch {
+      throw new AppError("People are already waiting for this. Join the queue and you'll be next after them.", 409, 'queue_waiting');
     }
 
     const unit = await findUnitByIdOrName(String(unitId), activity.id);
@@ -279,7 +290,8 @@ export const joinWaitingQueue = async (
       where: { activityId: activity.id, status: 'available' },
     });
 
-    if (availableUnits > 0) {
+    // Free stations are held for people already in line; only then can you join behind them.
+    if (availableUnits > 0 && !(await nextInLine(activity.id))) {
       throw new AppError('Units are available. Please book directly.', 400);
     }
 
@@ -411,7 +423,11 @@ export const getReservation = async (
     const { id } = req.params;
     const reservation = await prisma.reservation.findUnique({
       where: { id },
-      include: { activity: { select: { type: true } } },
+      include: {
+        activity: { select: { type: true, name: true } },
+        // The session this booking turned into once paid, so the app can open it from the booking.
+        sessions: { select: { id: true, status: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
     });
 
     if (!reservation) {
@@ -420,6 +436,9 @@ export const getReservation = async (
 
     res.json({
       id: reservation.id,
+      sessionId: reservation.sessions[0]?.id ?? null,
+      sessionStatus: reservation.sessions[0]?.status ?? null,
+      activityName: reservation.activity.name,
       activityId: reservation.activity.type,
       unitId: reservation.unitId,
       startTime: reservation.startTime,

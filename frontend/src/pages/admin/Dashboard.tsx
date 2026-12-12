@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { StationCard } from "@/components/admin/StationCard";
 import { Button } from "@/components/ui/button";
-import { sessionsAPI, activitiesAPI, ordersAPI } from "@/lib/api";
+import { sessionsAPI, activitiesAPI, ordersAPI, queueAPI } from "@/lib/api";
+import { BillDialog, QuickStartDialog, type WaitingHead } from "@/components/admin/CounterDialogs";
 import { useToast } from "@/hooks/use-toast";
 import { Link, useNavigate } from "react-router-dom";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { UserPlus, UtensilsCrossed } from "lucide-react";
 import { ErrorState, EmptyState, LoadingCards, LoadingRows, PageHeader, Panel, StatTile, StatusPill, loadErrorMessage } from "@/components/admin/kit";
-import { playerLink, staffVenue } from "@/lib/venue";
+import { staffVenue } from "@/lib/venue";
 import { cn } from "@/lib/utils";
 import { calculateRevenueBreakdown, calculateTotalRevenue } from "@/lib/revenue";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +23,10 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
+  const [activities, setActivities] = useState<any[]>([]);
+  const [waiting, setWaiting] = useState<any[]>([]);
+  const [quickStart, setQuickStart] = useState<{ id: string; name: string; activityId: string } | null>(null);
+  const [billFor, setBillFor] = useState<any | null>(null);
 
   const { on, isConnected } = useWebSocket({ namespace: 'admin' });
 
@@ -93,11 +98,21 @@ export default function AdminDashboard() {
     const cleanupPaused = on('session_paused', handleSessionPaused);
     const cleanupResumed = on('session_resumed', handleSessionResumed);
     const cleanupTimer = on('timer_update', handleTimerUpdate);
+    // Anything that changes the floor on another device (player app, second counter, queue) refreshes this one.
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(loadData, 300);
+    };
+    const floorEvents = ['queue_updated', 'session_ended', 'session_checked_in', 'session_deleted', 'payment_completed', 'booking_created', 'approval_processed', 'pending_approval'];
+    const cleanupFloor = floorEvents.map((e) => on(e, refresh));
 
     return () => {
       cleanupPaused();
       cleanupResumed();
       cleanupTimer();
+      cleanupFloor.forEach((c) => c?.());
+      clearTimeout(refreshTimer);
     };
   }, [isConnected, on]);
 
@@ -109,6 +124,8 @@ export default function AdminDashboard() {
         ordersAPI.getAll(200, 0).catch(() => []),
         sessionsAPI.getAll(200, 0).catch(() => ({ sessions: [] })),
       ]);
+      setActivities(allActivities || []);
+      queueAPI.getWaitingQueue().then((q) => setWaiting(q || [])).catch(() => {});
 
       const allSessions = (allSessionsData as any).sessions || allSessionsData || [];
 
@@ -248,31 +265,30 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleEndSession = async (stationId: string) => {
-    const session = sessions.find((s: any) => s.unitId === stationId && (s.status === 'active' || s.status === 'paused'));
+  const handleEndSession = (stationId: string) => {
+    const station = stations.find((st: any) => st.id === stationId);
+    const session = station?.session ?? sessions.find((x: any) => x.unitId === stationId && (x.status === 'active' || x.status === 'paused'));
     if (!session) {
-      toast({
-        title: "No Session",
-        description: "No session found for this station.",
-        variant: "destructive",
-      });
+      toast({ title: "Nothing to bill", description: "This station has no running session.", variant: "destructive" });
+      loadData();
       return;
     }
+    setBillFor({ id: session.id, customerName: session.customerName, unitName: station?.name, paymentStatus: session.paymentStatus });
+  };
 
-    try {
-      await sessionsAPI.end(session.id);
-      toast({
-        title: "Session Ended",
-        description: "Session has been ended.",
-      });
-      loadData();
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to end session.",
-        variant: "destructive",
-      });
-    }
+  /** The person first in line for an activity, if anyone is waiting (they get the next free station). */
+  const headFor = (activityId: string): WaitingHead | null => {
+    const head = waiting
+      .filter((w: any) => w.activityId === activityId && w.status === 'waiting')
+      .sort((a: any, b: any) => a.position - b.position)[0];
+    if (!head) return null;
+    return {
+      reservationId: head.reservationId,
+      name: head.customerName,
+      position: head.position,
+      minutes: Math.max(1, Math.round((Date.now() - new Date(head.createdAt).getTime()) / 60000)),
+      durationMinutes: head.durationMinutes,
+    };
   };
 
   const handleAssign = (stationId: string) => {
@@ -372,7 +388,8 @@ export default function AdminDashboard() {
                           session={station.session}
                           onExtend={() => handleExtend(station.id)}
                           onEndSession={() => handleEndSession(station.id)}
-                          onAssign={() => setIsWalkInModalOpen(true)}
+                          onAssign={() => setQuickStart({ id: station.id, name: station.name, activityId: station.type })}
+                          nextInLine={headFor(station.type)?.name}
                           onPause={() => handlePause(station.id)}
                           onResume={() => handleResume(station.id)}
                         />
@@ -433,7 +450,7 @@ export default function AdminDashboard() {
                   {openOrders.slice(0, 6).map((order: any) => (
                     <li key={order.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-foreground">{order.customerName}</p>
+                        <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{order.customerName}</p>
                         <p className="text-xs text-muted-foreground">
                           {order.items?.length || 0} {(order.items?.length || 0) === 1 ? "item" : "items"}, {order.status}
                         </p>
@@ -454,6 +471,18 @@ export default function AdminDashboard() {
       )}
 
       <WalkInModal isOpen={isWalkInModalOpen} onClose={() => setIsWalkInModalOpen(false)} onSuccess={loadData} />
+      <QuickStartDialog
+        open={!!quickStart}
+        onOpenChange={(v) => !v && setQuickStart(null)}
+        station={quickStart}
+        activity={activities.find((a: any) => a.id === quickStart?.activityId)}
+        waitingHead={quickStart ? headFor(quickStart.activityId) : null}
+        onDone={(message) => {
+          toast({ title: "Started", description: message });
+          loadData();
+        }}
+      />
+      <BillDialog open={!!billFor} onOpenChange={(v) => !v && setBillFor(null)} session={billFor} onDone={loadData} />
     </div>
   );
 }
@@ -461,8 +490,6 @@ export default function AdminDashboard() {
 /** First run: a brand-new venue has no stations yet. */
 function SetupChecklist() {
   const venue = staffVenue();
-  const [copied, setCopied] = useState(false);
-  const link = venue ? playerLink(venue.slug) : null;
   const steps = [
     {
       title: "Add your stations and prices",
@@ -492,22 +519,13 @@ function SetupChecklist() {
       ),
     },
     {
-      title: "Share your booking link",
-      body: link ? <span className="break-all font-mono text-xs">{link}</span> : "Print it as a QR code for each table.",
-      action: link ? (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            navigator.clipboard?.writeText(link).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            });
-          }}
-        >
-          {copied ? "Copied" : "Copy link"}
+      title: "Print your QR codes",
+      body: "One poster for your entrance and a code for each station, made for you from your stations.",
+      action: (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/admin/venue">Get QR codes</Link>
         </Button>
-      ) : null,
+      ),
     },
   ];
   return (

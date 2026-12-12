@@ -180,7 +180,7 @@ export default function OrderHistory() {
                       <div className="flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex-1 min-w-0">
-                            <CardTitle className="mb-2 truncate text-base">{order.customerName}</CardTitle>
+                            <CardTitle className="mb-2 text-base [overflow-wrap:anywhere]">{order.customerName}</CardTitle>
                             <div className="flex items-center gap-2 flex-wrap mb-2">
                               {getStatusBadge(order.status)}
                               {getPaymentStatusBadge(order.paymentStatus)}

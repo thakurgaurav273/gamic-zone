@@ -47,8 +47,10 @@ export const createSessionSchema = z.object({
   body: z.object({
     activityId: z.string().min(1, 'Activity ID is required'), // Accepts both UUID, ObjectId, and type strings
     unitId: z.string().min(1, 'Unit ID is required'), // Accepts both UUID and ObjectId
-    customerName: z.string().min(1, 'Customer name is required'),
-    customerPhone: z.string().regex(/^\d{10}$/, 'Phone must be 10 digits'),
+    // Optional here so the counter can start a walk-in without details; players must give both (checked in
+    // the controller, which knows who is asking).
+    customerName: z.string().max(80).optional(),
+    customerPhone: z.union([z.string().regex(/^\d{10}$/, 'Phone must be 10 digits'), z.literal('')]).optional(),
     duration: z.number().int().min(1, 'Duration must be at least 1 minute'),
     qrContext: z.object({
       branchId: z.string().optional(),

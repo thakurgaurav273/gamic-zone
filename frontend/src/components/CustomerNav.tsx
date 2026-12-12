@@ -6,9 +6,10 @@ import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { initials, contactOf, useCustomer } from '@/lib/customerAuth';
 import { getQRContext } from '@/lib/qr-context';
+import { VenueChip } from '@/components/VenueGate';
 
 /** Routes that show the bottom tab bar. Flows with their own action bar (book, pay, checkout) don't. */
-export const TAB_ROUTES = ['/', '/menu', '/my-bookings', '/view-booking'];
+export const TAB_ROUTES = ['/', '/menu', '/my-bookings', '/view-booking', '/venues'];
 
 function readSession(): any | null {
   try {
@@ -195,6 +196,7 @@ export function DesktopHeader() {
             );
           })}
         </nav>
+        {pathname !== '/venues' && <VenueChip className="max-w-[240px]" />}
         <div className="ml-auto flex items-center gap-3">
           {pathname !== '/session' && <NowPlaying compact />}
           <ThemeToggle inline className="text-muted-foreground" />

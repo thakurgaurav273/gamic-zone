@@ -58,7 +58,7 @@ export const paidOnline = (r: Pick<Reservation, 'paymentId'>) =>
 export async function startReservationOnUnit(
   reservation: Reservation & { activity: { type: string } },
   unitId: string,
-  paymentStatus: 'paid' | 'offline'
+  paymentStatus: 'paid' | 'offline' | 'pending'
 ) {
   const now = new Date();
   const minutes = reservation.durationMinutes;

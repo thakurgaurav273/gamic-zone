@@ -316,8 +316,8 @@ export const assignQueueEntry = async (
       const unit = await pickFreeUnit(reservation.activityId, req.body?.unitId || reservation.unitId);
       if (!unit) throw new AppError('No station of this activity is free right now.', 409);
 
-      // Assigning a cash booking means the counter took the money; an online booking keeps "paid online".
-      const session = await startReservationOnUnit(reservation, unit.id, paidOnline(reservation) ? 'paid' : 'offline');
+      // Paid online stays "paid". Anyone else hasn't paid yet: the counter collects when the session is billed.
+      const session = await startReservationOnUnit(reservation, unit.id, paidOnline(reservation) ? 'paid' : 'pending');
       const activityId = reservation.activityId;
 
       result = {

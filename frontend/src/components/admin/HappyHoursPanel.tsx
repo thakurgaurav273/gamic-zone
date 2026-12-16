@@ -112,8 +112,8 @@ export function HappyHoursPanel({ activities }: { activities: { id: string; name
                         title={DAY_NAMES[d]}
                         onClick={() => set(i, { days: on ? h.days.filter((x) => x !== d) : [...h.days, d].sort() })}
                         className={cn(
-                          "h-8 w-8 rounded-md border text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          on ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:border-primary/40"
+                          "h-8 w-8 rounded-md border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          on ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:border-primary/40"
                         )}
                       >
                         {l}

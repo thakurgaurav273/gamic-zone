@@ -411,7 +411,7 @@ export default function AdminDashboard() {
                 </div>
               ) : (
                 <>
-                  <p className="tabular text-3xl font-semibold tracking-tight text-foreground">
+                  <p className="figure text-3xl text-foreground">
                     ₹{Math.round(todayRevenue).toLocaleString("en-IN")}
                   </p>
                   {revenueBreakdown.filter((b: any) => b.amount > 0).length > 0 ? (

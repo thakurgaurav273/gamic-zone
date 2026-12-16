@@ -1,5 +1,37 @@
 # Progress Log
 
+## 2026-12-17 — Late-night lounge redesign: marketing site, player app, staff panel
+
+**Direction.** A warm, dark lounge instead of the navy "gamer" look: warm charcoal surfaces (`#161513`, cards
+`#1c1a18`), cream text (`#efe9de`, secondary `#aaa398`), Joyrack cyan kept for the one thing that matters on a
+screen (the LED dot, the main action), and amber/crema only around food and money. Bricolage Grotesque for
+headings, Inter for the interface, Geist Mono for every timer, price and count (the `figure` class: mono,
+tabular, weight 500). The logo is unchanged. A light theme (warm paper) still works in the app and staff panel.
+
+**Rules we held to** (from [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, CC BY 4.0, and
+[hallmark](https://github.com/nutlope/hallmark), MIT): a 4px grid, one warm neutral ramp, one accent used rarely,
+no glows or gradient text, no tracked uppercase labels, weights 400/500/600 only, nested radii (controls 8–10px,
+cards 12–16px, panels up to 20px), one easing curve, and only live things animate (the playing-station LED).
+
+**What changed**
+- Fonts are self-hosted through Fontsource (`@fontsource-variable/inter`, `@fontsource-variable/bricolage-grotesque`,
+  `@fontsource/geist-mono`); the Google Fonts requests are gone from both apps.
+- App + staff panel: new tokens in `frontend/src/index.css` and `tailwind.config.ts`; station cards, stat tiles,
+  status pills, the session timer, booking chips, menu prices and the venue page restyled; quiet tinted selections
+  instead of solid cyan fills; empty "My bookings" state carries a hairline figure
+  ([hairline](https://github.com/lucasmarkes/hairline), MIT, `@lucasmarkes/hairline`).
+- Marketing site: tokens and type rebuilt; the home page rewritten as a full-height hero with the live station
+  board, a hairline-divided feature list and three numbered steps with hairline figures; the phone screenshots in
+  `site/public/screens/` re-shot from the redesigned app.
+- The hallmark stamp at the top of `site/src/index.css` records what was waived and reworded.
+
+**Checks.** hallmark `sloplint` on the site went from 23 FAIL / 18 REFLEX to 0 FAIL / 2 REFLEX (both are the
+hairline step figures, waived in the stamp); kept links 14/14, handlers 9/9. App: 0 FAIL. Backend tsc clean,
+vitest 126/126, frontend tsc + build, site tsc + build, Playwright 40/40 on a fresh database with tenancy enforced.
+
+**Not adopted.** Meta's Astryx needs React 19 and StyleX and would replace every component, so it is out of scope
+for now. 21st.dev's MCP server needs an account key; it can be added in Claude Code later for new components.
+
 ## 2026-12-16 — Rate card: player prices, premium stations, happy hours, longer-session discounts
 
 **One price engine.** `backend/src/lib/rates.ts` (`quote()`) prices every charge for play time: online and cash

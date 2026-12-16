@@ -225,10 +225,10 @@ export default function VenueInfo() {
                             {a.description && <p className="mt-0.5 text-sm text-muted-foreground">{a.description}</p>}
                             <p className="tabular mt-1.5 text-sm text-muted-foreground">
                               {units.length} {units.length === 1 ? "station" : "stations"} ·{" "}
-                              <span className="font-semibold text-foreground">{formatCurrency(price)}</span> for {formatDuration(a.minimumDuration)}
+                              <span className="figure text-foreground">{formatCurrency(price)}</span> for {formatDuration(a.minimumDuration)}
                             </p>
                           </div>
-                          <Button size="sm" className="shrink-0 rounded-xl" onClick={() => navigate(`/book?activity=${a.id}`)}>
+                          <Button size="sm" variant="outline" className="shrink-0 rounded-xl" onClick={() => navigate(`/book?activity=${a.id}`)}>
                             {free > 0 ? "Book" : "Join queue"}
                           </Button>
                         </div>
@@ -271,7 +271,7 @@ export default function VenueInfo() {
                             {formatDays(h.days)}, {formatTime(h.start)} – {formatTime(h.end)}{names ? ` · ${names}` : ""}
                           </p>
                         </div>
-                        <span className="tabular shrink-0 font-display text-lg font-bold text-free">{h.percent}% off</span>
+                        <span className="figure shrink-0 text-lg text-free">{h.percent}% off</span>
                       </li>
                     );
                   })}

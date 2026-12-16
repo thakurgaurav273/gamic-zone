@@ -200,7 +200,7 @@ export default function Menu() {
                         <div className="min-w-0 flex-1">
                           <p className="font-semibold text-foreground">{item.name}</p>
                           {item.description && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{item.description}</p>}
-                          <p className="tabular mt-1 text-sm font-semibold text-foreground">{formatCurrency(item.price)}</p>
+                          <p className="figure mt-1 text-sm text-accent">{formatCurrency(item.price)}</p>
                         </div>
                         {quantity > 0 ? (
                           <div className="flex shrink-0 items-center rounded-lg bg-primary text-primary-foreground">
@@ -267,7 +267,7 @@ export default function Menu() {
                 </ul>
                 <div className="tabular mt-5 flex items-baseline justify-between border-t border-border pt-4">
                   <span className="text-sm font-semibold text-foreground">Total</span>
-                  <span className="font-display text-2xl font-bold text-foreground">{formatCurrency(totalAmount)}</span>
+                  <span className="figure text-2xl text-foreground">{formatCurrency(totalAmount)}</span>
                 </div>
                 <Button size="lg" className="mt-5 h-12 w-full rounded-2xl" onClick={handleCheckout}>
                   Checkout
@@ -298,7 +298,7 @@ export default function Menu() {
               </span>
             </span>
             <span className="flex-1 pl-1 font-semibold">View order</span>
-            <span className="tabular font-display font-bold">{formatCurrency(totalAmount)}</span>
+            <span className="figure">{formatCurrency(totalAmount)}</span>
             <ChevronRight className="h-4 w-4 opacity-80" />
           </button>
         </motion.div>

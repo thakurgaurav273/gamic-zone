@@ -18,9 +18,15 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Geist", "system-ui", "sans-serif"],
-        display: ["Unbounded", "Geist", "system-ui", "sans-serif"],
+        sans: ["Inter Variable", "Inter", "system-ui", "sans-serif"],
+        display: ["Bricolage Grotesque Variable", "Inter Variable", "system-ui", "sans-serif"],
         mono: ["Geist Mono", "ui-monospace", "monospace"],
+      },
+      // Three weights in use: 400, 500, 600. "bold" and heavier map to 600 so no screen goes past it.
+      fontWeight: {
+        bold: "600",
+        extrabold: "600",
+        black: "600",
       },
       colors: {
         border: "hsl(var(--border))",
@@ -84,25 +90,26 @@ export default {
       },
       borderRadius: {
         // Tight, consistent corners. Cards top out at 14px; controls sit at 6-8px.
+        // Controls 8 to 10, cards 12 to 16, panels up to 20 (inner radius = outer minus padding).
         sm: "4px",
         md: "6px",
         lg: "8px",
         xl: "10px",
-        "2xl": "12px",
-        "3xl": "14px",
+        "2xl": "14px",
+        "3xl": "18px",
       },
       boxShadow: {
-        'soft': '0 1px 2px hsl(232 40% 10% / 0.06), 0 6px 20px -8px hsl(232 40% 10% / 0.18)',
-        'medium': '0 2px 4px hsl(232 40% 6% / 0.10), 0 18px 40px -14px hsl(232 40% 6% / 0.45)',
+        'soft': '0 1px 2px hsl(30 20% 5% / 0.06), 0 8px 24px -10px hsl(30 20% 5% / 0.16)',
+        'medium': '0 2px 4px hsl(30 20% 4% / 0.10), 0 18px 40px -16px hsl(30 20% 4% / 0.40)',
         // Legacy glow names, now quiet rings in the house colours
-        'glow': '0 0 0 1px hsl(var(--primary) / 0.18), 0 6px 18px -8px hsl(var(--primary) / 0.35)',
+        'glow': '0 0 0 1px hsl(var(--primary) / 0.25)',
         'shadow-glow': '0 0 0 1px hsl(var(--primary) / 0.18)',
         'shadow-glow-subtle': '0 0 0 1px hsl(var(--primary) / 0.12)',
-        'neon-cyan': '0 0 0 1px hsl(var(--primary) / 0.25), 0 8px 20px -10px hsl(var(--primary) / 0.35)',
+        'neon-cyan': '0 0 0 1px hsl(var(--primary) / 0.25)',
         'neon-cyan-subtle': '0 0 0 1px hsl(var(--primary) / 0.12)',
         'neon-purple': '0 0 0 1px hsl(var(--chalk) / 0.25)',
         'neon-pink': '0 0 0 1px hsl(var(--accent) / 0.25)',
-        'ios': '0 1px 2px hsl(232 40% 10% / 0.06), 0 4px 12px -4px hsl(232 40% 10% / 0.10)',
+        'ios': '0 1px 2px hsl(30 20% 5% / 0.05), 0 4px 12px -4px hsl(30 20% 5% / 0.08)',
         'ios-dark': '0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 14px -4px rgba(0, 0, 0, 0.35)',
       },
       keyframes: {

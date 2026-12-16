@@ -11,12 +11,14 @@ export function artKindFor(type?: string, name?: string): ArtKind {
   return 'other';
 }
 
-/* Each activity gets its own hue so the home screen reads like a shelf of games. */
+/* Each activity is lit by its own lamp, inside the same warm charcoal room: baize green for snooker,
+   screen-light teal with the cyan LED for consoles, ember for racing, a desk lamp for anything else. */
+const ROOM = '#161513';
 const HUES: Record<ArtKind, { a: string; b: string; line: string }> = {
-  snooker: { a: '#0E6B5A', b: '#0B0D17', line: '#7CF5D2' },
-  console: { a: '#2B2F8F', b: '#0B0D17', line: '#9AA6FF' },
-  racing: { a: '#8A3A12', b: '#0B0D17', line: '#FFB547' },
-  other: { a: '#145C73', b: '#0B0D17', line: '#66FEFF' },
+  snooker: { a: '#155443', b: ROOM, line: '#8FE3C4' },
+  console: { a: '#0F4048', b: ROOM, line: '#66FEFF' },
+  racing: { a: '#7A3410', b: ROOM, line: '#F0A65B' },
+  other: { a: '#4A3520', b: ROOM, line: '#E3A35B' },
 };
 
 interface ActivityArtProps {
@@ -45,8 +47,8 @@ export function ActivityArt({ kind, className }: ActivityArtProps) {
           <stop offset="60%" stopColor={h.b} stopOpacity="1" />
         </radialGradient>
         <linearGradient id={`f${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="35%" stopColor="#0B0D17" stopOpacity="0" />
-          <stop offset="100%" stopColor="#0B0D17" stopOpacity="0.92" />
+          <stop offset="35%" stopColor={ROOM} stopOpacity="0" />
+          <stop offset="100%" stopColor={ROOM} stopOpacity="0.92" />
         </linearGradient>
       </defs>
 

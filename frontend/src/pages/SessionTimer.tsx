@@ -523,7 +523,7 @@ export default function SessionTimer() {
             <span className="text-xs font-medium text-muted-foreground">{isPaused ? 'Paused at' : 'Time left'}</span>
             <span
               className={cn(
-                'tabular font-sans text-[3.6rem] font-semibold leading-none tracking-[-0.04em]',
+                'figure text-[3.4rem] leading-none tracking-[-0.02em]',
                 state === 'low' ? 'text-accent' : 'text-foreground',
               )}
             >
@@ -726,7 +726,7 @@ function HeldSession({
 
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 text-center shadow-soft" aria-live="polite">
           <p className="text-sm text-muted-foreground">Your time starts automatically in</p>
-          <p className="tabular mt-1 font-sans text-[3.4rem] font-semibold leading-none tracking-[-0.04em] text-foreground">
+          <p className="figure mt-1 text-[3.2rem] leading-none tracking-[-0.02em] text-foreground">
             {mins}:{String(secs).padStart(2, '0')}
           </p>
           <p className="tabular mt-3 text-sm text-muted-foreground">at {deadlineLabel}, or as soon as you check in</p>

@@ -36,7 +36,7 @@ export function QueuePositionCard({
     >
       {/* Position Display */}
       <div className="text-center py-6 md:py-8">
-        <p className="text-muted-foreground uppercase tracking-widest text-xs font-medium mb-2">
+        <p className="text-sm text-muted-foreground mb-2">
           Your Position
         </p>
         <motion.div
@@ -97,7 +97,7 @@ function StatBox({ icon, label, value, accent }: StatBoxProps) {
     )}>
       <div className="flex items-center gap-2 text-muted-foreground mb-1">
         {icon}
-        <span className="text-xs uppercase tracking-wide">{label}</span>
+        <span className="text-xs">{label}</span>
       </div>
       <p className={cn(
         "font-display text-lg md:text-xl font-semibold",

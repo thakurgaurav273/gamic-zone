@@ -12,8 +12,8 @@ interface StatsCardProps {
 export function StatsCard({ label, value, prefix, className }: StatsCardProps) {
   return (
     <div className={cn("text-center", className)}>
-      <p className="text-muted-foreground text-xs uppercase tracking-wide">{label}</p>
-      <p className="text-foreground font-bold text-lg md:text-xl">
+      <p className="text-muted-foreground text-sm">{label}</p>
+      <p className="figure text-foreground text-lg md:text-xl">
         {prefix}{value}
       </p>
     </div>
@@ -39,7 +39,7 @@ export function RevenueCard({ total, breakdown }: RevenueCardProps) {
         <TrendingUp className="w-5 h-5 text-success" />
         <h3 className="font-bold text-foreground text-sm md:text-base">Today's Revenue</h3>
       </div>
-      <p className="text-3xl md:text-4xl font-display font-bold text-primary mb-4">
+      <p className="figure text-3xl md:text-4xl text-foreground mb-4">
         ₹{total.toLocaleString()}
       </p>
       <div className="grid grid-cols-2 gap-2">

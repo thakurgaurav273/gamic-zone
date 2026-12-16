@@ -178,7 +178,7 @@ function LiveStrip({ stats }: { stats: ReturnType<typeof useLiveStats> }) {
       {items.map((i) => (
         <div key={i.label} className="flex items-baseline gap-2">
           <dt className="text-xs text-muted-foreground">{i.label}</dt>
-          <dd className="tabular text-sm font-semibold text-foreground">
+          <dd className="figure text-sm text-foreground">
             {i.value === undefined ? <Skeleton className="inline-block h-3.5 w-8 align-middle" /> : i.value}
           </dd>
         </div>

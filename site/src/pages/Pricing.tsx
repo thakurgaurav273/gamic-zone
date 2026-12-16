@@ -35,28 +35,28 @@ export default function Pricing() {
   usePageTitle('Pricing');
   return (
     <>
-      <section className="haze">
-        <div className="container-page pb-4 pt-14 md:pt-20">
-          <h1 className="max-w-3xl text-[2.2rem] font-bold leading-[1.06] text-ink sm:text-5xl">Plans for every size of floor</h1>
+      <section>
+        <div className="container-page pb-4 pt-16 md:pt-28">
+          <h1 className="max-w-3xl text-[2.6rem] leading-[1.02] text-ink sm:text-6xl lg:text-[4.25rem]">Plans for every size of floor</h1>
           <p className="mt-5 max-w-2xl text-lg text-mute">Priced for your venue, based on how many stations you run. Book a demo and we’ll put a number on it.</p>
         </div>
       </section>
 
-      <section className="container-page mt-12" aria-label="Plans">
+      <section className="container-page section" aria-label="Plans">
         <ul className="grid gap-4 lg:grid-cols-3">
           {PLANS.map((p) => (
-            <li key={p.name} className={`flex flex-col rounded-3xl border p-7 ${p.highlight ? 'border-signal/60 bg-deck' : 'border-line bg-deck/60'}`}>
+            <li key={p.name} className={`flex flex-col rounded-3xl border p-7 ${p.highlight ? 'border-signal/40 bg-deck' : 'border-line bg-deck'}`}>
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-xl font-bold text-ink">{p.name}</h2>
-                {p.highlight && <span className="rounded-md bg-signal/15 px-2 py-1 text-xs font-semibold text-signal">Most venues</span>}
+                <h2 className="text-xl text-ink">{p.name}</h2>
+                {p.highlight && <span className="text-sm text-mute">Most venues</span>}
                 {p.soon && <span className="rounded-md bg-ember/15 px-2 py-1 text-xs font-semibold text-ember">Early access</span>}
               </div>
               <p className="mt-1 text-sm text-mute">{p.for}</p>
-              <p className="mt-6 font-display text-2xl font-bold text-ink">Price on request</p>
+              <p className="mt-6 font-display text-3xl text-ink">Price on request</p>
               <ul className="mt-6 flex-1 space-y-3">
                 {p.features.map((f) => (
                   <li key={f} className="flex gap-3 text-sm text-ink">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal" aria-hidden />
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-mute" strokeWidth={1.5} aria-hidden />
                     {f}
                   </li>
                 ))}
@@ -69,8 +69,8 @@ export default function Pricing() {
         </ul>
       </section>
 
-      <section className="container-page mt-24 grid gap-10 lg:grid-cols-[0.8fr_1.2fr]" aria-labelledby="faq-h">
-        <h2 id="faq-h" className="text-2xl font-bold text-ink sm:text-3xl">Questions venues ask</h2>
+      <section className="container-page section grid gap-10 lg:grid-cols-[0.8fr_1.2fr]" aria-labelledby="faq-h">
+        <h2 id="faq-h" className="text-3xl leading-[1.05] text-ink sm:text-5xl">Questions venues ask</h2>
         <div className="divide-y divide-line border-y border-line">
           {FAQ.map(([q, a]) => (
             <details key={q} className="group py-5">

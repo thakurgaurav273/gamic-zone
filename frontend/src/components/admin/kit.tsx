@@ -54,7 +54,7 @@ export function Panel({
   flush?: boolean;
 }) {
   return (
-    <section className={cn("rounded-lg border border-border bg-card", className)}>
+    <section className={cn("rounded-2xl border border-border bg-card", className)}>
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
           <div className="min-w-0">
@@ -85,9 +85,9 @@ export function StatTile({
   tone?: "default" | "free" | "busy" | "warning";
 }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
+    <div className="rounded-2xl border border-border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        <p className="text-[13px] text-muted-foreground">{label}</p>
         {IconCmp && <IconCmp className="h-4 w-4 text-muted-foreground" />}
       </div>
       {loading ? (
@@ -95,12 +95,12 @@ export function StatTile({
       ) : (
         <p
           className={cn(
-            "tabular mt-1.5 text-2xl font-semibold tracking-tight text-foreground",
-            tone === "free" && "text-free",
-            tone === "busy" && "text-busy",
+            "figure mt-2 flex items-center gap-2 text-[1.75rem] leading-none text-foreground",
             tone === "warning" && "text-warning"
           )}
         >
+          {/* The station LED: free and busy read from the dot, the figure stays calm */}
+          {(tone === "free" || tone === "busy") && <span className={cn("dot", tone === "free" ? "dot-free" : "dot-busy")} aria-hidden />}
           {value}
         </p>
       )}
@@ -257,12 +257,13 @@ export function StatusPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium",
-        tone === "free" && "border-free/30 bg-free/10 text-free",
-        tone === "busy" && "border-busy/30 bg-busy/10 text-busy",
-        tone === "warning" && "border-warning/30 bg-warning/10 text-warning",
-        tone === "info" && "border-primary/30 bg-primary/10 text-primary",
-        tone === "muted" && "border-border bg-raised text-muted-foreground",
+        // Quiet: a neutral surface step; only the words (and an LED dot, when given) carry the tone.
+        "inline-flex items-center gap-1.5 rounded-md bg-raised px-2 py-0.5 text-xs font-medium",
+        tone === "free" && "text-free",
+        tone === "busy" && "text-busy",
+        tone === "warning" && "text-warning",
+        tone === "info" && "text-foreground",
+        tone === "muted" && "text-muted-foreground",
         className
       )}
     >

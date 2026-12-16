@@ -36,13 +36,13 @@ export default function Contact() {
     window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Joyrack demo: ${form.venue}`)}&body=${encodeURIComponent(body)}`;
   };
 
-  const field = 'h-12 w-full rounded-lg border border-line bg-night px-3.5 text-ink outline-none placeholder:text-mute/70 focus:border-signal/60 focus:ring-2 focus:ring-signal/30';
+  const field = 'h-12 w-full rounded-[10px] border border-mute/70 bg-night px-3.5 text-ink outline-none transition-colors placeholder:text-mute/70 hover:border-mute/60 focus:border-signal/70 focus:ring-2 focus:ring-signal/30';
 
   return (
-    <section className="haze">
-      <div className="container-page grid gap-12 pb-8 pt-14 md:pt-20 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+    <section>
+      <div className="container-page grid gap-12 pb-8 pt-16 md:pt-28 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
         <div>
-          <h1 className="text-[2.2rem] font-bold leading-[1.06] text-ink sm:text-5xl">Book a demo</h1>
+          <h1 className="text-[2.6rem] leading-[1.02] text-ink sm:text-6xl lg:text-[4.25rem]">Book a demo</h1>
           <p className="mt-5 max-w-md text-lg text-mute">
             We’ll walk you through Joyrack with your own stations and prices, and answer anything about setup and pricing.
           </p>
@@ -50,7 +50,7 @@ export default function Contact() {
             <li>Tell us what you run: snooker, consoles, racing sims, food.</li>
             <li>Share your price list and we’ll show it working on Joyrack.</li>
           </ul>
-          <a href={`mailto:${CONTACT_EMAIL}`} className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-signal underline-offset-4 hover:underline">
+          <a href={`mailto:${CONTACT_EMAIL}`} className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-ink underline decoration-line underline-offset-[6px] transition-colors hover:decoration-signal hover:underline">
             <Mail className="h-4 w-4" />
             {CONTACT_EMAIL}
           </a>

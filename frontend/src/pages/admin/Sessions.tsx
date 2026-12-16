@@ -441,11 +441,11 @@ export default function AdminSessions() {
                     <div className={`grid grid-cols-2 gap-3 text-sm ${isHeld ? 'hidden' : ''}`}>
                       <div>
                         <p className="text-muted-foreground text-xs mb-1">Elapsed</p>
-                        <p className="font-semibold text-foreground">{formatDuration(elapsed)}</p>
+                        <p className="figure text-base text-foreground">{formatDuration(elapsed)}</p>
                       </div>
                       <div>
                         <p className="text-muted-foreground text-xs mb-1">Remaining</p>
-                        <p className="tabular font-semibold text-foreground">{formatDuration(remaining)}</p>
+                        <p className="figure text-base text-foreground">{formatDuration(remaining)}</p>
                       </div>
                       {pausedDuration > 0 && (
                         <div className="col-span-2">

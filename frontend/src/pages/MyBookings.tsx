@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useCustomer } from '@/lib/customerAuth';
 import { AccountBookings } from '@/components/AccountBookings';
+import { Riffle } from '@lucasmarkes/hairline/react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Clock, Receipt, Calendar, CheckCircle, XCircle, Trash2, ChefHat, Package, Search } from 'lucide-react';
@@ -523,8 +524,10 @@ export default function MyBookings() {
               ))}
             </div>
           ) : (
-            <div className="rounded-3xl border border-dashed border-border px-6 py-12 text-center">
-              <p className="font-display text-base font-bold text-foreground">No bookings on this phone yet</p>
+            <div className="rounded-3xl border border-border bg-card px-6 pb-12 pt-6 text-center">
+              {/* A quiet moment: a tray of cards that stands up under your finger */}
+              <Riffle className="mx-auto aspect-[5/4] w-full max-w-[16rem]" intensity={0.5} label="A tray of cards, waiting for your first booking" />
+              <p className="mt-2 font-display text-lg text-foreground">No bookings on this phone yet</p>
               <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
                 Book a station and it will show up here, with your timer and receipt.
               </p>

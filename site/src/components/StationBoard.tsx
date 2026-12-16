@@ -36,12 +36,15 @@ const fmt = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const tone: Record<State, { dot: string; label: string; text: string }> = {
-  playing: { dot: 'bg-signal', label: 'Playing', text: 'text-ink' },
-  low: { dot: 'bg-ember', label: 'Ending soon', text: 'text-ember' },
-  held: { dot: 'bg-signal/50', label: 'Held for check-in', text: 'text-mute' },
-  free: { dot: 'bg-free', label: 'Free', text: 'text-free' },
+const tone: Record<State, { dot: string; label: string; text: string; live?: boolean }> = {
+  playing: { dot: 'bg-signal', label: 'Playing', text: 'text-ink', live: true },
+  low: { dot: 'bg-ember', label: 'Ending soon', text: 'text-ember', live: true },
+  held: { dot: 'bg-mute/60', label: 'Held for check-in', text: 'text-mute' },
+  free: { dot: 'bg-free', label: 'Ready to book', text: 'text-free' },
 };
+
+/** Food on the floor is the café's moment: those notes are set in crema. */
+const isFood = (note: string) => /order|fries|coffee|rolls|sent to/i.test(note);
 
 export function StationBoard() {
   const [stations, setStations] = useState(START);
@@ -80,40 +83,43 @@ export function StationBoard() {
 
   return (
     <figure className="relative" aria-label="Example: a live station board in Joyrack">
-      <div className="rounded-3xl border border-line bg-deck p-4 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)] sm:p-5">
-        <div className="flex items-center justify-between px-1">
-          <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <span className="dot live bg-free" aria-hidden />
+      <div className="rounded-3xl border border-line bg-deck p-5 sm:p-6">
+        <div className="flex items-center justify-between">
+          <p className="flex items-center gap-2.5 text-sm text-ink">
+            <span className="dot live bg-signal" aria-hidden />
             Floor, live
           </p>
-          <p className="tabular text-sm text-mute">
-            {free} free of {stations.length}
+          <p className="text-sm text-mute">
+            <span className="figure text-ink">{free}</span> free of <span className="figure">{stations.length}</span>
           </p>
         </div>
 
-        <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {stations.map((s) => {
             const t = tone[s.state];
             return (
-              <li key={`${s.id}-${s.state}`} className="flip-in rounded-2xl border border-line bg-night/60 p-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-ink">{s.name}</span>
-                  <span className={`dot ${t.dot}`} aria-hidden />
+              <li key={`${s.id}-${s.state}`} className="flip-in rounded-2xl border border-line bg-night p-4 lg:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-ink">{s.name}</span>
+                  <span className={`dot ${t.dot} ${t.live ? 'live' : ''}`} aria-hidden />
                 </div>
                 <p className="mt-0.5 text-xs text-mute">{s.kind}</p>
-                <p className={`tabular mt-4 text-xl font-semibold tracking-tight ${t.text}`}>
+                <p className={`figure mt-5 text-[1.6rem] leading-none lg:mt-10 lg:text-[2rem] ${t.text}`}>
                   {s.state === 'playing' || s.state === 'low' ? fmt(s.secondsLeft) : s.state === 'held' ? s.holdUntil : 'Free'}
                 </p>
-                <p className="text-xs text-mute">{s.state === 'held' ? 'Held for check-in' : t.label === 'Free' ? 'Ready to book' : t.label}</p>
+                <p className="mt-1.5 text-xs text-mute">{t.label}</p>
               </li>
             );
           })}
         </ul>
 
-        <ul className="mt-4 space-y-1.5 border-t border-line px-1 pt-4" aria-live="polite">
+        <ul className="mt-5 space-y-2 border-t border-line pt-4" aria-live="polite">
           {feed.map((f, i) => (
-            <li key={f.key} className={`flip-in flex items-start gap-2.5 text-sm ${i === 0 ? 'text-ink' : 'text-mute'}`}>
-              <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${i === 0 ? 'bg-signal' : 'bg-line'}`} aria-hidden />
+            <li
+              key={f.key}
+              className={`flip-in flex items-start gap-3 text-sm ${isFood(f.note) ? 'text-ember' : i === 0 ? 'text-ink' : 'text-mute'} ${i > 0 ? 'opacity-70' : ''}`}
+            >
+              <span className="figure w-10 shrink-0 text-xs leading-5 text-mute">{i === 0 ? 'now' : `${i * 4} min`}</span>
               {f.note}
             </li>
           ))}

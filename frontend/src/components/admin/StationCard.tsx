@@ -51,12 +51,11 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
   return (
     <article
       className={cn(
-        "flex h-full min-w-0 flex-col rounded-lg border bg-card",
-        isOccupied ? (isPaused ? "border-warning/40" : "border-busy/30") : "border-border"
+        "flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card"
       )}
     >
       <header className="flex items-center justify-between gap-2 px-4 pt-3.5">
-        <h3 className="min-w-0 font-sans text-[0.95rem] font-semibold tracking-normal text-foreground [overflow-wrap:anywhere]">{station.name}</h3>
+        <h3 className="min-w-0 font-sans text-[0.95rem] font-medium tracking-normal text-foreground [overflow-wrap:anywhere]">{station.name}</h3>
         {inMaintenance ? (
           <StatusPill tone="muted">
             <Wrench className="h-3 w-3" />
@@ -67,7 +66,7 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
             <StatusPill tone="warning">Paused</StatusPill>
           ) : (
             <StatusPill tone="busy">
-              <span className="dot dot-busy" />
+              <span className="dot dot-busy live" />
               Playing
             </StatusPill>
           )
@@ -102,7 +101,7 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
           <div className="mt-3 flex items-end justify-between gap-3 border-t border-border pt-3">
             <div>
               <p className="text-xs text-muted-foreground">Played</p>
-              <p className={cn("tabular text-2xl font-semibold tracking-tight", isPaused ? "text-muted-foreground" : "text-foreground")}>
+              <p className={cn("figure text-2xl", isPaused ? "text-muted-foreground" : "text-foreground")}>
                 {clock(elapsed)}
               </p>
             </div>
@@ -110,7 +109,7 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
               <p className="text-xs text-muted-foreground">{overtime ? "Over by" : "Left"}</p>
               <p
                 className={cn(
-                  "tabular text-sm font-semibold",
+                  "figure text-sm",
                   overtime ? "text-busy" : endingSoon ? "text-warning" : "text-foreground"
                 )}
               >
@@ -152,7 +151,7 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
               ? "Not bookable until it's back in service."
               : nextInLine
                 ? <>Next in line: <span className="font-medium text-foreground">{nextInLine}</span></>
-                : `₹${station.rate}/hr, ready for the next player`}
+                : <>Ready for the next player, <span className="figure text-foreground">₹{station.rate}/hr</span></>}
           </p>
           <Button variant={nextInLine ? "default" : "outline"} size="sm" className="w-full min-w-0" onClick={onAssign} disabled={inMaintenance}>
             <UserPlus />

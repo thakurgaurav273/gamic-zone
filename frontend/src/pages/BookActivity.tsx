@@ -350,14 +350,14 @@ export default function BookActivity() {
                       onClick={() => setPlayers(o.players)}
                       className={cn(
                         'min-w-[5.5rem] rounded-2xl border px-3 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                        active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/40',
+                        active ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-foreground hover:border-primary/40',
                       )}
                     >
                       <span className="flex items-center justify-center gap-1.5 text-sm font-bold">
                         <Users className="h-3.5 w-3.5" aria-hidden />
                         {o.players}
                       </span>
-                      <span className={cn('tabular block text-xs', active ? 'opacity-80' : 'text-muted-foreground')}>
+                      <span className={cn('figure block text-xs', active ? 'text-foreground/80' : 'text-muted-foreground')}>
                         {formatCurrency(o.rate)}{rateSuffix}
                       </span>
                     </button>
@@ -440,11 +440,11 @@ export default function BookActivity() {
                     onClick={() => setDuration(d)}
                     className={cn(
                       'rounded-2xl border px-2 py-3 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/40',
+                      active ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-foreground hover:border-primary/40',
                     )}
                   >
-                    <span className="tabular block text-sm font-bold">{shortDuration(d)}</span>
-                    <span className={cn('tabular block text-xs', active ? 'opacity-80' : 'text-muted-foreground')}>
+                    <span className="block text-sm font-medium">{shortDuration(d)}</span>
+                    <span className={cn('figure block text-xs', active ? 'text-foreground/80' : 'text-muted-foreground')}>
                       {money(quote(d)?.amount)}
                     </span>
                   </button>
@@ -605,7 +605,7 @@ export default function BookActivity() {
             <PriceLines quote={current} className="border-t border-border pt-4" />
             <div className="tabular flex items-baseline justify-between border-t border-border pt-4">
               <span className="text-sm font-semibold text-foreground">Total</span>
-              <span className="font-display text-2xl font-bold text-foreground">{money(price)}</span>
+              <span className="figure text-2xl text-foreground">{money(price)}</span>
             </div>
             <Button type="submit" form="booking-form" size="lg" className="h-12 w-full rounded-2xl" disabled={isSubmitting}>
               {isSubmitting ? 'Booking…' : queueing ? 'Join the queue' : 'Continue to payment'}
@@ -633,7 +633,7 @@ export default function BookActivity() {
             <div className="text-xs text-muted-foreground">
               {formatDuration(duration)}{playerOptions.length > 0 ? `, ${players} ${players === 1 ? 'player' : 'players'}` : ''}{chosenUnit && !queueing ? `, ${chosenUnit.name}` : ''}
             </div>
-            <div className="font-display text-xl font-bold text-foreground">{money(price)}</div>
+            <div className="figure text-xl text-foreground">{money(price)}</div>
           </div>
           <Button type="submit" form="booking-form" size="lg" className="h-12 flex-1 rounded-2xl" disabled={isSubmitting}>
             {isSubmitting ? 'Booking…' : queueing ? 'Join the queue' : 'Continue to payment'}

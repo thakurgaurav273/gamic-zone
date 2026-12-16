@@ -284,9 +284,9 @@ export default function Services() {
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle>{activity.name}</CardTitle>
-                    <Badge variant={activity.enabled ? "default" : "secondary"}>
+                    <StatusPill tone={activity.enabled ? "free" : "muted"}>
                       {activity.enabled ? "Enabled" : "Disabled"}
-                    </Badge>
+                    </StatusPill>
                   </div>
                   <CardDescription>{activity.description}</CardDescription>
                 </CardHeader>
@@ -294,7 +294,7 @@ export default function Services() {
                   <div className="space-y-2 flex-1">
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Price</span>
-                      <span className="font-medium">
+                      <span className="figure">
                         {formatCurrency(activity.baseRate)} / {activity.pricingType === 'per-minute' ? 'min' : activity.pricingType === 'per-hour' ? 'hr' : 'session'}
                       </span>
                     </div>

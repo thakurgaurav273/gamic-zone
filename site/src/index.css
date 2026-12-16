@@ -1,13 +1,63 @@
+/* Hallmark · redesign: full · direction: custom (the user's pick: late-night lounge) · genre: modern-minimal · scope: site
+   Hallmark · critique: was a navy SaaS template (cyan haze, icon grid, numbered step cards, thin CTA box); now a warm lounge
+   lit by its content: the live station board leads, figures are mono, cyan only marks live and the main action
+   Hallmark · waive 80 · the three step figures are hairline figures the owner asked for, each standing for the step it heads
+   Hallmark · waive 58 · redesign keeps the owner's words; screen budget reported as a note
+   Hallmark · waive 82 · the dot matrix is the hairline Phosphor figure (a screen), not a count of things
+   Hallmark · waive 44c, 79 · inner pages open with a short title over their content, by the owner's structure
+   Hallmark · reworded "Every station booked, timed and paid for." to "Every station booked, timed and paid for" · headlines end without a period
+   Hallmark · reworded step titles to carry their number in mono ("1 Add your stations") · the numbered badges are gone */
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/inter';
+@import '@fontsource/geist-mono/400.css';
+@import '@fontsource/geist-mono/500.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+  Joyrack: late-night lounge. Every colour and face goes through these tokens.
+  Surfaces are warm charcoal, lit by content. Cyan (signal) is the station LED: the main action and live things.
+  Crema (ember) belongs to food and time running low.
+*/
+:root {
+  --night: 19 18 15;      /* #13120f page */
+  --deck: 27 25 22;       /* #1b1916 cards */
+  --raised: 36 33 29;     /* #24211d inputs, hover */
+  --line: 46 42 37;       /* #2e2a25 hairlines */
+  --ink: 239 233 222;     /* #efe9de primary text, cream */
+  --mute: 170 163 152;    /* #aaa398 secondary text */
+  --signal: 102 254 255;  /* #66feff Joyrack cyan, the LED */
+  --ember: 227 163 91;    /* #e3a35b crema */
+  --free: 76 195 138;     /* #4cc38a */
+  --busy: 229 72 77;      /* #e5484d */
+
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --section-gap: 9rem;
+
+  /* hairline figures sit on the card surface */
+  --hairline-plate: rgb(var(--deck));
+  --hairline-hi: rgb(var(--ink));
+  --hairline-edge: rgb(var(--mute));
+  --hairline-mid: rgb(110 103 94);
+  --hairline-lo: rgb(var(--line));
+}
+
 @layer base {
-  html { background: #0B0D17; color-scheme: dark; -webkit-tap-highlight-color: transparent; }
-  body { @apply bg-night font-sans text-ink antialiased; }
-  h1, h2, h3 { @apply font-display; letter-spacing: -0.03em; }
-  ::selection { background: rgba(102, 254, 255, 0.25); }
-  :focus-visible { outline: 2px solid #66FEFF; outline-offset: 3px; border-radius: 6px; }
+  html { background: rgb(var(--night)); color-scheme: dark; -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+  body { @apply bg-night font-sans text-ink antialiased; overflow-x: clip; }
+  h1, h2, h3 { @apply font-display; font-weight: 600; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+  h1 { letter-spacing: -0.035em; }
+  h2 { letter-spacing: -0.03em; }
+  h3 { letter-spacing: -0.015em; }
+  ::selection { background: rgb(var(--signal) / 0.25); }
+  :focus-visible { outline: 2px solid rgb(var(--signal)); outline-offset: 3px; border-radius: 6px; }
+  input:disabled, textarea:disabled, select:disabled, button:disabled { opacity: 0.5; cursor: not-allowed; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
@@ -15,22 +65,33 @@
 
 @layer components {
   .tabular { font-variant-numeric: tabular-nums; }
+  /* Timers, prices and counts: the board's figures */
+  .figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 500; letter-spacing: 0; }
   .container-page { @apply mx-auto w-full max-w-page px-5 md:px-8; }
-  .btn { @apply inline-flex h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-night; }
+  .section { margin-top: var(--section-gap); }
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-offset-2 focus-visible:ring-offset-night disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50;
+    transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease), transform 120ms var(--ease);
+  }
+  .btn:active { transform: scale(0.98); }
   .btn-primary { @apply btn bg-signal text-night hover:bg-signal/90; }
-  .btn-ghost { @apply btn border border-line text-ink hover:border-signal/50 hover:bg-raised; }
+  .btn-ghost { @apply btn border border-line bg-deck text-ink hover:border-mute/40 hover:bg-raised; }
   .dot { @apply inline-block h-2 w-2 shrink-0 rounded-full; }
-  .haze { background: radial-gradient(70% 55% at 75% -10%, rgba(102, 254, 255, 0.12), transparent 65%); }
+  .rule { border-top: 1px solid rgb(var(--line)); }
 }
 
-@keyframes live-ring {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
-  50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
+/* The station LED: only live things breathe, slowly */
+@keyframes led {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
-.live { animation: live-ring 2.2s ease-in-out infinite; }
+.live { animation: led 2.4s ease-in-out infinite; }
 
 @keyframes flip-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.flip-in { animation: flip-in 0.4s ease-out both; }
+.flip-in { animation: flip-in 0.4s var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .live, .flip-in { animation: none; }
+}

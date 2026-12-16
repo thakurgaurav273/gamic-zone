@@ -18,18 +18,18 @@ function Header() {
   }, [pathname]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line/70 bg-night/80 backdrop-blur-xl">
-      <div className="container-page flex h-16 items-center gap-8">
+    <header className="sticky top-0 z-40 border-b border-line bg-night">
+      <div className="container-page flex h-16 items-center gap-6 lg:gap-8">
         <Link to="/" aria-label="Joyrack home" className="shrink-0">
           <img src="/joyrack-logo-on-dark.svg" alt="Joyrack" className="h-7 w-auto" />
         </Link>
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-0.5 md:flex">
           {LINKS.map((l) => (
             <NavLink
               key={l.to}
               to={l.to}
               className={({ isActive }) =>
-                `rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${isActive ? 'bg-raised text-ink' : 'text-mute hover:text-ink'}`
+                `whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${isActive ? 'bg-raised text-ink' : 'text-mute hover:text-ink'}`
               }
             >
               {l.label}
@@ -37,8 +37,8 @@ function Header() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <a href={`${APP_URL}/admin/login`} className="hidden rounded-md px-3.5 py-2 text-sm font-medium text-mute hover:text-ink lg:inline-block">Venue login</a>
-          <a href={`${APP_URL}/admin/signup`} className="btn-primary hidden h-10 sm:inline-flex">Create venue account</a>
+          <a href={`${APP_URL}/admin/login`} className="hidden whitespace-nowrap rounded-lg px-3 py-2 text-sm text-mute transition-colors hover:text-ink lg:inline-block">Venue login</a>
+          <a href={`${APP_URL}/admin/signup`} className="btn-primary hidden h-10 lg:inline-flex">Create venue account</a>
           <button
             type="button"
             className="btn-ghost h-10 w-10 px-0 md:hidden"
@@ -79,7 +79,7 @@ function Header() {
 
 function Footer() {
   return (
-    <footer className="mt-24 border-t border-line">
+    <footer className="section border-t border-line">
       <div className="container-page grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <img src="/joyrack-logo-on-dark.svg" alt="Joyrack" className="h-7 w-auto" />
@@ -88,7 +88,7 @@ function Footer() {
           </p>
         </div>
         <nav aria-label="Product">
-          <p className="text-sm font-semibold text-ink">Product</p>
+          <p className="text-sm text-ink">Product</p>
           <ul className="mt-3 space-y-2 text-sm text-mute">
             <li><Link className="hover:text-ink" to="/features">Features</Link></li>
             <li><Link className="hover:text-ink" to="/how-it-works">How it works</Link></li>
@@ -96,7 +96,7 @@ function Footer() {
           </ul>
         </nav>
         <div>
-          <p className="text-sm font-semibold text-ink">Talk to us</p>
+          <p className="text-sm text-ink">Talk to us</p>
           <ul className="mt-3 space-y-2 text-sm text-mute">
             <li><Link className="hover:text-ink" to="/contact">Book a demo</Link></li>
             <li><a className="hover:text-ink" href={`${APP_URL}/admin/signup`}>Create venue account</a></li>

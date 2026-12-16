@@ -66,9 +66,9 @@ export default function Features() {
   usePageTitle('Features');
   return (
     <>
-      <section className="haze">
-        <div className="container-page pb-6 pt-14 md:pt-20">
-          <h1 className="max-w-3xl text-[2.2rem] font-bold leading-[1.06] text-ink sm:text-5xl">Built for how a gaming café actually runs</h1>
+      <section>
+        <div className="container-page pb-6 pt-16 md:pt-28">
+          <h1 className="max-w-3xl text-[2.6rem] leading-[1.02] text-ink sm:text-6xl lg:text-[4.25rem]">Built for how a gaming café actually runs</h1>
           <p className="mt-5 max-w-2xl text-lg text-mute">
             One system for the player’s phone, your floor staff and your kitchen. Here’s what each part does.
           </p>
@@ -87,12 +87,12 @@ export default function Features() {
         {SECTIONS.map((s, i) => (
           <section key={s.id} id={s.id} className="grid scroll-mt-24 items-center gap-10 md:grid-cols-2 md:gap-16" aria-labelledby={`${s.id}-h`}>
             <div className={i % 2 ? 'md:order-2' : ''}>
-              <h2 id={`${s.id}-h`} className="text-2xl font-bold leading-tight text-ink sm:text-3xl">{s.title}</h2>
+              <h2 id={`${s.id}-h`} className="text-3xl leading-[1.05] text-ink sm:text-5xl">{s.title}</h2>
               <p className="mt-4 leading-relaxed text-mute">{s.body}</p>
               <ul className="mt-6 space-y-3">
                 {s.points.map((p) => (
                   <li key={p} className="flex gap-3 text-sm text-ink">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal" aria-hidden />
+                    <Check className="mt-1 h-4 w-4 shrink-0 text-mute" strokeWidth={1.5} aria-hidden />
                     {p}
                   </li>
                 ))}
@@ -105,7 +105,7 @@ export default function Features() {
         ))}
 
         <section id="staff" className="scroll-mt-24" aria-labelledby="staff-h">
-          <h2 id="staff-h" className="max-w-2xl text-2xl font-bold leading-tight text-ink sm:text-3xl">For your staff and the owner</h2>
+          <h2 id="staff-h" className="max-w-2xl text-3xl leading-[1.05] text-ink sm:text-5xl">For your staff and the owner</h2>
           <p className="mt-4 max-w-2xl text-mute">A separate staff app for the counter, the kitchen and the back office.</p>
           <dl className="mt-10 grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
             {STAFF.map(([t, b]) => (
@@ -119,7 +119,7 @@ export default function Features() {
 
         <section className="grid items-center gap-10 md:grid-cols-[1fr_1.4fr]" aria-labelledby="desktop-h">
           <div>
-            <h2 id="desktop-h" className="text-2xl font-bold leading-tight text-ink sm:text-3xl">On a phone, a tablet or the big screen</h2>
+            <h2 id="desktop-h" className="text-3xl leading-[1.05] text-ink sm:text-5xl">On a phone, a tablet or the big screen</h2>
             <p className="mt-4 text-mute">The same app works on desktop, so players can book from a laptop and your counter can run on any PC.</p>
           </div>
           <div className="overflow-hidden rounded-2xl border border-line">

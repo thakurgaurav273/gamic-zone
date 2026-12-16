@@ -6,8 +6,9 @@ import { API, bearer, staffToken, testPhone, activityWithFreeUnit, endSessionAsS
  * Needs the CI fixture tenant "e2e-other" (SEED_ISOLATION_FIXTURE=true, DEFAULT_TENANT_SLUG=a3-house):
  * staff "other-staff"/"other123", verified domain other.e2e.test, an activity, an active session and a food order.
  *
- * The fixture checks always run. The isolation checks run only with E2E_TENANCY_ENFORCED=true: before enforcement
- * (Phase 1 step 6) they are expected to fail, and that is exactly what step 6 has to turn green.
+ * The fixture checks always run. The isolation checks run with E2E_TENANCY_ENFORCED=true, which CI sets: enforcement
+ * (Phase 1 step 6, TENANCY_MODE=enforce) is the backend default. Leave it unset only against a stack running
+ * TENANCY_MODE=log or off.
  */
 const OTHER_ORIGIN = 'http://other.e2e.test';
 const enforced = process.env.E2E_TENANCY_ENFORCED === 'true';
@@ -25,6 +26,7 @@ test.describe.serial('Cross-tenant isolation', () => {
   let b: string;
   let aSessionId: string | undefined;
   let aReservationId: string;
+  let aReservationToken: string;
 
   test.beforeAll(async ({ request }) => {
     a = await staffToken(request);
@@ -53,6 +55,7 @@ test.describe.serial('Cross-tenant isolation', () => {
     expect(r.status(), await r.text()).toBe(201);
     const reservation = await r.json();
     aReservationId = reservation.id;
+    aReservationToken = reservation.accessToken;
     await request.post(`${API}/payments/offline`, {
       headers: { 'X-Guest-Tokens': reservation.accessToken }, data: { type: 'reservation', entityId: aReservationId },
     });
@@ -91,6 +94,15 @@ test.describe.serial('Cross-tenant isolation', () => {
         headers: bearer(b), data: { additionalMinutes: 30 },
       })).status()).toBe(404);
       expect((await request.get(`${API}/reservations/${aReservationId}`, { headers: { Origin: OTHER_ORIGIN } })).status()).toBe(404);
+      expect((await request.get(`${API}/sessions/${aSessionId}`, { headers: { Origin: OTHER_ORIGIN } })).status()).toBe(404);
+    });
+
+    test('the player who booked at A can still open it from B\'s page (with their booking token)', async ({ request }) => {
+      const headers = { Origin: OTHER_ORIGIN, 'X-Guest-Tokens': aReservationToken };
+      const res = await request.get(`${API}/reservations/${aReservationId}`, { headers });
+      expect(res.status(), await res.text()).toBe(200);
+      expect((await res.json()).sessionId).toBe(aSessionId);
+      expect((await request.get(`${API}/sessions/${aSessionId}`, { headers })).status()).toBe(200);
     });
 
     test('X-Tenant cannot switch B staff into tenant A', async ({ request }) => {

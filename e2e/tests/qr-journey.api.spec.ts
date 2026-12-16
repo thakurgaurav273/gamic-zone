@@ -183,11 +183,12 @@ test.describe.serial('QR food order journey (API)', () => {
 });
 
 test.describe('Access rules (API)', () => {
-  test('creating staff accounts needs an admin', async ({ request }) => {
-    const res = await request.post(`${API}/auth/register`, {
-      data: { username: 'e2e-intruder', email: 'e2e@example.com', password: 'secret123', name: 'Intruder', role: 'admin' },
-    });
-    expect(res.status()).toBe(401);
+  test('adding team members needs an admin', async ({ request }) => {
+    // Accounts are added by invite (POST /auth/invites); the old open /auth/register route no longer exists.
+    const invite = { email: 'e2e-intruder@example.com', role: 'admin' };
+    expect((await request.post(`${API}/auth/invites`, { data: invite })).status()).toBe(401);
+    const staff = await staffToken(request); // seeded "staff" login has the staff role, not admin
+    expect((await request.post(`${API}/auth/invites`, { headers: bearer(staff), data: invite })).status()).toBe(403);
   });
 
   test('a forged Razorpay signature is rejected', async ({ request }) => {

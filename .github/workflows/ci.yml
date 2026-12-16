@@ -60,6 +60,10 @@ jobs:
           cache: npm
       - name: Install workspace dependencies
         run: npm install --no-audit --no-fund
+      - name: Type-check
+        # vite build does not type-check; this does
+        working-directory: frontend
+        run: npx tsc -p tsconfig.app.json --noEmit
       - name: Production build
         run: npm run build --workspace=frontend
       - name: Lint
@@ -96,6 +100,9 @@ jobs:
         run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
       - name: Run E2E (API + browser)
         working-directory: e2e
+        env:
+          # Venue isolation is enforced (TENANCY_MODE=enforce is the backend default), so run the cross-tenant suite.
+          E2E_TENANCY_ENFORCED: "true"
         run: npm test
       - name: Stack logs
         if: failure()

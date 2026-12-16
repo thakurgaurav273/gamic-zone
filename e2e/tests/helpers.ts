@@ -2,6 +2,8 @@ import { expect, type APIRequestContext } from '@playwright/test';
 
 export const API = (process.env.E2E_API_URL || 'http://localhost:3001/api').replace(/\/$/, '');
 export const E2E_BRANCH = 'e2e';
+/** Venue the browser tests play at: real QR codes carry `?v=<venue slug>` (needed once a second venue exists). */
+export const E2E_VENUE = process.env.E2E_VENUE || 'a3-house';
 
 /** A fresh 10-digit phone number per run so tests never collide with real customers or each other. */
 export const testPhone = () => `9${String(Date.now()).slice(-9)}`;

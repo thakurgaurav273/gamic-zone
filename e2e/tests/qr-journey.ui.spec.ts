@@ -1,10 +1,19 @@
-import { test, expect } from '@playwright/test';
-import { API, E2E_BRANCH, bearer, testPhone, staffToken, activityWithFreeUnit, endSessionAsStaff } from './helpers';
+import { test, expect, type Page } from '@playwright/test';
+import { API, E2E_BRANCH, E2E_VENUE, bearer, testPhone, staffToken, activityWithFreeUnit, endSessionAsStaff } from './helpers';
 
 /**
  * The QR journey in a real (mobile-sized) browser against the running frontend.
  * Cash path only — see the API spec for why online payment is not covered.
  */
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Payment screen (bookings and food): choose "Pay at the counter", then confirm. */
+async function payAtCounter(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Payment' })).toBeVisible();
+  await page.getByRole('radio', { name: /^Pay at the counter/ }).click();
+  await page.getByRole('button', { name: /pay at the counter/i }).click();
+}
+
 test.describe.serial('QR customer journey (browser)', () => {
   let staff: string;
   let sessionId: string | undefined;
@@ -21,19 +30,18 @@ test.describe.serial('QR customer journey (browser)', () => {
     const { activity, unit } = await activityWithFreeUnit(request);
     const phone = testPhone();
 
-    await page.goto(`/?branch=${E2E_BRANCH}&zone=z1&table=T9`);
+    await page.goto(`/?v=${E2E_VENUE}&branch=${E2E_BRANCH}&zone=z1&table=T9`);
     await page.getByText(activity.name, { exact: true }).first().click();
     await expect(page).toHaveURL(/\/book\?activity=/);
 
     await page.locator('#name').fill('E2E Browser Guest');
     await page.locator('#phone').fill(phone);
-    await page.getByRole('button', { name: unit.name, exact: true }).click();
-    await page.getByRole('button', { name: /Continue to Payment/ }).click();
+    // Stations are radios named "<station> Free" / "<station> In use".
+    await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(unit.name)}\\b`) }).click();
+    await page.getByRole('button', { name: /continue to payment/i }).click();
 
     await expect(page).toHaveURL(/\/payment/);
-    await page.getByRole('button', { name: /Cash Payment/ }).click();
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await page.getByRole('button', { name: 'Confirm Cash Payment' }).click();
+    await payAtCounter(page);
     await expect(page).toHaveURL(/\/my-bookings/, { timeout: 15_000 });
 
     // The browser kept the guest token it needs to control this booking later.
@@ -55,19 +63,17 @@ test.describe.serial('QR customer journey (browser)', () => {
   });
 
   test('table → menu → checkout → pay cash → order confirmed', async ({ page }) => {
-    await page.goto(`/?branch=${E2E_BRANCH}&zone=z1&table=T9`);
+    await page.goto(`/?v=${E2E_VENUE}&branch=${E2E_BRANCH}&zone=z1&table=T9`);
     await page.goto('/menu');
-    await page.getByRole('button', { name: /Add/ }).first().click();
-    await page.getByRole('button', { name: 'Proceed to Checkout' }).click();
+    await page.getByRole('button', { name: /^Add / }).first().click();
+    await page.getByRole('button', { name: /View order/ }).click();
     await expect(page).toHaveURL(/\/checkout/);
 
-    await page.locator('#name').fill('E2E Browser Diner');
-    await page.locator('#phone').fill(testPhone());
-    await page.getByRole('button', { name: 'Proceed to Payment' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('E2E Browser Diner');
+    await page.getByRole('textbox', { name: 'Phone number' }).fill(testPhone());
+    await page.getByRole('button', { name: /continue to payment/i }).click();
 
-    await page.getByRole('button', { name: /Cash Payment/ }).click();
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await page.getByRole('button', { name: 'Confirm Cash Payment' }).click();
+    await payAtCounter(page);
     await expect(page).toHaveURL(/\/order-confirmation/, { timeout: 15_000 });
   });
 });

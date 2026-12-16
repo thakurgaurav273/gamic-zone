@@ -226,8 +226,13 @@ async function seedIsolationFixture() {
   let user = await prisma.user.findUnique({ where: { username } });
   if (!user) {
     user = await prisma.user.create({
-      data: { username, password: await bcrypt.hash('other123', 10), name: 'Other Front Desk', role: 'staff' },
+      data: {
+        username, password: await bcrypt.hash('other123', 10), name: 'Other Front Desk', role: 'staff',
+        emailVerifiedAt: new Date(), // unverified accounts cannot sign in
+      },
     });
+  } else if (!user.emailVerifiedAt) {
+    user = await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
   }
   await prisma.membership.upsert({
     where: { userId_tenantId: { userId: user.id, tenantId: tenant.id } },

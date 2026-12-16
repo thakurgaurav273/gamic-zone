@@ -105,3 +105,11 @@ Code changed, **not yet executed against a running stack**: verify with CI and t
 **Severity:** Low (staff still approve every cash booking; it could cancel a pending online checkout).
 `POST /payments/offline` took any entity id without checking ownership. Now staff, or the guest holding that
 booking/session/order's access token. See PROGRESS.md batch 5.
+
+## S26 — Another venue's booking readable by id from any venue's page (fixed 2026-12-16)
+
+**Severity:** Medium (cross-tenant read; needs the booking's random id). `followBookingVenue` ran every non-staff request
+for `/reservations/:id`, `/sessions/:id` and `/orders/:id` as the booking's venue, so enforcement never answered
+"not found" across venues: an anonymous caller on venue B's domain could read venue A's booking or session.
+Fix: follow the booking's venue only for the holder of its guest token or a player signed in at that venue.
+Covered by `test/bookingVenue.test.ts` and `e2e/tests/isolation.api.spec.ts`.

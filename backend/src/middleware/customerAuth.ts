@@ -39,6 +39,19 @@ export async function requestTenantId(): Promise<string | null> {
   return (await resolveDefaultScope(basePrisma))?.tenantId ?? null;
 }
 
+/** Venue of a valid customer token, whatever venue the request is for, or null. Never throws. */
+export function customerTokenTenant(req: Request): string | null {
+  const raw = req.headers[CUSTOMER_TOKEN_HEADER];
+  const token = Array.isArray(raw) ? raw[0] : raw;
+  if (!token) return null;
+  try {
+    const decoded = jwt.verify(token, jwtSecret(), { audience: AUDIENCE }) as jwt.JwtPayload;
+    return decoded.typ === 'customer' && decoded.sub && decoded.tid ? String(decoded.tid) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Valid customer token for this request's tenant, or null. Never throws. */
 export async function resolveCustomer(req: Request): Promise<CustomerClaims | null> {
   const raw = req.headers[CUSTOMER_TOKEN_HEADER];

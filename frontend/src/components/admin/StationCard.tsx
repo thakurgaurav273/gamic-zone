@@ -82,7 +82,12 @@ export function StationCard({ station, session, onExtend, onEndSession, onAssign
       {isOccupied && station.currentCustomer ? (
         <div className="flex flex-1 flex-col px-4 pb-4 pt-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-            <p className="min-w-0 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{station.currentCustomer.name}</p>
+            <p className="min-w-0 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+              {station.currentCustomer.name}
+              {(station.session as any)?.players > 1 && (
+                <span className="ml-1.5 font-normal text-muted-foreground">· {(station.session as any).players} players</span>
+              )}
+            </p>
             {station.currentCustomer.phone && (
               <a
                 href={`tel:${station.currentCustomer.phone}`}

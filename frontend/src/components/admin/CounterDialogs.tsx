@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, queueAPI, sessionsAPI } from "@/lib/api";
+import { useQuotes } from "@/hooks/useQuotes";
 import { Notice } from "@/components/auth/AuthShell";
 import { cn } from "@/lib/utils";
 
@@ -27,12 +28,6 @@ const PAY_OPTIONS: { id: Pay; label: string; icon: typeof Banknote }[] = [
   { id: "upi", label: "Paid UPI", icon: Smartphone },
 ];
 
-const priceFor = (activity: any, minutes: number) => {
-  const rate = Number(activity?.baseRate || 0);
-  if (activity?.pricingType === "per-minute") return Math.round(rate * minutes);
-  if (activity?.pricingType === "per-hour") return Math.round((rate * minutes) / 60);
-  return rate;
-};
 
 const durLabel = (m: number) => (m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} hr` : `${(m / 60).toFixed(1)} hr`);
 
@@ -63,6 +58,14 @@ export function QuickStartDialog({
   const [blockedBy, setBlockedBy] = useState<WaitingHead | null>(null);
   // Set once staff choose to start someone other than the person waiting.
   const [skipped, setSkipped] = useState<WaitingHead | null>(null);
+  const [players, setPlayers] = useState(1);
+  const playerOptions: { players: number; rate: number }[] = activity?.playerRates ?? [];
+  // Same prices the session will be charged (station extra, players, peak, happy hours).
+  const { quote } = useQuotes(open ? activity?.id ?? null : null, durations, players, station?.id ?? null);
+  const priceFor = (m: number) => {
+    const q = quote(m);
+    return q ? `₹${q.amount}` : "…";
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +76,7 @@ export function QuickStartDialog({
     setError(null);
     setBlockedBy(waitingHead ?? null);
     setSkipped(null);
+    setPlayers(1);
   }, [open, durations, waitingHead]);
 
   if (!station || !activity) return null;
@@ -85,6 +89,7 @@ export function QuickStartDialog({
         activityId: activity.id,
         unitId: station.id,
         duration: minutes,
+        players,
         customerName: name.trim(),
         customerPhone: phone.replace(/\D/g, ""),
         payment: pay === "later" ? undefined : pay,
@@ -186,6 +191,28 @@ export function QuickStartDialog({
               </div>
             </div>
 
+            {playerOptions.length > 0 && (
+              <fieldset>
+                <legend className="mb-1.5 text-sm font-medium">Players</legend>
+                <div className="flex flex-wrap gap-2">
+                  {playerOptions.map((o) => (
+                    <button
+                      key={o.players}
+                      type="button"
+                      onClick={() => setPlayers(o.players)}
+                      aria-pressed={players === o.players}
+                      className={cn(
+                        "min-w-[3rem] rounded-md border px-3 py-2 text-sm transition-colors",
+                        players === o.players ? "border-primary bg-primary/10 font-semibold text-foreground" : "border-border text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {o.players}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
             <fieldset>
               <legend className="mb-1.5 text-sm font-medium">Time</legend>
               <div className="grid grid-cols-4 gap-2">
@@ -201,7 +228,7 @@ export function QuickStartDialog({
                     )}
                   >
                     {durLabel(d)}
-                    <span className="tabular block text-xs text-muted-foreground">₹{priceFor(activity, d)}</span>
+                    <span className="tabular block text-xs text-muted-foreground">{priceFor(d)}</span>
                   </button>
                 ))}
               </div>
@@ -230,7 +257,7 @@ export function QuickStartDialog({
 
             {error && <Notice tone="error">{error}</Notice>}
             <Button type="submit" className="w-full" disabled={busy || !phoneOk}>
-              {busy ? "Starting…" : `Start ${durLabel(minutes)}, ₹${priceFor(activity, minutes)}`}
+              {busy ? "Starting…" : `Start ${durLabel(minutes)}, ${priceFor(minutes)}`}
             </Button>
           </form>
         )}

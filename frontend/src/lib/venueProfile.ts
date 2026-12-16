@@ -25,6 +25,15 @@ export interface VenuePhoto {
   caption: string | null;
 }
 
+export interface HappyHour {
+  label: string;
+  days: number[]; // 0 = Monday
+  start: string;
+  end: string;
+  percent: number;
+  activityIds: string[]; // empty = every activity
+}
+
 export interface VenueProfile {
   about: string | null;
   phone: string | null;
@@ -36,12 +45,13 @@ export interface VenueProfile {
   amenities: string[];
   rules: string[];
   faq: FaqItem[];
+  happyHours: HappyHour[];
   photos: VenuePhoto[];
 }
 
 export const emptyProfile = (): VenueProfile => ({
   about: null, phone: null, whatsapp: null, email: null, mapUrl: null, instagram: null,
-  hours: null, amenities: [], rules: [], faq: [], photos: [],
+  hours: null, amenities: [], rules: [], faq: [], happyHours: [], photos: [],
 });
 
 export const defaultHours = (): DayHours[] => DAYS.map(() => ({ closed: false, open: "11:00", close: "23:00" }));
@@ -163,3 +173,25 @@ export function displayPhone(phone: string) {
   if (d.length === 12 && d.startsWith("91")) return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
   return phone;
 }
+
+const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** [0,1,2,3,4] → "Mon–Fri", [5,6] → "Sat, Sun", all seven → "Every day". */
+export function formatDays(days: number[]) {
+  const d = [...new Set(days)].sort((a, b) => a - b);
+  if (d.length === 7) return "Every day";
+  const runs: number[][] = [];
+  for (const x of d) {
+    const last = runs[runs.length - 1];
+    if (last && x === last[last.length - 1] + 1) last.push(x);
+    else runs.push([x]);
+  }
+  return runs.map((r) => (r.length >= 3 ? `${SHORT_DAYS[r[0]]}–${SHORT_DAYS[r[r.length - 1]]}` : r.map((x) => SHORT_DAYS[x]).join(", "))).join(", ");
+}
+
+/** "3 hr", "90 min", "1 hr 30 min" */
+export const formatMinutes = (m: number) => {
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return h && r ? `${h} hr ${r} min` : h ? `${h} hr` : `${r} min`;
+};

@@ -12,7 +12,7 @@ import { useVenue, type VenueInfo as Venue } from "@/hooks/useVenue";
 import { activitiesAPI } from "@/lib/api";
 import { calculateActivityPrice, isPeakHour } from "@/lib/constants";
 import { formatCurrency, formatDuration, type Activity } from "@/lib/types";
-import { DAYS, directionsLink, formatDayHours, photoSrc, venueClock } from "@/lib/venueProfile";
+import { DAYS, directionsLink, formatDayHours, formatDays, formatMinutes, formatTime, photoSrc, venueClock } from "@/lib/venueProfile";
 import { cn } from "@/lib/utils";
 
 /** What this page reads from /activities. */
@@ -23,7 +23,13 @@ type PlayActivity = Omit<Activity, "id" | "description" | "units"> & {
   units?: { id: string; status: string }[];
   features?: string[];
   games?: string[];
+  fromPrice?: number;
+  playerRates?: { players: number; rate: number }[];
+  durationDiscounts?: { minMinutes: number; percent: number }[];
+  offerNow?: { label: string; percent: number } | null;
 };
+
+const rateUnit = (a: PlayActivity) => (a.pricingType === "per-hour" ? "/hr" : a.pricingType === "per-minute" ? "/min" : "/session");
 
 const section = "font-display text-lg font-bold tracking-[-0.02em] text-foreground";
 
@@ -210,7 +216,7 @@ export default function VenueInfo() {
                   {activities.map((a) => {
                     const units = a.units ?? [];
                     const free = units.filter((u) => u.status === "available").length;
-                    const price = calculateActivityPrice(a as unknown as Activity, a.minimumDuration, peak);
+                    const price = a.fromPrice ?? calculateActivityPrice(a as unknown as Activity, a.minimumDuration, peak);
                     return (
                       <li key={a.id} className="rounded-2xl border border-border bg-card p-4 shadow-soft">
                         <div className="flex items-start justify-between gap-3">
@@ -226,6 +232,21 @@ export default function VenueInfo() {
                             {free > 0 ? "Book" : "Join queue"}
                           </Button>
                         </div>
+                        {((a.playerRates?.length ?? 0) > 0 || (a.durationDiscounts?.length ?? 0) > 0) && (
+                          <ul className="tabular mt-3 flex flex-wrap gap-1.5 text-sm">
+                            {(a.playerRates ?? []).map((r) => (
+                              <li key={`p${r.players}`} className="rounded-lg border border-border px-2.5 py-1 text-foreground">
+                                {r.players} {r.players === 1 ? "player" : "players"}{" "}
+                                <span className="text-muted-foreground">{formatCurrency(r.rate)}{rateUnit(a)}</span>
+                              </li>
+                            ))}
+                            {(a.durationDiscounts ?? []).map((d) => (
+                              <li key={`d${d.minMinutes}`} className="rounded-lg bg-free/10 px-2.5 py-1 text-foreground">
+                                {formatMinutes(d.minMinutes)}+ <span className="font-semibold text-free">{d.percent}% off</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                         <SetupAndGames features={a.features ?? []} games={a.games ?? []} className="mt-4 border-t border-border pt-4" initialGames={10} />
                       </li>
                     );
@@ -233,6 +254,31 @@ export default function VenueInfo() {
                 </ul>
               )}
             </section>
+
+            {venue.happyHours.length > 0 && (
+              <section aria-labelledby="deals-h">
+                <h2 id="deals-h" className={section}>Deals</h2>
+                <ul className="mt-3 space-y-2">
+                  {venue.happyHours.map((h, i) => {
+                    const names = h.activityIds.length
+                      ? (activities ?? []).filter((a) => h.activityIds.includes(a.id)).map((a) => a.name).join(", ")
+                      : "";
+                    return (
+                      <li key={i} className="flex items-center justify-between gap-4 rounded-2xl border border-free/30 bg-free/5 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-foreground">{h.label}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {formatDays(h.days)}, {formatTime(h.start)} – {formatTime(h.end)}{names ? ` · ${names}` : ""}
+                          </p>
+                        </div>
+                        <span className="tabular shrink-0 font-display text-lg font-bold text-free">{h.percent}% off</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 text-xs text-muted-foreground">For bookings that start in these hours. One offer per booking: you get the best one.</p>
+              </section>
+            )}
 
             {venue.amenities.length > 0 && (
               <section aria-labelledby="amen-h">

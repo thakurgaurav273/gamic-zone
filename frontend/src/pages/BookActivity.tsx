@@ -10,7 +10,8 @@ import { Label } from '@/components/ui/label';
 import { activitiesAPI, reservationsAPI, ApiError } from '@/lib/api';
 import { ActivityType, QRContext, BookingRequest } from '@/lib/types';
 import { formatCurrency, formatDuration } from '@/lib/types';
-import { calculateActivityPrice, isPeakHour } from '@/lib/constants';
+import { useQuotes } from '@/hooks/useQuotes';
+import type { PlayerRate, PriceQuote } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useBookingHistory } from '@/hooks/useBookingHistory';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -43,6 +44,17 @@ export default function BookActivity() {
   const [customerEmail, setCustomerEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [players, setPlayers] = useState(1);
+
+  // Prices come from the API (the same function that charges the booking), for every duration on screen.
+  const min = activity?.minimumDuration || 30;
+  const quickDurations: number[] = activity ? Array.from(new Set([min, 60, 90, 120].filter((d) => d >= min))).slice(0, 4) : [];
+  const availableUnits: any[] = activity?.units?.filter((u: any) => u.status === 'available') || [];
+  const queueing = Boolean(activity) && availableUnits.length === 0;
+  const chosenUnitId: string | null = selectedUnitId || availableUnits[0]?.id || null;
+  const { quote, loading: pricing, error: priceError } = useQuotes(
+    activity?.id ?? null, [...quickDurations, duration], players, queueing ? null : chosenUnitId,
+  );
 
   useEffect(() => {
     if (!activityId) {
@@ -90,9 +102,9 @@ export default function BookActivity() {
     );
   }
 
-  const availableUnits = activity.units?.filter((u: any) => u.status === 'available') || [];
-  const peak = isPeakHour();
-  const price = calculateActivityPrice(activity, duration, peak);
+  const current: PriceQuote | undefined = quote(duration);
+  const price = current?.amount ?? null;
+  const playerOptions: PlayerRate[] = activity.playerRates ?? [];
   const canDecrease = duration > activity.minimumDuration;
   const durationStep = activity.pricingType === 'per-hour' ? 30 : 15;
 
@@ -132,6 +144,7 @@ export default function BookActivity() {
         const queueResult = await reservationsAPI.joinQueue({
           activityId: activity.id,
           duration,
+          players,
           customerName: customerName.trim(),
           customerPhone: customerPhone.replace(/\D/g, ''),
           customerEmail: customerEmail.trim() || undefined,
@@ -148,7 +161,7 @@ export default function BookActivity() {
           id: queueResult.reservationId,
           type: 'reservation',
           name: activity.name,
-          amount: price,
+          amount: queueResult.amount ?? price ?? 0,
           customerName: customerName.trim(),
           customerPhone: customerPhone.replace(/\D/g, ''),
           status: 'waiting',
@@ -193,6 +206,7 @@ export default function BookActivity() {
         unitId: unitToBook,
         startTime: new Date().toISOString(),
         duration,
+        players,
         customerName: customerName.trim(),
         customerPhone: customerPhone.replace(/\D/g, ''),
         customerEmail: customerEmail.trim() || undefined,
@@ -204,7 +218,7 @@ export default function BookActivity() {
         id: reservation.id,
         type: 'reservation',
         name: activity.name,
-        amount: price,
+        amount: reservation.amount,
         customerName: customerName.trim(),
         customerPhone: customerPhone.replace(/\D/g, ''),
         status: 'pending_payment',
@@ -224,7 +238,7 @@ export default function BookActivity() {
         activityName: activity.name,
         customerName: customerName.trim(),
         customerPhone: normalizedPhone,
-        amount: price,
+        amount: reservation.amount,
         duration,
         qrContext,
         timestamp: new Date().toISOString(),
@@ -234,7 +248,8 @@ export default function BookActivity() {
       navigate('/payment', {
         state: {
           reservationId: reservation.id,
-          amount: price,
+          // What the server charged, not what this screen last showed.
+          amount: reservation.amount,
           activity,
           bookingRequest: {
             activityId: activity.id,
@@ -263,14 +278,11 @@ export default function BookActivity() {
     }
   };
 
-  const queueing = availableUnits.length === 0;
   const allUnits: any[] = activity.units || [];
-  const basePrice = calculateActivityPrice(activity, duration, false);
-  const rateSuffix = activity.pricingType === 'per-hour' ? '/hr' : activity.pricingType === 'per-minute' ? '/min' : '';
-  const chosenUnitId = selectedUnitId || availableUnits[0]?.id;
+  const rateSuffix = activity.pricingType === 'per-hour' ? '/hr' : activity.pricingType === 'per-minute' ? '/min' : '/session';
   const chosenUnit = allUnits.find((u: any) => u.id === chosenUnitId);
-  const min = activity.minimumDuration || 30;
-  const quickDurations = Array.from(new Set([min, 60, 90, 120].filter((d) => d >= min))).slice(0, 4);
+  const rateNow = playerOptions.find((o) => o.players === players)?.rate ?? activity.baseRate;
+  const money = (n: number | null | undefined) => (n === null || n === undefined ? '…' : formatCurrency(n));
   const sectionTitle = 'font-display text-[15px] font-bold text-foreground';
   const shortDuration = (m: number) => (m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} hr` : `${(m / 60).toFixed(1).replace('.0', '')} hr`);
 
@@ -321,6 +333,40 @@ export default function BookActivity() {
         )}
 
         <form id="booking-form" onSubmit={handleSubmit} className="space-y-8 px-5 pt-6 lg:px-0 lg:pt-8">
+          {/* Players: only when the venue prices by player count */}
+          {playerOptions.length > 0 && (
+            <section aria-labelledby="players-heading">
+              <h2 id="players-heading" className={cn(sectionTitle, 'mb-3')}>How many players?</h2>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="players-heading">
+                {playerOptions.map((o) => {
+                  const active = players === o.players;
+                  return (
+                    <button
+                      key={o.players}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={`${o.players} ${o.players === 1 ? 'player' : 'players'}, ${formatCurrency(o.rate)}${rateSuffix}`}
+                      onClick={() => setPlayers(o.players)}
+                      className={cn(
+                        'min-w-[5.5rem] rounded-2xl border px-3 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/40',
+                      )}
+                    >
+                      <span className="flex items-center justify-center gap-1.5 text-sm font-bold">
+                        <Users className="h-3.5 w-3.5" aria-hidden />
+                        {o.players}
+                      </span>
+                      <span className={cn('tabular block text-xs', active ? 'opacity-80' : 'text-muted-foreground')}>
+                        {formatCurrency(o.rate)}{rateSuffix}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* Station */}
           {allUnits.length > 1 && !queueing && (
             <section aria-labelledby="unit-heading">
@@ -344,7 +390,7 @@ export default function BookActivity() {
                       disabled={!free}
                       onClick={() => setSelectedUnitId(unit.id)}
                       className={cn(
-                        'relative flex aspect-[4/3] flex-col justify-between rounded-2xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        'relative flex min-h-[5.5rem] flex-col justify-between rounded-2xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         active
                           ? 'border-primary bg-primary/10'
                           : free
@@ -360,6 +406,11 @@ export default function BookActivity() {
                       )}
                       <span>
                         <span className="block text-sm font-semibold leading-tight text-foreground">{unit.name}</span>
+                        {(unit.label || unit.extraPerHour) && (
+                          <span className="block truncate text-xs font-medium text-primary">
+                            {[unit.label, unit.extraPerHour ? `+${formatCurrency(unit.extraPerHour)}/hr` : null].filter(Boolean).join(' ')}
+                          </span>
+                        )}
                         <span className="block text-xs text-muted-foreground">{free ? 'Free' : unit.status === 'maintenance' ? 'Unavailable' : 'In use'}</span>
                       </span>
                     </button>
@@ -374,7 +425,7 @@ export default function BookActivity() {
             <div className="mb-3 flex items-baseline justify-between">
               <h2 id="duration-heading" className={sectionTitle}>How long?</h2>
               <span className="tabular text-xs text-muted-foreground">
-                {formatCurrency(activity.baseRate)}{rateSuffix}
+                {formatCurrency(rateNow)}{rateSuffix}{playerOptions.length > 0 ? ` for ${players}` : ''}
               </span>
             </div>
             <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby="duration-heading">
@@ -394,12 +445,19 @@ export default function BookActivity() {
                   >
                     <span className="tabular block text-sm font-bold">{shortDuration(d)}</span>
                     <span className={cn('tabular block text-xs', active ? 'opacity-80' : 'text-muted-foreground')}>
-                      {formatCurrency(calculateActivityPrice(activity, d, peak))}
+                      {money(quote(d)?.amount)}
                     </span>
                   </button>
                 );
               })}
             </div>
+            {current?.offer && (
+              <p className="mt-2.5 flex items-center gap-2 rounded-xl bg-free/10 px-3 py-2 text-sm text-foreground">
+                <span className="dot dot-free" aria-hidden />
+                <span><span className="font-semibold">{current.offer.label}:</span> {current.offer.percent}% off this booking</span>
+              </p>
+            )}
+            {priceError && !pricing && <p className="mt-2 text-sm text-destructive">{priceError}</p>}
             <div className="mt-2.5 flex items-center justify-between rounded-2xl border border-border bg-card px-2 py-2">
               <Button
                 type="button"
@@ -499,24 +557,15 @@ export default function BookActivity() {
           <section aria-labelledby="price-heading" className="rounded-2xl border border-border bg-card p-4 text-sm">
             <h2 id="price-heading" className="sr-only">Summary</h2>
             {chosenUnit && !queueing && (
-              <div className="flex justify-between">
+              <div className="mb-2 flex justify-between">
                 <span className="text-muted-foreground">Station</span>
-                <span className="font-medium text-foreground">{chosenUnit.name}</span>
+                <span className="font-medium text-foreground">{chosenUnit.name}{chosenUnit.label ? ` · ${chosenUnit.label}` : ''}</span>
               </div>
             )}
-            <div className={cn('tabular flex justify-between', chosenUnit && !queueing && 'mt-2')}>
-              <span className="text-muted-foreground">{formatDuration(duration)} at {formatCurrency(activity.baseRate)}{rateSuffix}</span>
-              <span className="text-foreground">{formatCurrency(basePrice)}</span>
-            </div>
-            {peak && activity.peakMultiplier && (
-              <div className="tabular mt-2 flex justify-between">
-                <span className="text-muted-foreground">Peak hours</span>
-                <span className="text-accent">+{formatCurrency(price - basePrice)}</span>
-              </div>
-            )}
+            <PriceLines quote={current} />
             <div className="tabular mt-3 flex justify-between border-t border-border pt-3 text-base font-bold">
               <span>Total</span>
-              <span>{formatCurrency(price)}</span>
+              <span>{money(price)}</span>
             </div>
           </section>
 
@@ -546,17 +595,17 @@ export default function BookActivity() {
             <dl className="space-y-2.5 text-sm">
               <div className="flex justify-between"><dt className="text-muted-foreground">Activity</dt><dd className="font-medium text-foreground">{activity.name}</dd></div>
               {chosenUnit && !queueing && (
-                <div className="flex justify-between"><dt className="text-muted-foreground">Station</dt><dd className="font-medium text-foreground">{chosenUnit.name}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">Station</dt><dd className="font-medium text-foreground">{chosenUnit.name}{chosenUnit.label ? ` · ${chosenUnit.label}` : ''}</dd></div>
               )}
               <div className="tabular flex justify-between"><dt className="text-muted-foreground">Duration</dt><dd className="font-medium text-foreground">{formatDuration(duration)}</dd></div>
-              <div className="tabular flex justify-between"><dt className="text-muted-foreground">{formatCurrency(activity.baseRate)}{rateSuffix}</dt><dd className="text-foreground">{formatCurrency(basePrice)}</dd></div>
-              {peak && activity.peakMultiplier && (
-                <div className="tabular flex justify-between"><dt className="text-muted-foreground">Peak hours</dt><dd className="text-accent">+{formatCurrency(price - basePrice)}</dd></div>
+              {playerOptions.length > 0 && (
+                <div className="tabular flex justify-between"><dt className="text-muted-foreground">Players</dt><dd className="font-medium text-foreground">{players}</dd></div>
               )}
             </dl>
+            <PriceLines quote={current} className="border-t border-border pt-4" />
             <div className="tabular flex items-baseline justify-between border-t border-border pt-4">
               <span className="text-sm font-semibold text-foreground">Total</span>
-              <span className="font-display text-2xl font-bold text-foreground">{formatCurrency(price)}</span>
+              <span className="font-display text-2xl font-bold text-foreground">{money(price)}</span>
             </div>
             <Button type="submit" form="booking-form" size="lg" className="h-12 w-full rounded-2xl" disabled={isSubmitting}>
               {isSubmitting ? 'Booking…' : queueing ? 'Join the queue' : 'Continue to payment'}
@@ -581,8 +630,10 @@ export default function BookActivity() {
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/75 lg:hidden">
         <div className="mx-auto flex max-w-lg items-center gap-4 px-5 pt-3 pb-safe">
           <div className="tabular min-w-0">
-            <div className="text-xs text-muted-foreground">{formatDuration(duration)}{chosenUnit && !queueing ? `, ${chosenUnit.name}` : ''}</div>
-            <div className="font-display text-xl font-bold text-foreground">{formatCurrency(price)}</div>
+            <div className="text-xs text-muted-foreground">
+              {formatDuration(duration)}{playerOptions.length > 0 ? `, ${players} ${players === 1 ? 'player' : 'players'}` : ''}{chosenUnit && !queueing ? `, ${chosenUnit.name}` : ''}
+            </div>
+            <div className="font-display text-xl font-bold text-foreground">{money(price)}</div>
           </div>
           <Button type="submit" form="booking-form" size="lg" className="h-12 flex-1 rounded-2xl" disabled={isSubmitting}>
             {isSubmitting ? 'Booking…' : queueing ? 'Join the queue' : 'Continue to payment'}
@@ -590,5 +641,24 @@ export default function BookActivity() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The server's price breakdown for the chosen booking: base, station extra, peak, offer, total. */
+function PriceLines({ quote, className }: { quote: PriceQuote | undefined; className?: string }) {
+  if (!quote) {
+    return <div className={cn('h-10 animate-pulse rounded-lg bg-raised', className)} aria-label="Working out the price" />;
+  }
+  return (
+    <dl className={cn('space-y-2 text-sm', className)}>
+      {quote.lines.map((l, i) => (
+        <div key={i} className="tabular flex justify-between gap-4">
+          <dt className="text-muted-foreground">{l.label}</dt>
+          <dd className={cn('shrink-0', l.amount < 0 ? 'font-medium text-free' : 'text-foreground')}>
+            {l.amount < 0 ? `−${formatCurrency(-l.amount)}` : formatCurrency(l.amount)}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

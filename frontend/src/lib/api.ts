@@ -207,7 +207,35 @@ export const venueAPI = {
   deletePhoto: (id: string) => apiRequest<{ photos: VenuePhoto[] }>(`/venue/photos/${id}`, { method: 'DELETE' }),
 };
 
+export interface QuoteLine {
+  label: string;
+  amount: number;
+}
+
+export interface PriceQuote {
+  amount: number;
+  minutes: number;
+  players: number;
+  lines: QuoteLine[];
+  offer: { kind: 'happy_hour' | 'long_session'; label: string; percent: number } | null;
+  peak: boolean;
+}
+
+export interface PlayerRate {
+  players: number;
+  rate: number;
+}
+
 export const activitiesAPI = {
+  /** Server-side prices for several durations at once (what the booking will be charged). */
+  quote: (id: string, q: { minutes: number[]; players?: number; unitId?: string | null; start?: string }) => {
+    const params = new URLSearchParams({ minutes: q.minutes.join(',') });
+    if (q.players && q.players > 1) params.set('players', String(q.players));
+    if (q.unitId) params.set('unitId', q.unitId);
+    if (q.start) params.set('start', q.start);
+    return apiRequest<{ players: number; unitId: string | null; quotes: PriceQuote[] }>(`/activities/${id}/quote?${params}`);
+  },
+
   getAll: async (enabledOnly = false) => {
     return apiRequest<any[]>(`/activities?enabled=${enabledOnly}`);
   },
@@ -580,6 +608,7 @@ export const reservationsAPI = {
   joinQueue: async (data: {
     activityId: string;
     duration: number;
+    players?: number;
     customerName: string;
     customerPhone: string;
     customerEmail?: string;

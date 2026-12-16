@@ -282,7 +282,7 @@ export default function Landing() {
                 const free = units.filter((u: any) => u.status === 'available').length;
                 const total = units.length;
                 const full = total > 0 && free === 0;
-                const samplePrice = calculateActivityPrice(activity, activity.minimumDuration, peak);
+                const samplePrice = activity.fromPrice ?? calculateActivityPrice(activity, activity.minimumDuration, peak);
 
                 return (
                   <motion.li
@@ -306,9 +306,11 @@ export default function Landing() {
                           <span className={cn('dot', full ? 'dot-busy' : 'dot-free')} aria-hidden />
                           <span className="tabular">{full ? 'Full' : `${free} free`}</span>
                         </span>
-                        {peak && activity.peakMultiplier && (
+                        {activity.offerNow?.kind === 'happy_hour' ? (
+                          <span className="chip absolute right-3 top-3 bg-free/90 text-black">{activity.offerNow.percent}% off now</span>
+                        ) : peak && activity.peakMultiplier ? (
                           <span className="chip absolute right-3 top-3 bg-accent/90 text-accent-foreground">Peak hours</span>
-                        )}
+                        ) : null}
 
                         <div className="absolute inset-x-0 bottom-0 p-4">
                           <h2 className="font-display text-[1.2rem] font-bold leading-tight text-white">{activity.name}</h2>

@@ -8,7 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import { sessionsAPI, activitiesAPI } from '@/lib/api';
 import { Session, QRContext } from '@/lib/types';
 import { formatCurrency, formatDuration } from '@/lib/types';
-import { calculateActivityPrice, isPeakHour } from '@/lib/constants';
+import { useQuotes } from '@/hooks/useQuotes';
 import { useToast } from '@/hooks/use-toast';
 
 export default function ExtendSession() {
@@ -23,6 +23,8 @@ export default function ExtendSession() {
   const [extensionMinutes, setExtensionMinutes] = useState(30);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Same players and station as the session, priced by the API (what the counter will charge).
+  const { quote } = useQuotes(activity?.id ?? null, [extensionMinutes], session?.players ?? 1, session?.unitId ?? null);
 
   useEffect(() => {
     if (!session) {
@@ -60,8 +62,9 @@ export default function ExtendSession() {
     );
   }
 
-  const peak = isPeakHour();
-  const extensionPrice = calculateActivityPrice(activity, extensionMinutes, peak);
+  const extensionQuote = quote(extensionMinutes);
+  const extensionPrice = extensionQuote?.amount;
+  const money = (n: number | undefined) => (n === undefined ? '…' : formatCurrency(n));
   const durationStep = activity.pricingType === 'per-hour' ? 30 : 15;
 
   const handleDurationChange = (delta: number) => {
@@ -190,18 +193,23 @@ export default function ExtendSession() {
                   Extension: {formatDuration(extensionMinutes)}
                 </span>
                 <span className="text-foreground">
-                  {formatCurrency(extensionPrice)}
+                  {money(extensionPrice)}
                 </span>
               </div>
-              {peak && activity.peakMultiplier && (
+              {extensionQuote?.peak && (
                 <div className="text-xs text-muted-foreground">
                   Peak hour pricing applies
+                </div>
+              )}
+              {extensionQuote?.offer && (
+                <div className="text-xs text-free">
+                  {extensionQuote.offer.label}: {extensionQuote.offer.percent}% off
                 </div>
               )}
               <Separator />
               <div className="flex justify-between text-lg font-semibold">
                 <span>Total</span>
-                <span>{formatCurrency(extensionPrice)}</span>
+                <span>{money(extensionPrice)}</span>
               </div>
             </CardContent>
           </Card>
@@ -214,7 +222,7 @@ export default function ExtendSession() {
             onClick={handleExtend}
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Processing...' : `Extend Session - ${formatCurrency(extensionPrice)}`}
+            {isSubmitting ? 'Processing...' : `Extend Session - ${money(extensionPrice)}`}
           </Button>
         </div>
       </div>

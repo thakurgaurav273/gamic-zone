@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { staffVenue } from "@/lib/venue";
+import { HappyHoursPanel } from "@/components/admin/HappyHoursPanel";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -108,12 +109,16 @@ export default function Services() {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
+            ...(staffVenue()?.id && { 'X-Tenant': staffVenue()!.id }),
           },
           body: JSON.stringify(instanceData),
         }
       );
 
-      if (!response.ok) throw new Error("Couldn't add the station");
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || "Couldn't add the station");
+      }
 
       toast({
         title: "Success",
@@ -250,6 +255,10 @@ export default function Services() {
           </Dialog>
         </div>
 
+        {!loading && !loadError && activities.length > 0 && (
+          <HappyHoursPanel activities={activities.map((a) => ({ id: a.id, name: a.name }))} />
+        )}
+
         {/* Services List */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {loading ? (
@@ -297,6 +306,22 @@ export default function Services() {
                       <span className="text-muted-foreground">Stations</span>
                       <span className="font-medium">{activity.units?.length || 0}</span>
                     </div>
+                    {activity.playerRates?.length > 0 && (
+                      <div className="flex justify-between gap-3 text-sm">
+                        <span className="text-muted-foreground">By players</span>
+                        <span className="tabular text-right font-medium">
+                          {activity.playerRates.map((r: any) => `${r.players}: ${formatCurrency(r.rate)}`).join(" · ")}
+                        </span>
+                      </div>
+                    )}
+                    {activity.durationDiscounts?.length > 0 && (
+                      <div className="flex justify-between gap-3 text-sm">
+                        <span className="text-muted-foreground">Long sessions</span>
+                        <span className="tabular text-right font-medium">
+                          {activity.durationDiscounts.map((d: any) => `${d.minMinutes / 60} hr+ ${d.percent}% off`).join(" · ")}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="mt-auto flex flex-wrap gap-2 pt-4">
                     <Button
@@ -405,7 +430,14 @@ export default function Services() {
                       {paginatedInstances.map((unit: any) => (
                         <TableRow key={unit.id}>
                           <TableCell>{unit.activityName}</TableCell>
-                          <TableCell className="font-medium">{unit.name}</TableCell>
+                          <TableCell className="font-medium">
+                            {unit.name}
+                            {(unit.label || unit.extraPerHour) && (
+                              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                {[unit.label, unit.extraPerHour ? `+${formatCurrency(unit.extraPerHour)}/hr` : null].filter(Boolean).join(" · ")}
+                              </span>
+                            )}
+                          </TableCell>
                           <TableCell>
                             <StatusPill tone={unit.status === "available" ? "free" : unit.status === "occupied" ? "busy" : "muted"}>
                               {unit.status === "available" ? "Free" : unit.status === "occupied" ? "In use" : "Maintenance"}
@@ -546,11 +578,27 @@ function ServiceForm({ service, onSubmit, onCancel }: any) {
     features: (service?.features || []).join("\n"),
     games: (service?.games || []).join("\n"),
   });
+  // Rate card. The API lists 1 player at the base rate; only extra counts are edited here.
+  const [playerRates, setPlayerRates] = useState<{ players: string; rate: string }[]>(
+    (service?.playerRates || []).filter((r: any) => r.players > 1).map((r: any) => ({ players: String(r.players), rate: String(r.rate) }))
+  );
+  const [discounts, setDiscounts] = useState<{ hours: string; percent: string }[]>(
+    (service?.durationDiscounts || []).map((d: any) => ({ hours: String(d.minMinutes / 60), percent: String(d.percent) }))
+  );
+  const unitWord = formData.pricingType === "per-hour" ? "hour" : formData.pricingType === "per-minute" ? "minute" : "session";
 
   const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit({ ...formData, features: lines(formData.features), games: lines(formData.games) });
+    onSubmit({
+      ...formData,
+      features: lines(formData.features),
+      games: lines(formData.games),
+      playerRates: playerRates.filter((r) => r.players || r.rate).map((r) => ({ players: Number(r.players), rate: Number(r.rate) })),
+      durationDiscounts: discounts
+        .filter((d) => d.hours || d.percent)
+        .map((d) => ({ minMinutes: Math.round(Number(d.hours) * 60), percent: Number(d.percent) })),
+    });
   };
 
   return (
@@ -667,6 +715,65 @@ function ServiceForm({ service, onSubmit, onCancel }: any) {
         </div>
       </div>
 
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <div className="flex items-center justify-between gap-2">
+          <Label>Price by number of players</Label>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setPlayerRates([...playerRates, { players: String((Number(playerRates.at(-1)?.players) || 1) + 1), rate: "" }])}>
+            <Plus className="h-3.5 w-3.5" />
+            Add
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Optional. 1 player pays {formatCurrency(Number(formData.baseRate) || 0)} per {unitWord} (the price above). Add other counts, e.g. 2 controllers ₹300, 4 controllers ₹500. Players can only pick the counts you list.
+        </p>
+        {playerRates.map((r, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Input
+              type="number" min={2} max={10} inputMode="numeric" aria-label="Players" className="h-9 w-20"
+              value={r.players} onChange={(e) => setPlayerRates(playerRates.map((x, j) => (j === i ? { ...x, players: e.target.value } : x)))}
+            />
+            <span className="text-sm text-muted-foreground">players</span>
+            <span className="ml-2 text-sm text-muted-foreground">₹</span>
+            <Input
+              type="number" min={0} inputMode="decimal" aria-label="Price" className="h-9 w-28"
+              value={r.rate} onChange={(e) => setPlayerRates(playerRates.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))}
+            />
+            <span className="text-sm text-muted-foreground">per {unitWord}</span>
+            <Button type="button" variant="ghost" size="icon" className="ml-auto h-8 w-8" aria-label="Remove" onClick={() => setPlayerRates(playerRates.filter((_, j) => j !== i))}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ))}
+      </div>
+
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <div className="flex items-center justify-between gap-2">
+          <Label>Longer-session discounts</Label>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setDiscounts([...discounts, { hours: String((Number(discounts.at(-1)?.hours) || 2) + 1), percent: "" }])}>
+            <Plus className="h-3.5 w-3.5" />
+            Add
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Optional. E.g. 3 hours or more: 10% off. The biggest one reached applies.</p>
+        {discounts.map((d, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Input
+              type="number" min={0.5} step={0.5} inputMode="decimal" aria-label="Hours" className="h-9 w-20"
+              value={d.hours} onChange={(e) => setDiscounts(discounts.map((x, j) => (j === i ? { ...x, hours: e.target.value } : x)))}
+            />
+            <span className="text-sm text-muted-foreground">hours or more:</span>
+            <Input
+              type="number" min={1} max={90} inputMode="numeric" aria-label="Percent off" className="h-9 w-20"
+              value={d.percent} onChange={(e) => setDiscounts(discounts.map((x, j) => (j === i ? { ...x, percent: e.target.value } : x)))}
+            />
+            <span className="text-sm text-muted-foreground">% off</span>
+            <Button type="button" variant="ghost" size="icon" className="ml-auto h-8 w-8" aria-label="Remove" onClick={() => setDiscounts(discounts.filter((_, j) => j !== i))}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ))}
+      </div>
+
       <div className="space-y-2">
         <Label htmlFor="features">Setup details</Label>
         <Textarea
@@ -709,6 +816,8 @@ function InstanceForm({ instance, serviceId, equipmentAssignments, onSubmit, onC
     status: instance?.status || "available",
     location: instance?.location || "",
     notes: instance?.notes || "",
+    label: instance?.label || "",
+    extraPerHour: instance?.extraPerHour ? String(instance.extraPerHour) : "",
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -755,6 +864,32 @@ function InstanceForm({ instance, serviceId, equipmentAssignments, onSubmit, onC
           />
         </div>
       </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label htmlFor="unit-label">Label for players</Label>
+          <Input
+            id="unit-label"
+            value={formData.label}
+            maxLength={40}
+            onChange={(e) => setFormData({ ...formData, label: e.target.value })}
+            placeholder="e.g., Private room, 240Hz"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="unit-extra">Extra per hour (₹)</Label>
+          <Input
+            id="unit-extra"
+            type="number"
+            min={0}
+            inputMode="decimal"
+            value={formData.extraPerHour}
+            onChange={(e) => setFormData({ ...formData, extraPerHour: e.target.value })}
+            placeholder="0"
+          />
+        </div>
+      </div>
+      <p className="-mt-2 text-xs text-muted-foreground">For premium stations: added to the activity's price for every hour played here.</p>
 
       <div className="space-y-2">
         <Label htmlFor="notes">Notes</Label>

@@ -137,6 +137,8 @@ export interface Session {
   /** When play actually began / stopped (check-in, early end); unset until then. */
   actualStartTime?: Date;
   actualEndTime?: Date;
+  /** Player count it was priced for (player pricing), 1 otherwise */
+  players?: number;
   duration: number; // in minutes
   status: SessionStatus;
   totalAmount: number;

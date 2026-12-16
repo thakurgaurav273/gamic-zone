@@ -1,5 +1,64 @@
 # Progress Log
 
+## 2026-12-16 — Status check: E2E suite revived, cross-venue booking read closed
+
+**Status found:** `main` at PR #10. Backend typecheck clean, 99 unit tests passed, frontend and site build. The E2E
+suites had drifted from the Dec 11–12 work and could not have passed in CI, and the cross-tenant suite was still
+switched off in CI although enforcement shipped on Dec 12.
+
+**Fixed**
+- **Security (S26):** `followBookingVenue` (added in c367977 so players can reopen their own booking from another
+  venue's page) moved *any* caller into the booking's venue. An anonymous request from venue B with a venue A booking
+  or session id got A's booking (200). Now a request only follows the booking when it holds that booking's guest
+  token, or a valid player sign-in for the booking's venue; everyone else stays in their own venue and gets 404.
+  Files: `middleware/bookingVenue.ts`, `middleware/customerAuth.ts` (`customerTokenTenant`).
+- Isolation fixture: the second-venue staff login had no confirmed email, so the new email check refused it and the
+  whole cross-tenant suite stopped at setup (`prisma/seed.ts`).
+- E2E access test used the removed `POST /auth/register`; it now checks `POST /auth/invites` (anonymous 401,
+  staff 403).
+- Browser E2E rewritten for the current screens: `?v=<venue>` in the scan URL (needed with two venues), station
+  radios, "Pay at the counter" flow, menu "View order" and the new checkout fields.
+- CI: `E2E_TENANCY_ENFORCED=true`, so the isolation suite runs; new frontend type-check step.
+- Frontend type errors (`Session.actualStartTime/actualEndTime`, `ActivityType` import) fixed; `tsc` clean.
+
+**Tests actually executed** (cloud sandbox: Postgres 16, Redis 7, Prisma 5.22 on its bundled WASM engine through
+`@prisma/adapter-pg`, because the native engine download is blocked there; app code unchanged for this):
+- All 9 migrations applied in order to an empty database; seed with `SEED_ISOLATION_FIXTURE=true`.
+- Backend `tsc --noEmit` clean; Vitest 102/102 (new cases in `test/bookingVenue.test.ts`).
+- Playwright, `E2E_TENANCY_ENFORCED=true`, fresh database: **26/26** (24 API incl. 9 isolation, 2 browser in
+  Chrome). The new isolation case was 200 before the fix and 404 after; the "player reopens own booking from
+  another venue" case passes with the booking token and with a player sign-in.
+- Frontend `tsc` clean and `vite build`; site build.
+- Not run: Prisma drift check (needs the schema engine), Docker images, Razorpay online payment, websockets.
+
+**Known issues carried forward:** frontend lint (398 errors, mostly `no-explicit-any`; non-blocking in CI);
+`GET /reservations/:id` and `GET /sessions/:id` stay readable by id within a venue without a token (ids are random
+UUIDs; tighten with the Phase 2 booking engine); root `package-lock.json` is out of sync with `backend/package.json`
+(vitest), so `npm ci` fails (CI uses `npm install`); regenerate the lockfile on a machine with npm access.
+
+**Next:** Phase 1 remainder: jobs that run once with several API replicas (outbox + BullMQ or a Redis lock as a
+first step), RLS on finance and customer tables (step 7), audit log, permissions with branch scope.
+
+
+## 2026-12-11 – 12 — Shipped but not logged at the time (reconstructed from git)
+
+- **Customer app:** Joyrack brand and dark theme, desktop layouts; phone sign-in with one-time codes (then email
+  codes); check-in to start time for bookings made away from the venue; redesigned checkout, payment, receipt,
+  find-a-booking. Players pick a venue (`?v=` / QR, `/venues` list); QR codes for every venue and station.
+- **Tenancy step 6 (enforcement):** `TENANCY_MODE=enforce` is the default. Queries inside a request are limited to
+  its venue; revenue SQL filters by venue; staff sockets join only their venue's rooms; cron jobs and webhooks run
+  as the row's venue. Player requests by booking id follow the booking's venue (tightened on 2026-12-16).
+- **Accounts:** staff sign in by email or username; venue sign-up with email confirmation; forgot/reset/change
+  password; team page with invites and roles (migrations `20261212150000_accounts`, `20261212160000_customer_email`,
+  plus `20261212090000_customers`). Transactional email through Resend.
+- **Staff panel v2:** grouped sidebar, live strip, empty/loading/error states; counter mode (walk-ins, settle with
+  cash/UPI/card); queue fairness fixes (no jumping the line, stations claimed before confirming).
+- **Ops:** one-command local stack (`npm run dev:local`), Joyrack marketing site, Dokploy deployment for
+  `rentrik.in` (DEPLOY.md), production seed fixes.
+
+**Tests actually executed:** not recorded at the time.
+
+
 ## 2026-12-09 — Phase 1, step 6 prep: cross-tenant isolation suite
 
 - `e2e/tests/isolation.api.spec.ts`: second tenant "e2e-other" (staff `other-staff`, verified domain

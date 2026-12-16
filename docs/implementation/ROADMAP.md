@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-Status as of 2026-12-08: Phase 0 complete. Phase 0.5 code written (batches 1–4: payment/access fixes, guest tokens, migrations + DB guard, QR E2E suite) — awaiting owner runs: baseline migration, CI, E2E. Online-payment E2E still needs Razorpay test keys. See PROGRESS.md.
+Status as of 2026-12-16: Phase 0 and 0.5 done. Phase 1 steps 1–6 done (tenancy tables, columns, backfill, constraints, request context, enforcement); the cross-tenant E2E suite runs in CI and passes. Remaining in Phase 1: RLS (step 7), jobs that run once with several replicas, audit log, permissions with branch scope, refresh tokens, entitlements, `/api/v2`. Several Phase 3/5 items shipped early (venue picker and QR codes, player accounts). Online-payment E2E still needs Razorpay test keys. See PROGRESS.md.
 
 ## Recommended order (changed from the brief)
 

@@ -1,5 +1,51 @@
 # Progress Log
 
+## 2026-12-16 — Rate card: player prices, premium stations, happy hours, longer-session discounts
+
+**One price engine.** `backend/src/lib/rates.ts` (`quote()`) prices every charge for play time: online and cash
+bookings, queue joins, counter walk-ins, extensions and the early-end recalculation. `lib/bookingPrice.ts` adds
+the venue's happy hours and time zone. The app no longer prices anything itself: it asks
+`GET /api/activities/:id/quote?minutes=30,60&players=4&unitId=…` (booking screen, extend screen, counter
+walk-in dialog), and the activity list carries `fromPrice` and `offerNow`. So the price a player sees is the price
+charged. This also fixes two old display bugs: peak hours were judged by the phone's clock (wrong outside IST), and
+the counter dialog showed one session's price for any length of fixed-duration activities.
+
+**Rules** (all optional; with none set, prices are exactly as before, checked by a parity test):
+- Activity `playerRates` [{ players, rate }]: 1 player = base rate; players can only pick listed counts (400
+  `invalid_players` otherwise).
+- Station `label` and `extraPerHour` ("Private room", +₹300/hr).
+- Venue `happyHours` [{ label, days, start, end, percent, activityIds }] by the booking's start time, venue time zone.
+- Activity `durationDiscounts` [{ minMinutes, percent }].
+- Order: rate for players → + station extra → × peak → − the single best offer (offers never stack). Lines in
+  the breakdown always add up to the total.
+- Bookings and sessions store `players` and `priceDetails` (lines, offer, peak); sessions copy them from the
+  booking in all three places a booking becomes a session.
+- Ending early re-prices the time played with the same players/station and never charges more than agreed.
+- Queue joins are priced without a station extra (the station is assigned later).
+
+**Screens.** Booking: "How many players?", station label and extra, prices per duration from the server, offer
+banner, itemised breakdown. Venue page: player prices and long-session discounts per activity, a Deals section.
+Home: "x% off now" chip. Staff: Happy hours panel and per-activity player prices / long-session discounts in
+Stations & pricing; label and extra per station; players picker and server prices in the counter walk-in dialog;
+player count on live station cards.
+
+**Also fixed:** adding a station now checks the activity belongs to the staff member's venue (404 otherwise);
+station and activity forms show the server's error and send the staff venue.
+
+**Migration** `20261216170000_rate_card` (additive, defaults keep today's prices; rollback in `prisma/sql/rollback/`).
+
+**Tests actually executed:** all 11 migrations on an empty database; backend `tsc` clean; Vitest 126/126 (new
+`test/rates.test.ts`: parity with the old pricing for every pricing type, player rates, station extra + peak,
+long-session tiers, happy hours by venue clock/day/activity/time zone, best-offer-wins, lines sum to the total,
+player-count rules, settings cleaning); frontend `tsc` clean and build; Playwright 40/40 with isolation enforced
+(new `rate-card.api.spec.ts`: settings, refusals incl. another venue's activity in a happy hour, quotes, booking
+charged exactly its quote whatever amount the client sends, counter walk-in players; `rate-card.ui.spec.ts`: admin
+adds a player price in the activity dialog, player books 4 players and the payment screen shows the quoted price).
+Screens checked by screenshot (phone and desktop booking, venue page, Stations & pricing).
+
+**Next on the research list:** party and group enquiries, hour packs (needs the Phase 4 ledger), tournaments.
+
+
 ## 2026-12-16 — Public venue page
 
 Research (gaming café sites, ggLeap's player portal, Indian café listings) showed players check photos, hours,

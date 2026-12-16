@@ -20,6 +20,15 @@ export async function staffToken(request: APIRequestContext): Promise<string> {
 }
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** Seeded admin (admin/admin123 unless E2E_ADMIN_USER / E2E_ADMIN_PASSWORD are set). */
+export async function adminLogin(request: APIRequestContext): Promise<{ token: string; user: any; venue: any }> {
+  const res = await request.post(`${API}/auth/login`, {
+    data: { username: process.env.E2E_ADMIN_USER || 'admin', password: process.env.E2E_ADMIN_PASSWORD || 'admin123' },
+  });
+  expect(res.status(), 'admin login (seeded admin/admin123 unless E2E_ADMIN_USER is set)').toBe(200);
+  return res.json();
+}
 export const guest = (token: string) => ({ 'X-Guest-Tokens': token });
 
 export type Activity = {

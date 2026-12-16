@@ -6,7 +6,7 @@ import { withClaimedUnit } from '../lib/units.js';
 import { findActivityByIdOrType, findUnitByIdOrName } from '../lib/lookups.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { redisUtils } from '../config/redis.js';
-import { calculateActivityPrice, isPeakHour } from '../lib/pricing.js';
+import { playersFrom, priceBooking, priceSnapshot } from '../lib/bookingPrice.js';
 import { broadcastAvailabilityChange } from '../websocket/server.js';
 import { resolveCustomer } from '../middleware/customerAuth.js';
 import { bookingCustomer } from '../lib/bookingCustomer.js';
@@ -49,8 +49,9 @@ export const createReservation = async (
       throw new AppError(`Minimum duration is ${activity.minimumDuration} minutes`, 400);
     }
 
-    const peak = isPeakHour(start);
-    const price = calculateActivityPrice(activity, duration, peak);
+    const players = playersFrom(activity, req.body?.players);
+    const priced = await priceBooking({ activity, unit, players, minutes: duration, start });
+    const price = priced.amount;
 
     // One lock per unit (not per start time): overlapping windows with different start
     // times must serialise, or both pass the overlap check below.
@@ -99,6 +100,8 @@ export const createReservation = async (
         endTime: end,
         durationMinutes: duration,
         amount: price,
+        players,
+        priceDetails: priceSnapshot(priced),
         status: 'pending_payment',
         customerName: customerName.trim(),
         customerPhone: customerPhone.replace(/\D/g, ''),
@@ -137,6 +140,8 @@ export const createReservation = async (
         endTime: reservation.endTime,
         durationMinutes: reservation.durationMinutes,
         amount: reservation.amount,
+        players: reservation.players,
+        priceDetails: reservation.priceDetails,
         status: reservation.status,
         expiresAt: reservation.expiresAt,
         // Shown once; the customer's browser keeps it to control this booking later.
@@ -217,6 +222,8 @@ export const confirmReservation = async (
       duration: reservation.durationMinutes,
       baseAmount: reservation.amount,
       amount: reservation.amount,
+      players: reservation.players,
+      priceDetails: reservation.priceDetails ?? undefined,
       status: 'active',
       actualStartTime: startTime,
       customerName: reservation.customerName,
@@ -299,8 +306,10 @@ export const joinWaitingQueue = async (
       throw new AppError(`Minimum duration is ${activity.minimumDuration} minutes`, 400);
     }
 
-    const peak = isPeakHour();
-    const price = calculateActivityPrice(activity, duration, peak);
+    // Queue joins have no station yet: priced without a station's extra.
+    const players = playersFrom(activity, req.body?.players);
+    const priced = await priceBooking({ activity, players, minutes: duration });
+    const price = priced.amount;
 
     const guest = issueGuestToken();
     const signedIn = await resolveCustomer(req);
@@ -314,6 +323,8 @@ export const joinWaitingQueue = async (
       endTime: new Date(Date.now() + duration * 60000),
       durationMinutes: duration,
       amount: price,
+      players,
+      priceDetails: priceSnapshot(priced),
       status: paymentStatus === 'offline' ? 'pending_approval' : 'payment_confirmed',
       customerName: customerName.trim(),
       customerPhone: customerPhone.replace(/\D/g, ''),
@@ -445,6 +456,8 @@ export const getReservation = async (
       endTime: reservation.endTime,
       durationMinutes: reservation.durationMinutes,
       amount: reservation.amount,
+      players: reservation.players,
+      priceDetails: reservation.priceDetails ?? null,
       status: reservation.status,
       expiresAt: reservation.expiresAt,
       customerName: reservation.customerName,

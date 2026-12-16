@@ -77,6 +77,8 @@ export async function startReservationOnUnit(
         duration: minutes,
         baseAmount: reservation.amount,
         amount: reservation.amount,
+        players: reservation.players,
+        priceDetails: reservation.priceDetails ?? undefined,
         status: 'active',
         actualStartTime: now,
         customerName: reservation.customerName,

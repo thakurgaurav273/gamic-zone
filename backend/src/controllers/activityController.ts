@@ -4,6 +4,10 @@ import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { isUuid } from '../types/domain.js';
 import { ProfileError, cleanActivityExtras } from '../lib/venueProfile.js';
+import {
+  RateError, cleanDurationDiscounts, cleanPlayerRates, cleanUnitPricing, durationDiscountsOf, playerOptions,
+} from '../lib/rates.js';
+import { playersFrom, priceBooking } from '../lib/bookingPrice.js';
 
 const ACTIVE_SESSION_STATUSES = ['active', 'paused', 'scheduled'];
 const UNIT_STATUSES = ['available', 'occupied', 'maintenance'];
@@ -34,8 +38,10 @@ const pickActivityData = (body: any) => {
   }
   try {
     Object.assign(data, cleanActivityExtras(body ?? {}));
+    if (body && Object.prototype.hasOwnProperty.call(body, 'playerRates')) data.playerRates = cleanPlayerRates(body.playerRates);
+    if (body && Object.prototype.hasOwnProperty.call(body, 'durationDiscounts')) data.durationDiscounts = cleanDurationDiscounts(body.durationDiscounts);
   } catch (e) {
-    if (e instanceof ProfileError) throw new AppError(e.message, 400, 'invalid_activity', { field: e.field });
+    if (e instanceof ProfileError || e instanceof RateError) throw new AppError(e.message, 400, 'invalid_activity', { field: e.field });
     throw e;
   }
   return data;
@@ -55,13 +61,27 @@ const serializeActivity = (activity: Activity & { units: ActivityUnit[] }) => ({
   enabled: activity.enabled,
   features: activity.features ?? [],
   games: activity.games ?? [],
+  // Rate card. Player options include 1 player at the base rate; empty = price doesn't depend on players.
+  playerRates: playerOptions(activity),
+  durationDiscounts: durationDiscountsOf(activity),
   units: activity.units.map((unit) => ({
     id: unit.id,
     name: unit.name,
     status: unit.status,
     activityId: activity.id,
+    label: unit.label,
+    extraPerHour: unit.extraPerHour,
   })),
 });
+
+const unitPricing = (body: any) => {
+  try {
+    return cleanUnitPricing(body ?? {});
+  } catch (e) {
+    if (e instanceof RateError) throw new AppError(e.message, 400, 'invalid_station', { field: e.field });
+    throw e;
+  }
+};
 
 const serializeUnit = (unit: ActivityUnit) => ({
   id: unit.id,
@@ -70,6 +90,8 @@ const serializeUnit = (unit: ActivityUnit) => ({
   status: unit.status,
   location: unit.location,
   notes: unit.notes,
+  label: unit.label,
+  extraPerHour: unit.extraPerHour,
 });
 
 export const getAllActivities = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -80,7 +102,17 @@ export const getAllActivities = async (req: Request, res: Response, next: NextFu
       orderBy: { name: 'asc' },
       include: { units: { orderBy: { name: 'asc' } } },
     });
-    res.json(activities.map(serializeActivity));
+    // "from ₹X": the shortest booking, one player, on the cheapest station, right now (happy hours included).
+    const out = await Promise.all(
+      activities.map(async (a) => {
+        const cheapest = a.units.reduce<ActivityUnit | null>(
+          (best, u) => (!best || (u.extraPerHour ?? 0) < (best.extraPerHour ?? 0) ? u : best), null
+        );
+        const from = await priceBooking({ activity: a, unit: cheapest, minutes: a.minimumDuration });
+        return { ...serializeActivity(a), fromPrice: from.amount, offerNow: from.offer };
+      })
+    );
+    res.json(out);
   } catch (error) {
     next(error);
   }
@@ -168,6 +200,10 @@ export const createUnit = async (req: Request, res: Response, next: NextFunction
     if (!name) {
       throw new AppError('Unit name is required', 400);
     }
+    if (!isUuid(activityId) || !(await prisma.activity.findUnique({ where: { id: activityId }, select: { id: true } }))) {
+      throw new AppError('Activity not found', 404);
+    }
+    const pricing = unitPricing(req.body);
 
     // The add-station form lets you add one straight into maintenance; anything else starts available.
     const unit = await prisma.activityUnit.create({
@@ -177,9 +213,10 @@ export const createUnit = async (req: Request, res: Response, next: NextFunction
         status: status === 'maintenance' ? 'maintenance' : 'available',
         ...(typeof notes === 'string' && notes.trim() ? { notes: notes.trim().slice(0, 500) } : {}),
         ...(typeof req.body.location === 'string' && req.body.location.trim() ? { location: req.body.location.trim().slice(0, 120) } : {}),
+        ...pricing,
       },
     });
-    res.status(201).json({ id: unit.id, activityId: unit.activityId, name: unit.name, status: unit.status });
+    res.status(201).json(serializeUnit(unit));
   } catch (error) {
     next(error);
   }
@@ -220,6 +257,7 @@ export const updateUnit = async (req: Request, res: Response, next: NextFunction
     }
     if (location !== undefined) data.location = location;
     if (notes !== undefined) data.notes = notes;
+    Object.assign(data, unitPricing(req.body));
 
     const exists = await prisma.activityUnit.findUnique({ where: { id: unitId } });
     if (!exists) {
@@ -259,6 +297,42 @@ export const deleteUnit = async (req: Request, res: Response, next: NextFunction
 
     await prisma.activityUnit.delete({ where: { id: unitId } });
     res.json({ message: 'Unit deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/activities/:id/quote?minutes=30,60,90&players=4&unitId=...&start=ISO
+ * The price for each duration, with its breakdown. Public: the booking screen shows these, and the booking is
+ * charged with the same function, so what players see is what they pay.
+ */
+export const quoteActivity = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const activity = await prisma.activity.findFirst({
+      where: isUuid(id) ? { id } : { type: id },
+      include: { units: true },
+    });
+    if (!activity) throw new AppError('Activity not found', 404);
+
+    const minutesList = String(req.query.minutes ?? activity.minimumDuration)
+      .split(',')
+      .map((m) => Number(m))
+      .filter((m) => Number.isInteger(m) && m > 0 && m <= 24 * 60)
+      .slice(0, 12);
+    if (minutesList.length === 0) throw new AppError('Ask for at least one duration in minutes.', 400);
+
+    const players = playersFrom(activity, req.query.players);
+    const unitId = typeof req.query.unitId === 'string' ? req.query.unitId : null;
+    const unit = unitId ? activity.units.find((u) => u.id === unitId) ?? null : null;
+    if (unitId && !unit) throw new AppError('Station not found', 404);
+    const startRaw = typeof req.query.start === 'string' ? new Date(req.query.start) : new Date();
+    const start = Number.isNaN(startRaw.getTime()) ? new Date() : startRaw;
+
+    const quotes = await Promise.all(minutesList.map((minutes) => priceBooking({ activity, unit, players, minutes, start })));
+    res.set('Cache-Control', 'no-store');
+    res.json({ players, unitId: unit?.id ?? null, quotes });
   } catch (error) {
     next(error);
   }

@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { RateError, cleanUnitPricing } from '../lib/rates.js';
 import { Prisma } from '@prisma/client';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
@@ -594,6 +595,12 @@ export const updateServiceInstance = async (req: Request, res: Response, next: N
     const data: any = {};
     for (const key of ['name', 'status', 'location', 'notes']) {
       if (req.body[key] !== undefined) data[key] = req.body[key];
+    }
+    try {
+      Object.assign(data, cleanUnitPricing(req.body ?? {}));
+    } catch (e) {
+      if (e instanceof RateError) throw new AppError(e.message, 400, 'invalid_station', { field: e.field });
+      throw e;
     }
 
     const unit = await prisma.activityUnit.update({

@@ -344,6 +344,8 @@ export const verifyPayment = async (
           duration: reservation.durationMinutes,
           baseAmount: reservation.amount,
           amount: reservation.amount,
+          players: reservation.players,
+          priceDetails: reservation.priceDetails ?? undefined,
           status: held ? 'scheduled' : 'active',
           actualStartTime: held ? null : actualStartTime,
           customerName: reservation.customerName,

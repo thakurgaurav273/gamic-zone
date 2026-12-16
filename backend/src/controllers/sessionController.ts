@@ -8,6 +8,7 @@ import { issueGuestToken } from '../lib/guestAccess.js';
 import { withClaimedUnit } from '../lib/units.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { calculateActivityPrice, isPeakHour } from '../lib/pricing.js';
+import { playersFrom, priceBooking, priceSnapshot } from '../lib/bookingPrice.js';
 import { processWaitingQueue } from '../lib/queueManager.js';
 import { findActivityByIdOrType, findUnitByIdOrName } from '../lib/lookups.js';
 import { asChallenge, asPauseHistory, toJson, ChallengeData } from '../types/domain.js';
@@ -66,7 +67,9 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
     // Counter only: was it paid up front? Otherwise it's collected when the session is billed.
     const paidAtCounter = staff && ['cash', 'upi', 'card'].includes(req.body.payment) ? String(req.body.payment) : null;
 
-    const amount = calculateActivityPrice(activity, duration, isPeakHour());
+    const players = playersFrom(activity, req.body?.players);
+    const priced = await priceBooking({ activity, unit, players, minutes: duration });
+    const amount = priced.amount;
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
@@ -84,6 +87,8 @@ export const createSession = async (req: Request, res: Response, next: NextFunct
         duration,
         baseAmount: amount,
         amount,
+        players,
+        priceDetails: priceSnapshot(priced),
         qrContext: qrContext || {},
         ...(paidAtCounter ? { paymentStatus: 'offline', paymentId: paidAtCounter } : {}),
       },
@@ -124,7 +129,7 @@ export const getSession = async (req: Request, res: Response, next: NextFunction
   try {
     const session = await prisma.session.findUnique({
       where: { id: req.params.id },
-      include: { activity: { select: { type: true, name: true } }, unit: { select: { name: true } } },
+      include: { activity: { select: { type: true, name: true } }, unit: { select: { name: true, label: true } } },
     });
 
     if (!session) {
@@ -155,6 +160,9 @@ export const getSession = async (req: Request, res: Response, next: NextFunction
       actualStartTime: session.actualStartTime,
       activityName: session.activity?.name ?? null,
       unitName: session.unit?.name ?? null,
+      unitLabel: session.unit?.label ?? null,
+      players: session.players,
+      priceDetails: session.priceDetails ?? null,
       // Held for check-in: the clock starts on check-in, or automatically at checkInBy.
       checkInBy: session.status === 'scheduled' ? session.startTime : null,
     });
@@ -219,6 +227,8 @@ export const getActiveSessions = async (req: Request, res: Response, next: NextF
         totalPausedDuration: s.totalPausedDuration || 0,
         currentPauseStart: s.currentPauseStart,
         reservationId: s.reservationId,
+        unitLabel: s.unit?.label ?? null,
+        players: s.players,
       }))
     );
   } catch (error) {
@@ -237,7 +247,7 @@ export const getAllSessions = async (req: Request, res: Response, next: NextFunc
     const [sessions, total] = await Promise.all([
       prisma.session.findMany({
         where,
-        include: { activity: { select: { type: true, name: true } }, unit: { select: { name: true } } },
+        include: { activity: { select: { type: true, name: true } }, unit: { select: { name: true, label: true } } },
         orderBy: { createdAt: 'desc' },
         take: limit,
         skip: offset,
@@ -303,7 +313,9 @@ export const extendSession = async (req: Request, res: Response, next: NextFunct
       throw new AppError('Activity not found', 404);
     }
 
-    const additionalAmount = calculateActivityPrice(activity, additionalMinutes, isPeakHour());
+    // Extra time at today's rate card, for the same players and station.
+    const unit = await prisma.activityUnit.findUnique({ where: { id: session.unitId } });
+    const additionalAmount = (await priceBooking({ activity, unit, players: session.players, minutes: additionalMinutes })).amount;
 
     const extended = await prisma.session.update({
       where: { id },
@@ -383,7 +395,12 @@ export const endSession = async (req: Request, res: Response, next: NextFunction
     if (!session.isChallengeSession) {
       const activity = await prisma.activity.findUnique({ where: { id: session.activityId } });
       if (activity && actualUsageMinutes < session.duration) {
-        finalAmount = calculateActivityPrice(activity, actualUsageMinutes, isPeakHour(actualStartTime));
+        // Ended early: the time actually played, never more than the price agreed when it was booked.
+        const unit = await prisma.activityUnit.findUnique({ where: { id: session.unitId } });
+        const played = await priceBooking({
+          activity, unit, players: session.players, minutes: Math.max(0, actualUsageMinutes), start: actualStartTime,
+        });
+        finalAmount = Math.min(played.amount, session.amount ?? played.amount);
       }
     }
 

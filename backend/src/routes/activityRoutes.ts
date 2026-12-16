@@ -9,12 +9,14 @@ import {
   updateUnitStatus,
   updateUnit,
   deleteUnit,
+  quoteActivity,
 } from '../controllers/activityController.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
 router.get('/', getAllActivities);
+router.get('/:id/quote', quoteActivity);
 router.get('/:id', getActivityById);
 
 router.post('/', authenticate, requireAdmin, createActivity);

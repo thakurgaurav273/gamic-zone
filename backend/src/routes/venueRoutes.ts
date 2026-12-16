@@ -7,6 +7,8 @@ import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { isUuid } from '../types/domain.js';
 import { LIMITS, ProfileError, cleanVenueProfile, readImageInfo } from '../lib/venueProfile.js';
+import { RateError, cleanHappyHours, happyHoursOf } from '../lib/rates.js';
+import { forgetVenueRates } from '../lib/bookingPrice.js';
 
 /**
  * Venue info.
@@ -26,7 +28,7 @@ const router = Router();
 const PROFILE_SELECT = {
   id: true, address: true, timezone: true,
   about: true, phone: true, whatsapp: true, email: true, mapUrl: true, instagram: true,
-  hours: true, amenities: true, rules: true, faq: true,
+  hours: true, amenities: true, rules: true, faq: true, happyHours: true,
 } as const;
 
 async function mainBranch(tenantId: string) {
@@ -62,6 +64,7 @@ const profileOf = (branch: Branch | null) => ({
   amenities: branch?.amenities ?? [],
   rules: branch?.rules ?? [],
   faq: branch?.faq ?? [],
+  happyHours: happyHoursOf(branch?.happyHours),
 });
 
 /** The signed-in admin's venue and its main branch (all venue page writes go here). */
@@ -111,11 +114,17 @@ router.patch('/', authenticate, requireAdmin, async (req, res, next) => {
     const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ').slice(0, 80) : undefined;
     const address = typeof body.address === 'string' ? body.address.trim().slice(0, 200) : undefined;
     if (name !== undefined && name.length < 2) throw new AppError('Enter your venue’s name.', 400);
-    let profile;
+    let profile: Record<string, unknown>;
     try {
-      profile = cleanVenueProfile(body);
+      profile = { ...cleanVenueProfile(body) };
+      if (Object.prototype.hasOwnProperty.call(body, 'happyHours')) {
+        const ids = await basePrisma.activity.findMany({ where: { tenantId: ctx.tenantId }, select: { id: true } });
+        profile.happyHours = cleanHappyHours(body.happyHours, new Set(ids.map((a) => a.id)));
+      }
     } catch (e) {
-      if (e instanceof ProfileError) throw new AppError(e.message, 400, 'invalid_profile', { field: e.field });
+      if (e instanceof ProfileError || e instanceof RateError) {
+        throw new AppError(e.message, 400, 'invalid_profile', { field: e.field });
+      }
       throw e;
     }
 
@@ -128,6 +137,7 @@ router.patch('/', authenticate, requireAdmin, async (req, res, next) => {
     if (data.hours === null) data.hours = Prisma.DbNull;
     if (branch && Object.keys(data).length > 0) {
       branch = await basePrisma.branch.update({ where: { id: branch.id }, data, select: PROFILE_SELECT });
+      forgetVenueRates(ctx.tenantId);
     }
     res.json({
       name: tenant.name,

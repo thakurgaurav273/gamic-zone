@@ -83,6 +83,8 @@ model Branch {
   rules     String[] @default([]) // house rules, one per line
   /// [{ q, a }]
   faq       Json     @default("[]")
+  /// Rate card offers: [{ label, days (0 = Monday), start, end, percent, activityIds (empty = all) }]
+  happyHours Json    @default("[]")
 
   tenant  Tenant         @relation(fields: [tenantId], references: [id])
   zones   Zone[]
@@ -221,6 +223,10 @@ model Activity {
   features        String[] @default([])
   /// Games available on this activity's stations
   games           String[] @default([])
+  /// Rate per player count, in the activity's own unit (per hour / minute / session): [{ players, rate }]
+  playerRates       Json @default("[]")
+  /// Longer-session discounts: [{ minMinutes, percent }]
+  durationDiscounts Json @default("[]")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -249,6 +255,10 @@ model ActivityUnit {
   status     String   @default("available") // available | occupied | maintenance
   location   String?
   notes      String?
+  /// Shown to players next to the station name: "Private room", "240Hz"
+  label        String? @db.VarChar(40)
+  /// Added to the activity's price for each hour on this station
+  extraPerHour Float?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -291,6 +301,9 @@ model Reservation {
   qrContext       Json      @default("{}")
   // sha256 of the guest access token issued at booking; sessions created from it copy it
   accessTokenHash String?
+  players         Int       @default(1)
+  /// Price breakdown at booking: { lines: [{ label, amount }], offer } (receipts, staff)
+  priceDetails    Json?
   expiresAt       DateTime
   confirmedAt     DateTime?
   createdAt       DateTime  @default(now())
@@ -380,6 +393,9 @@ model Session {
   razorpayOrderId     String?
   qrContext           Json      @default("{}")
   accessTokenHash     String? // guest access token hash (copied from the reservation when there is one)
+  players             Int       @default(1)
+  /// Price breakdown when it was priced (copied from the reservation): { lines, offer }
+  priceDetails        Json?
   // scheduled | active | completed | ended | paused | cancelled
   status              String    @default("scheduled")
   extended            Boolean   @default(false)

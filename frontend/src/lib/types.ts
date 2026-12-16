@@ -134,6 +134,9 @@ export interface Session {
   customerPhone: string;
   startTime: Date;
   endTime: Date;
+  /** When play actually began / stopped (check-in, early end); unset until then. */
+  actualStartTime?: Date;
+  actualEndTime?: Date;
   duration: number; // in minutes
   status: SessionStatus;
   totalAmount: number;

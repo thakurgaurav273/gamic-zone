@@ -52,6 +52,7 @@ model Tenant {
   maintenanceLogs MaintenanceLog[]
   stockTransactions StockTransaction[]
   customers Customer[]
+  venuePhotos VenuePhoto[]
 
   @@map("tenants")
 }
@@ -69,9 +70,24 @@ model Branch {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
+  // Public venue page (player app /venue). All optional; the page shows only what is filled in.
+  about     String? // a few sentences about the venue
+  phone     String? @db.VarChar(20)
+  whatsapp  String? @db.VarChar(20) // digits with country code, for wa.me links
+  email     String?
+  mapUrl    String? // Google Maps link; without one the page links to a maps search of name + address
+  instagram String? @db.VarChar(60) // handle, without @
+  /// Opening hours, Monday first: [{ closed, open: "HH:MM", close: "HH:MM" }] x 7. close <= open means after midnight.
+  hours     Json?
+  amenities String[] @default([]) // "AC", "Parking", "Food & drinks"...
+  rules     String[] @default([]) // house rules, one per line
+  /// [{ q, a }]
+  faq       Json     @default("[]")
+
   tenant  Tenant         @relation(fields: [tenantId], references: [id])
   zones   Zone[]
   domains TenantDomain[]
+  photos  VenuePhoto[]
 
   activities Activity[]
   reservations Reservation[]
@@ -201,6 +217,10 @@ model Activity {
   peakMultiplier  Float?
   bufferTime      Int      @default(5)
   enabled         Boolean  @default(true)
+  /// Rig / setup details shown to players: "RTX 4060", "240Hz monitor", "2 controllers"
+  features        String[] @default([])
+  /// Games available on this activity's stations
+  games           String[] @default([])
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -730,4 +750,27 @@ model Customer {
   @@unique([tenantId, phone])
   @@unique([tenantId, email])
   @@map("customers")
+}
+
+/// Photos on the public venue page. Stored in the database (resized in the browser to <= 1600px, ~200 KB) until
+/// object storage exists; served by id with long caching since a photo never changes.
+model VenuePhoto {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  branchId  String   @db.Uuid
+  mime      String   @db.VarChar(20) // image/jpeg | image/png | image/webp
+  data      Bytes
+  width     Int
+  height    Int
+  bytes     Int
+  position  Int      @default(0)
+  caption   String?  @db.VarChar(120)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([branchId, position])
+  @@map("venue_photos")
 }

@@ -3,6 +3,7 @@ import { Activity, ActivityUnit } from '@prisma/client';
 import { prisma } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { isUuid } from '../types/domain.js';
+import { ProfileError, cleanActivityExtras } from '../lib/venueProfile.js';
 
 const ACTIVE_SESSION_STATUSES = ['active', 'paused', 'scheduled'];
 const UNIT_STATUSES = ['available', 'occupied', 'maintenance'];
@@ -31,6 +32,12 @@ const pickActivityData = (body: any) => {
       data[key] = value;
     }
   }
+  try {
+    Object.assign(data, cleanActivityExtras(body ?? {}));
+  } catch (e) {
+    if (e instanceof ProfileError) throw new AppError(e.message, 400, 'invalid_activity', { field: e.field });
+    throw e;
+  }
   return data;
 };
 
@@ -46,6 +53,8 @@ const serializeActivity = (activity: Activity & { units: ActivityUnit[] }) => ({
   peakMultiplier: activity.peakMultiplier,
   bufferTime: activity.bufferTime,
   enabled: activity.enabled,
+  features: activity.features ?? [],
+  games: activity.games ?? [],
   units: activity.units.map((unit) => ({
     id: unit.id,
     name: unit.name,

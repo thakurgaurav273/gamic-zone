@@ -18,6 +18,7 @@ import { useBookingHistory } from '@/hooks/useBookingHistory';
 import { ChallengeForm, ChallengeFormData } from '@/components/ChallengeForm';
 import { useVenue, venueName } from "@/hooks/useVenue";
 import { VenueChip } from "@/components/VenueGate";
+import { ContactButtons, OpenNow } from "@/components/venue/VenueBits";
 
 export default function Landing() {
   const venue = useVenue();
@@ -228,6 +229,19 @@ export default function Landing() {
               At <span className="font-medium text-foreground">{venue.name}</span>
               {venue.address ? `, ${venue.address}` : ""}
             </p>
+          )}
+          {venue && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <OpenNow hours={venue.hours} timezone={venue.timezone} />
+              {!inVenue && <ContactButtons venue={venue} iconOnly className="gap-1.5" />}
+              <Link
+                to="/venue"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                Photos, games and hours
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           )}
           </div>
           <div className="lg:max-w-sm lg:pb-1.5">

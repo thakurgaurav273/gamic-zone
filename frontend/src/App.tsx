@@ -24,6 +24,8 @@ import JoinQueue from "./pages/JoinQueue";
 import QueueStatus from "./pages/QueueStatus";
 import Login from "./pages/Login";
 import Venues from "./pages/Venues";
+import VenueInfo from "./pages/VenueInfo";
+import VenuePageEditor from "./pages/admin/VenuePage";
 import { VenueGate } from "./components/VenueGate";
 
 // Admin Pages
@@ -76,6 +78,7 @@ const AppContent = () => {
         <Route path="/view-booking" element={<ViewBooking />} />
         <Route path="/login" element={<Login />} />
         <Route path="/venues" element={<Venues />} />
+        <Route path="/venue" element={<VenueGate><VenueInfo /></VenueGate>} />
 
         {/* Legacy Routes (for backward compatibility) */}
         <Route path="/join-queue" element={<JoinQueue />} />
@@ -111,6 +114,7 @@ const AppContent = () => {
           <Route path="menu" element={<MenuManagement />} />
           <Route path="team" element={<Team />} />
           <Route path="venue" element={<VenueQR />} />
+          <Route path="venue-page" element={<VenuePageEditor />} />
           <Route path="account" element={<Account />} />
           <Route path="*" element={<AdminNotFound />} />
         </Route>

@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { staffVenue } from "@/lib/venue";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -71,11 +73,15 @@ export default function Services() {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
+          ...(staffVenue()?.id && { 'X-Tenant': staffVenue()!.id }),
         },
         body: JSON.stringify(serviceData),
       });
 
-      if (!response.ok) throw new Error(`Failed to ${editingService ? 'update' : 'create'} service`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || `Failed to ${editingService ? 'update' : 'create'} service`);
+      }
 
       toast({
         title: "Success",
@@ -536,11 +542,15 @@ function ServiceForm({ service, onSubmit, onCancel }: any) {
     duration: service?.duration || undefined,
     bufferTime: service?.bufferTime || 5,
     enabled: service?.enabled !== undefined ? service.enabled : true,
+    // One per line in the form; sent as lists (shown to players on the venue page and booking screen)
+    features: (service?.features || []).join("\n"),
+    games: (service?.games || []).join("\n"),
   });
 
+  const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean);
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(formData);
+    onSubmit({ ...formData, features: lines(formData.features), games: lines(formData.games) });
   };
 
   return (
@@ -655,6 +665,32 @@ function ServiceForm({ service, onSubmit, onCancel }: any) {
             </SelectContent>
           </Select>
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="features">Setup details</Label>
+        <Textarea
+          id="features"
+          rows={3}
+          value={formData.features}
+          onChange={(e) => setFormData({ ...formData, features: e.target.value })}
+          placeholder={"RTX 4060\n240Hz monitor\n2 controllers per station"}
+        />
+        <p className="text-xs text-muted-foreground">One per line. Players see these on your venue page and when booking.</p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="games">Games</Label>
+        <Textarea
+          id="games"
+          rows={5}
+          value={formData.games}
+          onChange={(e) => setFormData({ ...formData, games: e.target.value })}
+          placeholder={"EA Sports FC 26\nGTA V\nTekken 8"}
+        />
+        <p className="text-xs text-muted-foreground">
+          One per line{formData.games.trim() ? ` (${lines(formData.games).length} listed)` : ""}. Players can search this list.
+        </p>
       </div>
 
       <div className="flex justify-end gap-2">

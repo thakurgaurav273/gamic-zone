@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Minus, Plus, Info, Users, Check } from 'lucide-react';
+import { ArrowLeft, Minus, Plus, Info, Users, Check, ChevronDown } from 'lucide-react';
+import { SetupAndGames } from '@/components/venue/VenueBits';
 import { ActivityArt, artKindFor } from '@/components/ActivityArt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -304,6 +305,20 @@ export default function BookActivity() {
             </div>
           </div>
         </header>
+
+        {((activity.features?.length ?? 0) > 0 || (activity.games?.length ?? 0) > 0) && (
+          <details className="group mx-5 mt-5 rounded-2xl border border-border bg-card px-4 py-3 lg:mx-0 lg:mt-6">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+              <span>
+                {(activity.features?.length ?? 0) > 0 ? 'The setup' : ''}
+                {(activity.features?.length ?? 0) > 0 && (activity.games?.length ?? 0) > 0 ? ' and ' : ''}
+                {(activity.games?.length ?? 0) > 0 ? `${activity.games.length} games` : ''}
+              </span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <SetupAndGames features={activity.features ?? []} games={activity.games ?? []} className="mt-3" />
+          </details>
+        )}
 
         <form id="booking-form" onSubmit={handleSubmit} className="space-y-8 px-5 pt-6 lg:px-0 lg:pt-8">
           {/* Station */}

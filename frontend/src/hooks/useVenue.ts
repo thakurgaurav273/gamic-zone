@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "@/lib/api";
 import { playerVenue } from "@/lib/venue";
+import type { VenueProfile } from "@/lib/venueProfile";
 
-export interface VenueInfo {
+export interface VenueInfo extends VenueProfile {
   name: string;
   slug: string;
   timezone: string;
@@ -15,6 +16,8 @@ export interface VenueListItem {
   name: string;
   slug: string;
   address: string | null;
+  /** API path of the venue's first photo */
+  coverUrl?: string | null;
 }
 
 const cache = new Map<string, VenueInfo>();

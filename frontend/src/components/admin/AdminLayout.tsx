@@ -16,8 +16,7 @@ import {
   UserCircle,
   LogOut,
   Menu,
-  X,
-} from "lucide-react";
+  X, Store } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -52,6 +51,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
       { path: "/admin/services", label: "Stations & pricing", icon: Gamepad2 },
       { path: "/admin/menu", label: "Food menu", icon: UtensilsCrossed },
       { path: "/admin/inventory", label: "Inventory", icon: Package },
+      { path: "/admin/venue-page", label: "Venue page", icon: Store, adminOnly: true },
       { path: "/admin/venue", label: "Venue & QR codes", icon: QrCode, adminOnly: true },
       { path: "/admin/team", label: "Team", icon: UserPlus, adminOnly: true },
     ],

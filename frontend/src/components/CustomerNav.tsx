@@ -9,7 +9,7 @@ import { getQRContext } from '@/lib/qr-context';
 import { VenueChip } from '@/components/VenueGate';
 
 /** Routes that show the bottom tab bar. Flows with their own action bar (book, pay, checkout) don't. */
-export const TAB_ROUTES = ['/', '/menu', '/my-bookings', '/view-booking', '/venues'];
+export const TAB_ROUTES = ['/', '/menu', '/my-bookings', '/view-booking', '/venues', '/venue'];
 
 function readSession(): any | null {
   try {

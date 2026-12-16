@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { listVenues, type VenueListItem } from "@/hooks/useVenue";
 import { playerVenue, setPlayerVenue } from "@/lib/venue";
 import { cn } from "@/lib/utils";
+import { photoSrc } from "@/lib/venueProfile";
 import { TAB_BAR_SPACE } from "@/components/CustomerNav";
 
 /** "Where are you playing?" — for players who didn't arrive through a venue's QR code or link. */
@@ -106,9 +107,18 @@ export default function Venues() {
                       v.slug === current ? "border-primary/50" : "border-border"
                     )}
                   >
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-raised text-primary">
-                      <MapPin className="h-4 w-4" />
-                    </span>
+                    {v.coverUrl ? (
+                      <img
+                        src={photoSrc(v.coverUrl)}
+                        alt=""
+                        loading="lazy"
+                        className="h-12 w-16 shrink-0 rounded-lg object-cover"
+                      />
+                    ) : (
+                      <span className="grid h-12 w-16 shrink-0 place-items-center rounded-lg bg-raised text-primary">
+                        <MapPin className="h-4 w-4" />
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block font-semibold text-foreground [overflow-wrap:anywhere]">{v.name}</span>
                       {v.address && <span className="mt-0.5 block text-sm text-muted-foreground [overflow-wrap:anywhere]">{v.address}</span>}

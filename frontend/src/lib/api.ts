@@ -1,6 +1,7 @@
 import { guestTokensHeader, saveGuestToken } from './guestAccess';
 import { getCustomerToken, signOutCustomer } from './customerAuth';
 import { playerVenue, setStaffVenue, staffVenue } from './venue';
+import type { VenuePhoto, VenueProfile } from './venueProfile';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
@@ -23,7 +24,8 @@ async function apiRequest<T>(
   const staffVenueId = token ? staffVenue()?.id : null;
 
   const headers: HeadersInit = {
-    'Content-Type': 'application/json',
+    // Uploads (FormData) set their own multipart boundary.
+    ...(!(options.body instanceof FormData) && { 'Content-Type': 'application/json' }),
     ...(token && { Authorization: `Bearer ${token}` }),
     // Proves this device made the booking it is acting on (no customer accounts needed).
     ...(guestTokens && { 'X-Guest-Tokens': guestTokens }),
@@ -177,7 +179,7 @@ export const authAPI = {
   },
 };
 
-export interface VenueDetails {
+export interface VenueDetails extends VenueProfile {
   name: string;
   slug: string;
   address: string | null;
@@ -186,10 +188,23 @@ export interface VenueDetails {
   currency?: string;
 }
 
+export type VenueProfileInput = Partial<Omit<VenueProfile, 'photos'>> & { name?: string; address?: string };
+
 export const venueAPI = {
   get: () => apiRequest<VenueDetails>('/venue'),
-  update: (data: { name?: string; address?: string }) =>
-    apiRequest<{ name: string; slug: string; address: string | null }>('/venue', { method: 'PATCH', body: JSON.stringify(data) }),
+  update: (data: VenueProfileInput) =>
+    apiRequest<Omit<VenueDetails, 'branchId'>>('/venue', { method: 'PATCH', body: JSON.stringify(data) }),
+  uploadPhoto: (file: Blob, caption?: string) => {
+    const form = new FormData();
+    form.append('photo', file, 'photo.jpg');
+    if (caption) form.append('caption', caption);
+    return apiRequest<VenuePhoto>('/venue/photos', { method: 'POST', body: form });
+  },
+  reorderPhotos: (ids: string[]) =>
+    apiRequest<{ photos: VenuePhoto[] }>('/venue/photos/order', { method: 'PATCH', body: JSON.stringify({ ids }) }),
+  captionPhoto: (id: string, caption: string) =>
+    apiRequest<{ photos: VenuePhoto[] }>(`/venue/photos/${id}`, { method: 'PATCH', body: JSON.stringify({ caption }) }),
+  deletePhoto: (id: string) => apiRequest<{ photos: VenuePhoto[] }>(`/venue/photos/${id}`, { method: 'DELETE' }),
 };
 
 export const activitiesAPI = {

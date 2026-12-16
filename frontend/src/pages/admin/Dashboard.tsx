@@ -510,6 +510,15 @@ function SetupChecklist() {
       ),
     },
     {
+      title: "Fill in your venue page",
+      body: "Photos, opening hours, phone and WhatsApp, and house rules: what players check before they come over.",
+      action: (
+        <Button asChild variant="outline" size="sm">
+          <Link to="/admin/venue-page">Edit venue page</Link>
+        </Button>
+      ),
+    },
+    {
       title: "Invite your team",
       body: "Counter staff run sessions; the kitchen sees food orders. Everyone gets their own sign-in.",
       action: (
@@ -533,7 +542,7 @@ function SetupChecklist() {
       <div className="border-b border-border px-5 py-5 sm:px-6">
         <h2 className="font-sans text-lg font-semibold tracking-normal text-foreground">Set up {venue?.name ?? "your venue"}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Four steps and you're taking bookings. Your stations will show up here, live, once they're added.
+          Five steps and you're taking bookings. Your stations will show up here, live, once they're added.
         </p>
       </div>
       <ol className="divide-y divide-border">

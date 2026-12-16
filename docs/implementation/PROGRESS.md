@@ -1,5 +1,47 @@
 # Progress Log
 
+## 2026-12-16 — Public venue page
+
+Research (gaming café sites, ggLeap's player portal, Indian café listings) showed players check photos, hours,
+rig specs, the game list and a WhatsApp/call button before they come over. None of that existed. Built:
+
+**Player app**
+- `/venue` page: photo gallery, address with directions, open now / closes at (venue time zone, after-midnight
+  closing handled), Call / WhatsApp / Directions / Instagram buttons, about, what you can play (price, setup
+  details, searchable game list, Book), amenities, house rules, FAQ, weekly hours with today highlighted.
+  `EntertainmentBusiness` JSON-LD for search engines.
+- Home: open-now line, icon contact buttons (outside the venue) and a "Photos, games and hours" link.
+- Booking screen: collapsible "The setup and N games". Venue picker: cover photo.
+
+**Staff panel**
+- New **Venue page** editor (admin): photos (resized to ≤1600 px JPEG in the browser, which also drops EXIF
+  location; up to 12; reorder, caption, delete), basics, contact, opening hours (per day, closed days, overnight,
+  copy Monday), amenities (suggestions + custom), house rules, FAQ with common starters. Save bar with discard and
+  a leave-page warning. Added to the setup checklist on Overview.
+- Stations & pricing: "Setup details" and "Games" per activity (one per line). The form now shows the server's
+  error message and sends the staff venue (`X-Tenant`).
+
+**API**
+- `GET /api/venue` returns the profile and photos; `PATCH /api/venue` accepts about, phone, whatsapp, email,
+  mapUrl, instagram, hours, amenities, rules, faq (cleaned in `lib/venueProfile.ts`; 400 with `field` on errors).
+- Photos: `POST /api/venue/photos` (multipart, 3 MB, admin), `PATCH /photos/order`, `PATCH /photos/:id` (caption),
+  `DELETE /photos/:id`, public `GET /photos/:id` (one-year immutable cache, ETag, `nosniff`, CORP cross-origin).
+  The image type comes from the file's bytes (JPEG/PNG/WebP only), so SVG/HTML can never be stored or served.
+- Activities: `features` and `games` lists. `GET /api/venues` includes `coverUrl`.
+- Migration `20261216150000_venue_page` (additive; rollback in `prisma/sql/rollback/`). Photos live in Postgres
+  (`venue_photos.data`) until object storage exists; at ~300 KB × 12 per venue that is fine for now.
+
+**Tests actually executed** (same sandbox setup as the entry below): all 10 migrations on an empty database;
+backend `tsc` clean, Vitest 113/113 (new `test/venueProfile.test.ts`: validation, phone/WhatsApp, links,
+Instagram, hours, lists, FAQ, image sniffing incl. SVG/HTML refusal); frontend `tsc` clean, build; Playwright
+33/33 with isolation enforced (new `venue-page.api.spec.ts`: profile, validation, permissions, photo
+upload/serve/reorder/refuse, cross-venue; `venue-page.ui.spec.ts`: admin uploads a photo, edits, saves, player
+sees it). Screens checked by screenshot at phone and desktop sizes. Not run: Prisma drift check (CI runs it).
+
+**Next on the same research list:** rate-card options (per-controller pricing, private rooms, happy hours,
+long-session discounts), party and group enquiries, hour packs, tournaments.
+
+
 ## 2026-12-16 — Status check: E2E suite revived, cross-venue booking read closed
 
 **Status found:** `main` at PR #10. Backend typecheck clean, 99 unit tests passed, frontend and site build. The E2E
